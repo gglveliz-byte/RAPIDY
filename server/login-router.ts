@@ -90,19 +90,92 @@ function clearLoginFailures(key: string) {
 }
 
 export async function seedAdminUser() {
-  if (!env.adminEmail || !env.adminPassword) return;
   const db = getDb();
-  const existing = await db.select().from(users).where(eq(users.email, env.adminEmail));
-  if (existing.length > 0) return;
-  const hash = await bcrypt.hash(env.adminPassword, 10);
-  await db.insert(users).values({
-    unionId: env.ownerUnionId || "admin-local",
-    name: env.adminName,
-    email: env.adminEmail,
-    passwordHash: hash,
-    role: "admin",
-  });
-  console.log("[seed] Admin user created:", env.adminEmail);
+
+  // 1. Admin
+  if (env.adminEmail && env.adminPassword) {
+    const existing = await db.select().from(users).where(eq(users.email, env.adminEmail));
+    if (existing.length === 0) {
+      const hash = await bcrypt.hash(env.adminPassword, 10);
+      await db.insert(users).values({
+        unionId: env.ownerUnionId || "admin-local",
+        name: env.adminName,
+        email: env.adminEmail,
+        passwordHash: hash,
+        role: "admin",
+      });
+      console.log("[seed] Admin user created:", env.adminEmail);
+    }
+  }
+
+  // 2. Merchant de prueba (comercio@test.com / comercio123)
+  try {
+    const merchantEmail = "comercio@test.com";
+    const existingMerchant = await db.select().from(users).where(eq(users.email, merchantEmail));
+    let merchantUserId: number;
+    if (existingMerchant.length === 0) {
+      const hash = await bcrypt.hash("comercio123", 10);
+      const [newMerchant] = await db.insert(users).values({
+        unionId: "merchant-test-1",
+        name: "Encargado Comercio",
+        email: merchantEmail,
+        passwordHash: hash,
+        role: "merchant",
+      }).returning({ id: users.id });
+      merchantUserId = newMerchant.id;
+      console.log("[seed] Merchant de prueba creado:", merchantEmail);
+    } else {
+      merchantUserId = existingMerchant[0].id;
+    }
+
+    const comms = await db.select().from(commerces).limit(1);
+    if (comms.length > 0 && !comms[0].merchantUserId) {
+      await db.update(commerces).set({ merchantUserId }).where(eq(commerces.id, comms[0].id));
+    }
+  } catch (err) {
+    console.warn("[seed] Advertencia al verificar comercio de prueba:", err);
+  }
+
+  // 3. Repartidor de prueba (0991234567 / moto123)
+  try {
+    const driverPhone = "0991234567";
+    const existingDriver = await db.select().from(drivers).where(eq(drivers.phone, driverPhone));
+    if (existingDriver.length === 0) {
+      const hash = await bcrypt.hash("moto123", 10);
+      await db.insert(drivers).values({
+        name: "Juan Motociclista",
+        phone: driverPhone,
+        passwordHash: hash,
+        vehicle: "Motocicleta Honda GLH 150",
+        licensePlate: "PCQ-1234",
+        status: "online",
+        currentLat: "-0.1807",
+        currentLng: "-78.4678",
+        rating: "4.9",
+        commissionRate: "75.00",
+      });
+      console.log("[seed] Repartidor de prueba creado:", driverPhone);
+    }
+  } catch (err) {
+    console.warn("[seed] Advertencia al verificar repartidor de prueba:", err);
+  }
+
+  // 4. Cliente de prueba para Google Play Review (593999999999 / 0999999999)
+  try {
+    const reviewerPhone = "593999999999";
+    const existingCustomer = await db.select().from(customers).where(eq(customers.phone, reviewerPhone));
+    if (existingCustomer.length === 0) {
+      await db.insert(customers).values({
+        firstName: "Google",
+        lastName: "Reviewer",
+        phone: reviewerPhone,
+        address: "Av. Amazonas y Naciones Unidas, Quito",
+      });
+      console.log("[seed] Cliente de prueba Google Reviewer creado:", reviewerPhone);
+    }
+  } catch (err) {
+    console.warn("[seed] Advertencia al verificar cliente de prueba:", err);
+  }
 }
 
 export const loginRouter = createRouter({
