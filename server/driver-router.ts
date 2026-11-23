@@ -2,7 +2,9 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery, driverQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { drivers, driverEarnings, orders, orderItems, orderStatusHistory, orderCommerceStatus } from "@db/schema";
+import { commerces, drivers, driverEarnings, orders, orderItems, orderStatusHistory, orderCommerceStatus } from "@db/schema";
+import { nextStop } from "@contracts/driverRoute";
+import { driverRoadRoute } from "./lib/driverRouting";
 import { eq, and, ne, inArray, desc, sql } from "drizzle-orm";
 import { emit } from "./events";
 import {
@@ -12,6 +14,24 @@ import {
 } from "./driver-auth";
 
 export const driverRouter = createRouter({
+  roadRoute: driverQuery.input(z.object({
+    orderId: z.number().int().positive(), stopId: z.string().max(32),
+    origin: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]),
+  })).mutation(async ({ input, ctx }) => {
+    const db = getDb();
+    const [order] = await db.select({
+      status: orders.status, deliveryAddress: orders.deliveryAddress, pickedUpCommerceIds: orders.pickedUpCommerceIds,
+    }).from(orders).where(and(eq(orders.id, input.orderId), eq(orders.driverId, ctx.driver.id)));
+    if (!order) throw new TRPCError({ code: "FORBIDDEN" });
+    const rows = await db.select({
+      itemId: orderItems.id, id: commerces.id, name: commerces.name,
+      address: commerces.address, lat: commerces.lat, lng: commerces.lng,
+    }).from(orderItems).innerJoin(commerces, eq(commerces.id, orderItems.commerceId))
+      .where(eq(orderItems.orderId, input.orderId));
+    const stop = nextStop(order, rows.map(r => ({ id: r.itemId, commerceId: r.id })), rows);
+    if (!stop || stop.id !== input.stopId) return null;
+    return driverRoadRoute(input.orderId, ctx.driver.id, stop, input.origin);
+  }),
   list: adminQuery.query(async () => {
     const db = getDb();
     return db

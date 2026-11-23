@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router";
 import {
   Phone,
-  Navigation,
   Package,
   CheckCircle,
   Loader2,
@@ -16,23 +15,10 @@ import { trpc } from "@/providers/trpc";
 import { useDriverSession } from "@/hooks/useDeliveryData";
 import { useOrderEvents } from "@/hooks/useOrderEvents";
 import { getOrderStatusMeta } from "@contracts/orderStatus";
+import { nextStop, point, type Point } from "@contracts/driverRoute";
+import { DeliveryMap } from "./DeliveryMap";
 import DriverLayout from "@/components/DriverLayout";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
-import { DEFAULT_MAP_CENTER, geocodeAddress } from "@/lib/geocoding";
-
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
-
-if (typeof document !== "undefined") {
-  const style = document.createElement("style");
-  style.textContent = `@keyframes driverPulse { 0% { box-shadow: 0 3px 12px rgba(21,101,192,0.35); } 50% { box-shadow: 0 3px 20px rgba(21,101,192,0.65); } 100% { box-shadow: 0 3px 12px rgba(21,101,192,0.35); } }`;
-  document.head.appendChild(style);
-}
+import { geocodeAddress } from "@/lib/geocoding";
 
 const orderSteps = [
   { key: "driver_assigned", label: "Asignado · retirar del local" },
@@ -41,26 +27,15 @@ const orderSteps = [
   { key: "delivered", label: "Entregado" },
 ];
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
 
 export default function DriverOrder() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const driverSession = useDriverSession();
   const driverId = driverSession?.id ?? null;
-  const mapRef = useRef<L.Map | null>(null);
-  const geocodedAddressRef = useRef<string | null>(null);
-  const [destGeocode, setDestGeocode] = useState<{
-    address: string;
-    coords: { lat: number; lng: number } | null;
-  } | null>(null);
+  const [gps, setGps] = useState<Point | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [overviewDelivery, setOverviewDelivery] = useState<Point | null>(null);
 
   const { data: order, isLoading } = trpc.order.getById.useQuery(
     { id: Number(id) },
@@ -71,9 +46,27 @@ export default function DriverOrder() {
     { enabled: !!driverId },
   );
 
-  const deliveryAddress = order?.deliveryAddress?.trim() || "";
-  const destCoords =
-    destGeocode?.address === deliveryAddress ? destGeocode.coords : null;
+  const active = Boolean(order && driverId && order.driverId === driverId &&
+    ["driver_assigned", "ready_for_pickup", "picked_up", "on_the_way"].includes(order.status));
+  const stop = useMemo(() => order && active ? nextStop(order, order.items, order.commerces) : null, [order, active]);
+  const overviewAddress = !active ? order?.deliveryAddress : null;
+  useEffect(() => {
+    setOverviewDelivery(null);
+    if (!overviewAddress) return;
+    const ctl = new AbortController();
+    geocodeAddress(overviewAddress, { signal: ctl.signal }).then(coords => {
+      if (!ctl.signal.aborted && coords) setOverviewDelivery([coords.lat, coords.lng]);
+    });
+    return () => ctl.abort();
+  }, [overviewAddress]);
+  const places = useMemo(() => {
+    const pins = (order?.commerces ?? []).flatMap(shop => {
+      const coords = point(shop.lat, shop.lng);
+      return coords ? [{ title: shop.name, point: coords }] : [];
+    });
+    if (overviewDelivery) pins.push({ title: "Cliente", point: overviewDelivery });
+    return pins;
+  }, [order?.commerces, overviewDelivery]);
 
   const utils = trpc.useUtils();
   useOrderEvents(Number(id), utils);
@@ -97,30 +90,29 @@ export default function DriverOrder() {
     },
     onError: (error) => toast.error(error.message || "No se pudo marcar el retiro."),
   });
-  const updateLocationMutation = trpc.driver.updateLocation.useMutation();
-  const lastLocationRef = useRef(0);
-
+  const { mutate: reportLocation } = trpc.driver.updateLocation.useMutation();
   useEffect(() => {
-    if (!driverId || !order) return;
-    if (!["driver_assigned", "ready_for_pickup", "picked_up", "on_the_way"].includes(order.status)) {
+    setGps(null);
+    setGpsError(null);
+    if (!active || !driverId) return;
+    if (!navigator.geolocation) {
+      setGpsError("Activa tu ubicación para ver la ruta.");
       return;
     }
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const now = Date.now();
-        if (now - lastLocationRef.current < 15_000) return;
-        lastLocationRef.current = now;
-        updateLocationMutation.mutate({
-          id: driverId,
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
-      },
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 30_000, timeout: 10_000 },
-    );
+    let lastReport = 0;
+    const watchId = navigator.geolocation.watchPosition(pos => {
+      const { latitude, longitude } = pos.coords;
+      setGps([latitude, longitude]);
+      setGpsError(null);
+      if (Date.now() - lastReport < 15000) return;
+      lastReport = Date.now();
+      reportLocation({ id: driverId, lat: latitude, lng: longitude });
+    }, error => {
+      setGps(null);
+      setGpsError(error.code === 1 ? "Activa tu ubicación para ver la ruta." : "No se pudo obtener tu ubicación.");
+    }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 });
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [driverId, order?.status, updateLocationMutation]);
+  }, [id, driverId, active, reportLocation]);
 
   const allCommerceIds: number[] = order?.items ? [...new Set(order.items.map((i: any) => i.commerceId as number))] : [];
   const pickedUpCommerceIds: number[] = (order as any)?.pickedUpCommerceIds || [];
@@ -129,19 +121,6 @@ export default function DriverOrder() {
   // Per-commerce status from order.commerces (includes status field: preparing | ready_for_pickup | picked_up)
   const getCommerceStatus = (commerce: any) => commerce?.status || "preparing";
 
-  // Geocodificación del destino: cacheada, cancelable y sin bloquear el mapa.
-  // Si falla, el mapa sigue con el comercio o con DEFAULT_MAP_CENTER.
-  useEffect(() => {
-    if (!deliveryAddress) return;
-    if (geocodedAddressRef.current === deliveryAddress) return;
-
-    geocodedAddressRef.current = deliveryAddress;
-    const controller = new AbortController();
-    geocodeAddress(deliveryAddress, { signal: controller.signal }).then((coords) => {
-      if (!controller.signal.aborted) setDestGeocode({ address: deliveryAddress, coords });
-    });
-    return () => controller.abort();
-  }, [deliveryAddress]);
 
   const getCurrentStep = (status: string) => {
     if (status === "ready_for_pickup" || status === "driver_assigned") return 0;
@@ -201,140 +180,6 @@ export default function DriverOrder() {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar el pedido.");
     }
   };
-
-  const openRoute = () => {
-    const address = encodeURIComponent(order?.deliveryAddress || "");
-    window.open(`https://www.google.com/maps/dir/?api=1&destination=${address}`, "_blank");
-  };
-
-  // Initialize map
-  useEffect(() => {
-    if (!order || mapRef.current) return;
-
-    const mapContainer = document.getElementById("driver-map");
-    if (!mapContainer) return;
-
-    const firstCommerce = order.commerces?.find((c: any) => c.lat && c.lng);
-    const initialLat = firstCommerce ? Number(firstCommerce.lat) : DEFAULT_MAP_CENTER.lat;
-    const initialLng = firstCommerce ? Number(firstCommerce.lng) : DEFAULT_MAP_CENTER.lng;
-
-    const newMap = L.map(mapContainer, {
-      zoomControl: false,
-      attributionControl: true,
-    }).setView([initialLat, initialLng], 13);
-
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(newMap);
-
-    newMap.whenReady(() => {
-      const markers: L.Marker[] = [];
-      const bounds = L.latLngBounds([]);
-
-      // All commerce markers
-      const commerceCoords: [number, number][] = [];
-      if (order.commerces) {
-        for (const c of order.commerces) {
-          if (c.lat && c.lng) {
-            const lat = parseFloat(c.lat);
-            const lng = parseFloat(c.lng);
-            const isPicked = pickedUpCommerceIds.includes(c.id);
-            const cStatus = getCommerceStatus(c);
-            const isReady = cStatus === "ready_for_pickup";
-            commerceCoords.push([lat, lng]);
-            const marker = L.marker([lat, lng], {
-              title: `Comercio: ${c.name || "Comercio"}`,
-              alt: `Marcador del comercio ${c.name || ""}`,
-              icon: L.divIcon({
-                className: "",
-                iconSize: [40, 44],
-                iconAnchor: [20, 20],
-                html: `<div style="display:flex;flex-direction:column;align-items:center;">
-                  <div style="width:36px;height:36px;background:${isPicked ? "linear-gradient(135deg,#34D399,#059669)" : isReady ? "linear-gradient(135deg,#FF8A00,#E85D00)" : "linear-gradient(135deg,#9E9E9E,#757575)"};border:3px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.2);">
-                    ${isPicked ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : isReady ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/></svg>'}
-                  </div>
-                  <div style="margin-top:2px;background:${isPicked ? "#059669" : isReady ? "#FF6A00" : "#9E9E9E"};color:white;font-size:7px;font-weight:700;padding:1px 6px;border-radius:4px;border:1px solid white;white-space:nowrap;">${escapeHtml(c.name || "Comercio")}</div>
-                </div>`,
-              }),
-            }).addTo(newMap);
-            markers.push(marker);
-            bounds.extend([lat, lng]);
-          }
-        }
-      }
-
-      // Driver marker
-      if (order.driver?.currentLat && order.driver?.currentLng) {
-        const lat = parseFloat(order.driver.currentLat);
-        const lng = parseFloat(order.driver.currentLng);
-        const marker = L.marker([lat, lng], {
-          title: "Tu ubicación",
-          alt: "Marcador de tu ubicación",
-          icon: L.divIcon({
-            className: "",
-            iconSize: [40, 44],
-            iconAnchor: [20, 20],
-            html: `<div style="width:36px;height:36px;background:linear-gradient(135deg,#1565C0,#0D47A1);border:3px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 12px rgba(21,101,192,0.4);animation:driverPulse 2s infinite;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M5 18a2 2 0 1 0 4 0a2 2 0 0 0-4 0"/><path d="M15 18a2 2 0 1 0 4 0a2 2 0 0 0-4 0"/><path d="M5 18H3V6a1 1 0 0 1 1-1h10l3 5h2a3 3 0 0 1 3 3v5h-2"/><path d="M9 18h6"/></svg>
-            </div>`,
-          }),
-        }).addTo(newMap);
-        markers.push(marker);
-        bounds.extend([lat, lng]);
-      }
-
-      // Destination marker
-      if (destCoords) {
-        const marker = L.marker([destCoords.lat, destCoords.lng], {
-          title: "Cliente",
-          alt: "Marcador del cliente",
-          icon: L.divIcon({
-            className: "",
-            iconSize: [40, 44],
-            iconAnchor: [20, 20],
-            html: `<div style="display:flex;flex-direction:column;align-items:center;">
-              <div style="width:36px;height:36px;background:linear-gradient(135deg,#E53935,#C62828);border:3px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.2);">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-              </div>
-              <div style="margin-top:2px;background:#E53935;color:white;font-size:7px;font-weight:700;padding:1px 6px;border-radius:4px;border:1px solid white;white-space:nowrap;">Cliente</div>
-            </div>`,
-          }),
-        }).addTo(newMap);
-        markers.push(marker);
-        bounds.extend([destCoords.lat, destCoords.lng]);
-      }
-
-      // Route polyline: through all commerces then to destination
-      const routePoints: [number, number][] = [];
-      if (commerceCoords.length > 0 && destCoords) {
-        routePoints.push(...commerceCoords, [destCoords.lat, destCoords.lng]);
-        L.polyline(routePoints, {
-          color: "#1565C0",
-          weight: 2.5,
-          opacity: 0.5,
-          dashArray: "8,8",
-        }).addTo(newMap);
-      }
-
-      if (markers.length > 0) {
-        newMap.fitBounds(bounds.pad(0.3));
-      }
-    });
-
-    mapRef.current = newMap;
-
-    // Ensure Leaflet measures the container after the first layout pass.
-    const resizeFrame = window.requestAnimationFrame(() => {
-      if (mapRef.current === newMap) newMap.invalidateSize();
-    });
-
-    return () => {
-      window.cancelAnimationFrame(resizeFrame);
-      mapRef.current = null;
-      newMap.remove();
-    };
-  }, [order, destCoords]);
 
   if (isLoading) {
     return (
@@ -433,10 +278,8 @@ export default function DriverOrder() {
       scroll={false}
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
-        <div
-          id="driver-map"
-          className="relative z-0 h-40 rounded-xl border border-zinc-200 bg-zinc-200 shadow-sm overflow-hidden dark:border-white/10 dark:bg-[#121216] [&_.leaflet-control-attribution]:bg-white/85 [&_.leaflet-control-attribution]:text-zinc-600 dark:[&_.leaflet-control-attribution]:bg-[#1A1A1E]/90 dark:[&_.leaflet-control-attribution]:text-zinc-400 [&_.leaflet-control-attribution_a]:text-brand-strong"
-        />
+        <DeliveryMap key={JSON.stringify([id, stop?.id, stop?.address, stop?.point])}
+          orderId={order.id} stop={stop} gps={active ? gps : null} gpsError={gpsError} places={places} />
 
         {/* Ruta: retiro y entrega */}
         <section className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] dark:border-white/10 dark:bg-[#15151A]">
@@ -650,14 +493,6 @@ export default function DriverOrder() {
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-50 dark:border-white/10 dark:bg-[#15151A] dark:text-zinc-300"
           >
             <MessageCircle className="h-4.5 w-4.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={openRoute}
-            aria-label="Abrir ruta en Google Maps"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-50 dark:border-white/10 dark:bg-[#15151A] dark:text-zinc-300"
-          >
-            <Navigation className="h-4.5 w-4.5" aria-hidden="true" />
           </button>
           {delivered ? (
             <button

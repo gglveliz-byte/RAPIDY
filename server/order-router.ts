@@ -605,6 +605,7 @@ export const orderRouter = createRouter({
               logo: commerces.logo,
               lat: commerces.lat,
               lng: commerces.lng,
+              address: commerces.address,
             })
             .from(commerces)
             .where(inArray(commerces.id, commerceIds))
