@@ -16,14 +16,14 @@
  *   - Tratamiento de datos de geolocalización (GPS) en tiempo real con cero rastreo en segundo plano.
  *   - Derechos ARCO+ (Arts. 21 a 26 LOPDP: Acceso, Rectificación, Eliminación, Oposición, Portabilidad).
  *   - Enlace directo al flujo de borrado irreversible en `/eliminar-cuenta`.
- *   - Canales oficiales de atención legal (`privacidad@rapidy.app`).
+ *   - Canal de atención para solicitudes de privacidad.
  *
  * @dependencias_externas
  *   - `react`, `react-router`, `lucide-react`
  */
 
 import { useState } from "react";
-import { APP_DELETION_EMAIL, APP_DELETION_MAILTO } from "@contracts/privacy-contacts";
+import { APP_DELETION_EMAIL, APP_DELETION_MAILTO, PARTNER_WITHDRAWAL_MAILTO, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 import { useNavigate } from "react-router";
 import {
   ArrowLeft,
@@ -301,7 +301,7 @@ export default function PrivacyPolicy() {
           <p>Rapidy Delivery Ecuador S.A.S. usa el nombre, contacto, zona y datos del negocio o vehículo para evaluar tu solicitud y, si la aprueba, habilitar tu acceso. El equipo administrador revisa las solicitudes. Sin los datos necesarios no podremos completar esa revisión.</p>
           <p>Admin puede ver la foto del local o de la licencia solicitada. No se publica ni se copia al perfil de la cuenta. La foto se elimina del expediente activo al cerrar la revisión; el resto del expediente se conserva 30 días después del cierre. Los datos necesarios para operar una cuenta aprobada se conservan por separado.</p>
           <p>Si eliges sugerir una dirección con tu ubicación, se consultan las coordenadas del local con el servicio de mapas. También puedes indicar la dirección manualmente y pegar un punto de Google Maps. La foto no se envía al servicio de mapas.</p>
-          <p>Para consultar tus datos, corregirlos o retirar la solicitud sin cuenta, escribe con tu folio a <a href="mailto:privacidad@rapidy.app" className="font-semibold underline">privacidad@rapidy.app</a>. No adjuntes contraseñas ni códigos. Admin verificará el contacto de la solicitud antes de procesar un retiro.</p>
+          <p>Para consultar tus datos, corregirlos o retirar la solicitud sin cuenta, escribe con tu folio a <a href={PARTNER_WITHDRAWAL_MAILTO} className="font-semibold underline">{APP_DELETION_EMAIL}</a>. No adjuntes contraseñas ni códigos. Admin verificará el contacto de la solicitud antes de procesar un retiro.</p>
         </section>
 
         {/* Tarjeta de Solicitud de Eliminación de Cuenta */}
@@ -421,10 +421,10 @@ export default function PrivacyPolicy() {
                   <p className="text-zinc-900 font-bold">Oficial de Protección de Datos Personales</p>
                   <p className="text-zinc-600">Rapidy Delivery Ecuador S.A.S.</p>
                   <a
-                    href="mailto:privacidad@rapidy.app"
+                    href={PRIVACY_MAILTO}
                     className="inline-flex items-center gap-1 text-[#FF6A00] font-semibold hover:underline mt-1"
                   >
-                    privacidad@rapidy.app
+                    {APP_DELETION_EMAIL}
                   </a>
                   <p className="text-[11px] text-zinc-500 mt-1">
                     Tiempo máximo de respuesta legal: 48 a 72 horas hábiles conforme a la LOPDP.
