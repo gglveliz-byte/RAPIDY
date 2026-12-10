@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router";
 import {
-  LayoutDashboard, ShoppingBag, Store, Truck, Package, Settings, LogOut,
+  LayoutDashboard, ShoppingBag, Store, Truck, Package, Settings, LogOut, ClipboardList,
 } from "lucide-react";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import { queryClient, trpc } from "@/providers/trpc";
@@ -16,6 +16,7 @@ const navItems = [
   { icon: Truck, label: "Repartidores", path: "/admin/drivers" },
   { icon: ShoppingBag, label: "Pedidos", path: "/admin/orders" },
   { icon: Package, label: "Productos", path: "/admin/products" },
+  { icon: ClipboardList, label: "Solicitudes", path: "/admin/solicitudes" },
   { icon: Settings, label: "Config", path: "/admin/settings" },
 ];
 

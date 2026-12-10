@@ -1,130 +1,52 @@
-import { Navigate, useNavigate } from "react-router";
-import { Clock, Timer, ShieldCheck } from "lucide-react";
+import { Link, Navigate } from "react-router";
+import { ArrowRight, Bike, ChevronRight, Store } from "lucide-react";
 import { useCustomerSession } from "@/hooks/useCustomerSession";
 
 export default function Welcome() {
-  const navigate = useNavigate();
   const { isAuthenticated } = useCustomerSession();
-
-  // Si el cliente ya tiene sesión, la landing pública no debe mostrarle
-  // "Crear cuenta / Iniciar sesión" como si hubiera cerrado sesión.
-  if (isAuthenticated) {
-    return <Navigate to="/home" replace />;
-  }
+  if (isAuthenticated) return <Navigate to="/home" replace />;
 
   return (
-    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-ink-soft overflow-hidden flex items-center justify-center">
-      <div className="relative w-full h-full max-w-md mx-auto bg-[#1C1C1C] flex flex-col justify-between overflow-hidden select-none">
-        {/* Background Hero Image (Motorcycle rider + city, fading seamlessly to #1C1C1C) */}
-        <div className="absolute inset-0 z-0 pointer-events-none">
-          <img
-            src="/welcome-clean-bg.jpg"
-            alt="Rapidy Hero Background"
-            className="w-full h-full object-cover object-top"
-          />
-          {/* Subtle gradient to ensure bottom content readability on any viewport */}
-          <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#1C1C1C] via-[#1C1C1C]/90 to-transparent" />
-        </div>
+    <main className="min-h-[100dvh] bg-[#171513] text-white md:grid md:grid-cols-2">
+      <div className="relative min-h-[18rem] bg-[#20180f] h-[47dvh] md:h-auto">
+        <img src="/rapidy-portada.webp" alt="Repartidor de RAPIDY frente a la iglesia y la fuente de la piña"
+          width={900} height={1600} fetchPriority="high"
+          className="absolute inset-0 h-full w-full object-cover object-[center_37%] md:object-[center_62%]" />
+        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#171513] to-transparent md:hidden" />
+      </div>
 
-        {/* Top spacer (leaves room for the top logo and rider, shrinks dynamically) */}
-        <div className="relative z-10 flex-1 min-h-[22vh] sm:min-h-[36vh] pointer-events-none" />
-
-        {/* Bottom Content Area: Logo, Slogan, Feature Pills, and Interactive Buttons */}
-        <div className="relative z-10 w-full px-5 pb-safe pb-4 pt-1 flex flex-col items-center flex-shrink-0">
-          {/* Stylized Brand Logo */}
-          <div className="flex items-center justify-center tracking-tight mb-1 sm:mb-1.5">
-            <span className="text-2xl sm:text-3xl lg:text-4xl font-black italic text-white tracking-wider">
-              RAPID
-            </span>
-            <span className="text-2xl sm:text-3xl lg:text-4xl font-black italic text-brand tracking-wider">
-              Y
-            </span>
-          </div>
-
-          {/* Brand Slogan */}
-          <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-white text-center leading-tight tracking-tight max-w-xs mb-3 sm:mb-4">
-            Todo lo que quieras,<br />en un solo pedido
-          </h1>
-
-          {/* 3 Distintivos Informativos (Pills) */}
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 w-full max-w-xs">
-            <div className="bg-[#242424]/90 border border-white/10 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full flex items-center gap-1 sm:gap-1.5 shadow-sm">
-              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF7A00]" />
-              <span className="text-[10px] sm:text-xs font-medium text-white/90 whitespace-nowrap">
-                Envío rápido
-              </span>
-            </div>
-
-            <div className="bg-[#242424]/90 border border-white/10 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full flex items-center gap-1 sm:gap-1.5 shadow-sm">
-              <Timer className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF7A00]" />
-              <span className="text-[10px] sm:text-xs font-medium text-white/90 whitespace-nowrap">
-                En minutos
-              </span>
-            </div>
-
-            <div className="bg-[#242424]/90 border border-white/10 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full flex items-center gap-1 sm:gap-1.5 shadow-sm">
-              <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF7A00]" />
-              <span className="text-[10px] sm:text-xs font-medium text-white/90 whitespace-nowrap">
-                Calidad
-              </span>
-            </div>
-          </div>
-
-          {/* Action Buttons & Links */}
-          <div className="w-full max-w-sm space-y-2.5 sm:space-y-3">
-            {/* Botón Principal: CREAR CUENTA */}
-            <button
-              onClick={() => navigate("/register")}
-              className="w-full h-12 sm:h-14 bg-gradient-to-r from-[#FF5E00] to-[#FF7A00] hover:from-[#ff6b14] hover:to-[#ff8514] active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wider uppercase rounded-full shadow-[0_4px_24px_rgba(255,106,0,0.5)] transition-all touch-target flex items-center justify-center cursor-pointer"
-            >
-              Crear cuenta
-            </button>
-
-            {/* Botón Secundario: INICIAR SESIÓN */}
-            <button
-              onClick={() => navigate("/customer-login")}
-              className="w-full h-12 sm:h-14 bg-transparent hover:bg-white/10 active:scale-[0.98] border-2 border-white text-white font-black text-sm sm:text-base tracking-wider uppercase rounded-full transition-all touch-target flex items-center justify-center cursor-pointer backdrop-blur-xs"
-            >
+      <div className="relative flex flex-col justify-center px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-12 md:py-8">
+        <div className="mx-auto w-full max-w-md">
+          <p className="text-xs font-black uppercase tracking-[0.22em] text-[#FFA052]">RAPIDY</p>
+          <h1 className="mt-2 text-3xl font-black leading-[1.04] sm:text-4xl lg:text-5xl">Todo lo que quieras, en un solo pedido</h1>
+          <p className="mt-3 text-sm text-stone-300 sm:text-base">Descubre negocios locales y pide desde tu celular.</p>
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3">
+            <Link to="/register" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#FF790F] px-3 text-sm font-extrabold text-stone-950 hover:bg-orange-300">
+              Crear cuenta <ArrowRight size={15} className="hidden sm:block" />
+            </Link>
+            <Link to="/customer-login" className="flex min-h-12 items-center justify-center rounded-xl border border-white/35 px-3 text-sm font-bold hover:bg-white/10">
               Iniciar sesión
-            </button>
-
-            {/* Enlace para Socios / Repartidores */}
-            <div className="pt-1 text-center">
-              <button
-                onClick={() => navigate("/login")}
-                className="text-xs sm:text-sm font-medium text-[#FF7A00] hover:text-[#ff9233] transition-colors cursor-pointer"
-              >
-                ¿Eres comercio o repartidor?{" "}
-                <span className="underline font-semibold">Ingresa aquí</span>
-              </button>
-            </div>
-
-            {/* Enlaces Legales Inferiores */}
-            <div className="pt-2 text-center text-[11px] sm:text-xs text-white/40 space-x-2">
-              <button
-                onClick={() => navigate("/terminos-y-condiciones")}
-                className="hover:underline hover:text-white/70 transition-colors"
-              >
-                Términos
-              </button>
-              <span>•</span>
-              <button
-                onClick={() => navigate("/politica-de-privacidad")}
-                className="hover:underline hover:text-white/70 transition-colors"
-              >
-                Privacidad
-              </button>
-              <span>•</span>
-              <button
-                onClick={() => navigate("/legal")}
-                className="hover:underline hover:text-white/70 transition-colors"
-              >
-                Centro Legal
-              </button>
-            </div>
+            </Link>
           </div>
+          <div className="mt-5 border-t border-white/15 pt-3">
+            <h2 className="text-sm font-bold">Únete a RAPIDY</h2>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Link to="/socios?tipo=negocio" className="flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/20 sm:text-sm">
+                <Store className="shrink-0 text-[#FFA052]" size={17} /> Registrar negocio <ChevronRight className="ml-auto hidden sm:block" size={15} />
+              </Link>
+              <Link to="/socios?tipo=repartidor" className="flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/20 sm:text-sm">
+                <Bike className="shrink-0 text-[#FFA052]" size={17} /> Quiero repartir <ChevronRight className="ml-auto hidden sm:block" size={15} />
+              </Link>
+            </div>
+            <Link to="/login" className="mt-2 inline-flex min-h-9 items-center text-xs font-semibold text-[#FFA052] hover:underline">Ya soy socio · Entrar al panel</Link>
+          </div>
+          <footer className="mt-2 flex flex-wrap gap-x-4 text-xs text-stone-300">
+            <Link className="py-2 hover:underline" to="/terminos-y-condiciones">Términos</Link>
+            <Link className="py-2 hover:underline" to="/politica-de-privacidad">Privacidad</Link>
+            <Link className="py-2 hover:underline" to="/legal">Centro legal</Link>
+          </footer>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

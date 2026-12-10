@@ -46,6 +46,8 @@ RUN groupadd --system --gid 1001 nodejs \
 COPY --from=build --chown=app:nodejs /app/package.json /app/package-lock.json ./
 COPY --from=build --chown=app:nodejs /app/node_modules ./node_modules
 COPY --from=build --chown=app:nodejs /app/dist ./dist
+COPY --from=build --chown=app:nodejs /app/scripts/ensure-partner-schema.mjs ./scripts/ensure-partner-schema.mjs
+COPY --from=build --chown=app:nodejs /app/db/migrations/0012_partner_applications.sql ./db/migrations/0012_partner_applications.sql
 
 USER app
 
@@ -60,4 +62,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # Equivale a "npm start", pero sin shell intermedia.
 # Requiere cwd=/app: serveStatic usa root "./dist/public" y
 # server/lib/vite.ts resuelve "../dist/public" desde dist/boot.js.
-CMD ["node", "dist/boot.js"]
+CMD ["sh", "-c", "node scripts/ensure-partner-schema.mjs && exec node dist/boot.js"]

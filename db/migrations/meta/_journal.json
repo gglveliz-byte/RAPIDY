@@ -85,6 +85,13 @@
       "when": 1794616311945,
       "tag": "0011_icy_satana",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796920796912,
+      "tag": "0012_partner_applications",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,8 @@ import Cart from './pages/customer/Cart'
 import CustomerProfile from './pages/customer/Profile'
 
 // Public & secondary customer pages (lazy)
+const PartnerApply = lazy(() => import('./pages/partners/Apply'))
+const AdminPartnerApplications = lazy(() => import('./pages/admin/PartnerApplications'))
 const Welcome = lazy(() => import('./pages/customer/Welcome'))
 const Register = lazy(() => import('./pages/customer/Register'))
 const CustomerLogin = lazy(() => import('./pages/customer/CustomerLogin'))
@@ -104,6 +106,7 @@ function AnimatedRoutes() {
         {/* Customer App Routes */}
         <Route path="/" element={<PageTransition><Welcome /></PageTransition>} />
         <Route path="/register" element={<PageTransition><Register /></PageTransition>} />
+        <Route path="/socios" element={<PageTransition><PartnerApply /></PageTransition>} />
         <Route path="/customer-login" element={<PageTransition><CustomerLogin /></PageTransition>} />
         <Route path="/home" element={<SessionGuard role="customer"><PageTransition><CustomerHome /></PageTransition></SessionGuard>} />
         <Route path="/search" element={<SessionGuard role="customer"><PageTransition><CustomerSearch /></PageTransition></SessionGuard>} />
@@ -136,6 +139,7 @@ function AnimatedRoutes() {
         <Route path="/admin/drivers" element={<SessionGuard role="admin"><AdminDrivers /></SessionGuard>} />
         <Route path="/admin/orders" element={<SessionGuard role="admin"><AdminOrders /></SessionGuard>} />
         <Route path="/admin/products" element={<SessionGuard role="admin"><AdminProducts /></SessionGuard>} />
+        <Route path="/admin/solicitudes" element={<SessionGuard role="admin"><AdminPartnerApplications /></SessionGuard>} />
         <Route path="/admin/settings" element={<SessionGuard role="admin"><AdminSettings /></SessionGuard>} />
 
         {/* Auth & Legal */}

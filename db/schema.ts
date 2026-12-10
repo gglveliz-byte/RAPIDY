@@ -347,3 +347,30 @@ export const appSettings = pgTable("app_settings", {
   updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Public applications never create a professional account until approval.
+export const partnerApplications = pgTable("partner_applications", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  kind: varchar("kind", { length: 16 }).notNull(),
+  state: varchar("state", { length: 16 }).default("pending").notNull(),
+  identityDigest: varchar("identity_digest", { length: 64 }).notNull(),
+  networkDigest: varchar("network_digest", { length: 64 }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  phone: varchar("phone", { length: 20 }).notNull(),
+  email: varchar("email", { length: 200 }),
+  zone: varchar("zone", { length: 120 }).notNull(),
+  businessName: varchar("business_name", { length: 200 }),
+  categoryId: bigint("category_id", { mode: "number" }).references(() => categories.id, { onDelete: "set null" }),
+  address: text("address"),
+  vehicle: varchar("vehicle", { length: 100 }),
+  plate: varchar("plate", { length: 20 }),
+  passwordHash: varchar("password_hash", { length: 255 }),
+  reviewedBy: integer("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("partner_applications_state_created_idx").on(table.state, table.createdAt),
+  index("partner_applications_identity_idx").on(table.kind, table.identityDigest),
+  index("partner_applications_network_created_idx").on(table.networkDigest, table.createdAt),
+  index("partner_applications_created_idx").on(table.createdAt),
+]);
