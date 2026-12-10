@@ -535,27 +535,17 @@ export const customerRouter = createRouter({
         });
       }
 
-      await db.insert(accountDeletionRequests).values({
+      const [ticket] = await db.insert(accountDeletionRequests).values({
         ticketId: `BAJA-EC-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`,
         phone,
         fullName: input.fullName,
         role: input.role,
         reason: input.reason,
         ip,
+      }).returning({ ticketId: accountDeletionRequests.ticketId, requestedAt: accountDeletionRequests.createdAt });
+      if (!ticket) throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR", message: "No pudimos confirmar el registro de la solicitud.",
       });
-
-      const ticket = await db
-        .select({ ticketId: accountDeletionRequests.ticketId, createdAt: accountDeletionRequests.createdAt })
-        .from(accountDeletionRequests)
-        .where(eq(accountDeletionRequests.phone, phone))
-        .orderBy(desc(accountDeletionRequests.createdAt))
-        .limit(1);
-
-      return {
-        success: true,
-        ticketId: ticket[0]?.ticketId,
-        sla: "48 horas hábiles",
-        requestedAt: ticket[0]?.createdAt ?? new Date(),
-      };
+      return { success: true, ...ticket };
     }),
 });

@@ -92,6 +92,13 @@
       "when": 1796920796912,
       "tag": "0012_partner_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796921892428,
+      "tag": "0013_partner_document_review",
+      "breakpoints": true
     }
   ]
 }
