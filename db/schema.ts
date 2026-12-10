@@ -362,6 +362,9 @@ export const partnerApplications = pgTable("partner_applications", {
   businessName: varchar("business_name", { length: 200 }),
   categoryId: bigint("category_id", { mode: "number" }).references(() => categories.id, { onDelete: "set null" }),
   address: text("address"),
+  latitude: numeric("latitude", { precision: 10, scale: 8 }),
+  longitude: numeric("longitude", { precision: 11, scale: 8 }),
+  licenseType: varchar("license_type", { length: 20 }),
   vehicle: varchar("vehicle", { length: 100 }),
   plate: varchar("plate", { length: 20 }),
   passwordHash: varchar("password_hash", { length: 255 }),
@@ -373,4 +376,13 @@ export const partnerApplications = pgTable("partner_applications", {
   index("partner_applications_identity_idx").on(table.kind, table.identityDigest),
   index("partner_applications_network_created_idx").on(table.networkDigest, table.createdAt),
   index("partner_applications_created_idx").on(table.createdAt),
+  index("partner_applications_reviewed_idx").on(table.reviewedAt),
 ]);
+
+
+// Encrypted attachment, separate from rows used for public folios and Admin lists.
+export const partnerDocuments = pgTable("partner_documents", {
+  applicationId: varchar("application_id", { length: 36 }).primaryKey().references(() => partnerApplications.id, { onDelete: "cascade" }),
+  mimeType: varchar("mime_type", { length: 32 }).notNull(),
+  encrypted: text("encrypted").notNull(),
+});

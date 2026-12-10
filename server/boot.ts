@@ -1,3 +1,4 @@
+import { purgeClosedPartnerApplications } from "./partner-router";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
@@ -577,6 +578,13 @@ app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 export default app;
 
 if (env.isProduction && !process.env.VERCEL) {
+  const cleanupPartnerApplications = () => {
+    void purgeClosedPartnerApplications().catch(() => console.warn("[partners] No se pudo ejecutar el vencimiento de expedientes."));
+  };
+  cleanupPartnerApplications();
+  const partnerCleanup = setInterval(cleanupPartnerApplications, 60 * 60 * 1000);
+  partnerCleanup.unref();
+
   const { serve } = await import("@hono/node-server");
   const { serveStaticFiles } = await import("./lib/vite");
   serveStaticFiles(app);
@@ -595,6 +603,7 @@ if (env.isProduction && !process.env.VERCEL) {
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
     server.close();
+    clearInterval(partnerCleanup);
     await closeDb().catch((error) => {
       console.error("[boot] error cerrando pool:", error?.message);
     });

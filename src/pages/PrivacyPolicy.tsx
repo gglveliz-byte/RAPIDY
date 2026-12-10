@@ -295,6 +295,14 @@ export default function PrivacyPolicy() {
           </div>
         </section>
 
+        <section id="postulantes" className="mb-6 space-y-3 rounded-2xl border bg-white p-5 text-sm text-zinc-700">
+          <h2 className="text-lg font-bold text-zinc-900">Solicitudes de negocios y repartidores</h2>
+          <p>Rapidy Delivery Ecuador S.A.S. usa el nombre, contacto, zona y datos del negocio o vehículo para evaluar tu solicitud y, si la aprueba, habilitar tu acceso. El equipo administrador revisa las solicitudes. Sin los datos necesarios no podremos completar esa revisión.</p>
+          <p>Admin puede ver la foto del local o de la licencia solicitada. No se publica ni se copia al perfil de la cuenta. La foto se elimina del expediente activo al cerrar la revisión; el resto del expediente se conserva 30 días después del cierre. Los datos necesarios para operar una cuenta aprobada se conservan por separado.</p>
+          <p>Si eliges sugerir una dirección con tu ubicación, se consultan las coordenadas del local con el servicio de mapas. También puedes indicar la dirección manualmente y pegar un punto de Google Maps. La foto no se envía al servicio de mapas.</p>
+          <p>Para consultar tus datos, corregirlos o retirar la solicitud sin cuenta, escribe con tu folio a <a href="mailto:privacidad@rapidy.app" className="font-semibold underline">privacidad@rapidy.app</a>. No adjuntes contraseñas ni códigos. Admin verificará el contacto de la solicitud antes de procesar un retiro.</p>
+        </section>
+
         {/* Tarjeta de Solicitud de Eliminación de Cuenta */}
         <section className="bg-white rounded-2xl p-4 border border-zinc-200/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>

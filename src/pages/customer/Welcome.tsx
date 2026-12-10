@@ -1,5 +1,5 @@
 import { Link, Navigate } from "react-router";
-import { ArrowRight, Bike, ChevronRight, Store } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useCustomerSession } from "@/hooks/useCustomerSession";
 
 export default function Welcome() {
@@ -28,17 +28,9 @@ export default function Welcome() {
               Iniciar sesión
             </Link>
           </div>
-          <div className="mt-5 border-t border-white/15 pt-3">
-            <h2 className="text-sm font-bold">Únete a RAPIDY</h2>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Link to="/socios?tipo=negocio" className="flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/20 sm:text-sm">
-                <Store className="shrink-0 text-[#FFA052]" size={17} /> Registrar negocio <ChevronRight className="ml-auto hidden sm:block" size={15} />
-              </Link>
-              <Link to="/socios?tipo=repartidor" className="flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/20 sm:text-sm">
-                <Bike className="shrink-0 text-[#FFA052]" size={17} /> Quiero repartir <ChevronRight className="ml-auto hidden sm:block" size={15} />
-              </Link>
-            </div>
-            <Link to="/login" className="mt-2 inline-flex min-h-9 items-center text-xs font-semibold text-[#FFA052] hover:underline">Ya soy socio · Entrar al panel</Link>
+          <div className="mt-4 flex flex-wrap justify-between gap-x-4 border-t border-white/15 pt-2 text-xs">
+            <Link to="/socios" className="inline-flex min-h-11 items-center font-semibold text-[#FFA052] hover:underline">Trabaja con nosotros</Link>
+            <Link to="/login" className="inline-flex min-h-11 items-center font-semibold text-stone-300 hover:underline">Ya soy socio</Link>
           </div>
           <footer className="mt-2 flex flex-wrap gap-x-4 text-xs text-stone-300">
             <Link className="py-2 hover:underline" to="/terminos-y-condiciones">Términos</Link>

@@ -47,7 +47,7 @@ COPY --from=build --chown=app:nodejs /app/package.json /app/package-lock.json ./
 COPY --from=build --chown=app:nodejs /app/node_modules ./node_modules
 COPY --from=build --chown=app:nodejs /app/dist ./dist
 COPY --from=build --chown=app:nodejs /app/scripts/ensure-partner-schema.mjs ./scripts/ensure-partner-schema.mjs
-COPY --from=build --chown=app:nodejs /app/db/migrations/0012_partner_applications.sql ./db/migrations/0012_partner_applications.sql
+COPY --from=build --chown=app:nodejs /app/db/migrations/0012_partner_applications.sql /app/db/migrations/0013_partner_document_review.sql ./db/migrations/
 
 USER app
 
