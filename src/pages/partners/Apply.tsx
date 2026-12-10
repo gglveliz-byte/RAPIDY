@@ -1,3 +1,4 @@
+import { APP_DELETION_EMAIL, PARTNER_WITHDRAWAL_MAILTO } from "@contracts/privacy-contacts";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, Bike, CheckCircle2, Store } from "lucide-react";
@@ -211,7 +212,7 @@ export default function Apply() {
               <input type="checkbox" name="accepted" required className="mt-1 h-4 w-4 accent-orange-600" />
               <span>He leído el aviso para postulantes y solicito que RAPIDY revise mi registro.</span>
             </label>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300">Admin usa tus datos y tu foto para validar la solicitud. La foto se elimina al cerrar la revisión y el expediente se conserva 30 días después del cierre. Para retirar tu solicitud sin iniciar sesión, escribe con tu folio a <a href="mailto:privacidad@rapidy.app" className="break-all underline">privacidad@rapidy.app</a>. Si aprueban tu acceso, los datos necesarios para tu cuenta se conservan por separado. <Link to="/politica-de-privacidad#postulantes" target="_blank" rel="noopener" className="underline">Ver privacidad</Link>.</p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300">Admin usa tus datos y tu foto para validar la solicitud. La foto se elimina al cerrar la revisión y el expediente se conserva 30 días después del cierre. Para retirar tu solicitud sin iniciar sesión, escribe con tu folio a <a href={PARTNER_WITHDRAWAL_MAILTO} className="break-all underline">{APP_DELETION_EMAIL}</a>. Si aprueban tu acceso, los datos necesarios para tu cuenta se conservan por separado. <Link to="/politica-de-privacidad#postulantes" target="_blank" rel="noopener" className="underline">Ver privacidad</Link>.</p>
             {error && <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">{error}</p>}
             <button type="submit" disabled={preparing || submit.isPending || (kind === "merchant" && !categories.data?.length)} className={buttonStyle}>
               {preparing || submit.isPending ? "Guardando…" : "Enviar solicitud"}
