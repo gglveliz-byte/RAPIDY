@@ -28,6 +28,8 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { trpcMutate } from "@/hooks/useDeliveryData";
+import { APP_DELETION_EMAIL, APP_DELETION_MAILTO } from "@contracts/privacy-contacts";
+import { parsePhone } from "@contracts/phone";
 
 interface DeletionRecord {
   ticketId: string;
@@ -36,7 +38,6 @@ interface DeletionRecord {
   role: string;
   reason: string;
   requestedAt: string;
-  sla: string;
   status: "pendiente" | "en_proceso";
   legalBasis: string;
 }
@@ -59,14 +60,11 @@ export default function DeleteAccount() {
   const [copied, setCopied] = useState(false);
   const [showFaq, setShowFaq] = useState<string | null>("sri");
 
-  const isValidEcPhone = (phone: string) => {
-    const cleaned = phone.replace(/[\s-]/g, "");
-    return /^(?:(?:\+?593)|0)?9\d{8}$/.test(cleaned);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.fullName.trim() || !form.phone.trim() || !form.confirmCheck) return;
+    const phone = parsePhone(form.phone);
+    if (!phone) { setError("Ingresa el celular registrado con su código de país."); return; }
 
     setLoading(true);
     setError("");
@@ -74,7 +72,6 @@ export default function DeleteAccount() {
       const result = await trpcMutate<{
         success: boolean;
         ticketId?: string;
-        sla?: string;
         requestedAt?: string;
       }>("customer.requestDeletion", {
         phone: form.phone.trim(),
@@ -85,10 +82,9 @@ export default function DeleteAccount() {
         }`,
       });
 
+      if (!result?.success || !result.ticketId) throw new Error("No pudimos confirmar el registro. Escríbenos por correo si el problema continúa.");
       const newRecord: DeletionRecord = {
-        ticketId:
-          result?.ticketId ??
-          `BAJA-EC-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
+        ticketId: result.ticketId,
         fullName: form.fullName.trim(),
         phone: form.phone.trim(),
         role: form.role,
@@ -96,7 +92,6 @@ export default function DeleteAccount() {
           form.reasonDetails ? `: ${form.reasonDetails.trim()}` : ""
         }`,
         requestedAt: result?.requestedAt ?? new Date().toISOString(),
-        sla: result?.sla ?? "48 horas hábiles",
         status: "pendiente",
         legalBasis: "LOPDP Ecuador (Arts. 15 y 16) & Google Play Data Deletion Policy",
       };
@@ -148,6 +143,10 @@ export default function DeleteAccount() {
 
       {/* Contenido Principal */}
       <main className="px-4 pt-4 space-y-4">
+        <section className="rounded-2xl border border-orange-200 bg-orange-50 p-4 text-sm text-zinc-800" aria-label="Contacto para eliminación de datos">
+          <h2 className="font-bold">Correo para eliminar tu cuenta o datos</h2>
+          <p className="mt-1">Puedes usar el formulario o escribir a <a className="break-all font-semibold underline" href={APP_DELETION_MAILTO}>{APP_DELETION_EMAIL}</a>. Si tienes un folio, inclúyelo. No envíes contraseñas ni códigos.</p>
+        </section>
         {/* Banner de Garantía Legal */}
         <section className="bg-white rounded-3xl p-4 border border-gray-200/80 shadow-xs">
           <div className="flex items-start gap-3">
@@ -166,7 +165,7 @@ export default function DeleteAccount() {
           <div className="mt-3 pt-3 border-t border-gray-100 grid grid-cols-2 gap-2 text-[11px]">
             <div className="bg-surface p-2.5 rounded-2xl border border-gray-200/60">
               <span className="font-bold text-gray-900 block mb-0.5">⏱️ Tiempo de Respuesta</span>
-              <span className="text-gray-600">Máximo <strong>48 horas hábiles</strong>.</span>
+              <span className="text-gray-600">La solicitud se revisa tras confirmar la identidad.</span>
             </div>
             <div className="bg-surface p-2.5 rounded-2xl border border-gray-200/60">
               <span className="font-bold text-gray-900 block mb-0.5">🔒 Salvedad SRI</span>
@@ -186,15 +185,14 @@ export default function DeleteAccount() {
             </span>
             <h2 className="text-lg font-bold text-gray-950">Trámite de Baja en Proceso</h2>
             <p className="text-xs text-gray-600 max-w-md mx-auto mt-1 leading-relaxed">
-              Hemos registrado la petición para el número <strong>{ticketResult.phone}</strong>. Tus
-              datos serán eliminados en un plazo máximo de <strong>48 horas hábiles</strong>.
+              Registramos la petición para <strong>{ticketResult.phone}</strong>. Guarda el folio: el registro no elimina tus datos automáticamente.
             </p>
 
             {/* Código de Ticket */}
             <div className="mt-4 p-3.5 bg-ink rounded-2xl text-left border border-white/10">
               <div className="flex items-center justify-between text-[11px] text-white/60 mb-1">
                 <span>Código de Trámite Oficial (Ecuador)</span>
-                <span className="text-brand font-mono font-semibold">SLA: 48h</span>
+                <span className="text-brand font-mono font-semibold">Pendiente de revisión</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="font-mono text-base font-bold text-white tracking-wider">
@@ -304,10 +302,10 @@ export default function DeleteAccount() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-bold text-gray-800 block">
-                    Celular registrado en Ecuador *
+                    Celular registrado *
                   </label>
                   <span className="text-[10px] text-gray-500 font-mono">
-                    +593 o 09XXXXXXXX
+                    Con código de país
                   </span>
                 </div>
                 <div className="relative">
@@ -321,10 +319,10 @@ export default function DeleteAccount() {
                   />
                   <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
                 </div>
-                {form.phone && !isValidEcPhone(form.phone) && (
+                {form.phone && !parsePhone(form.phone) && (
                   <p className="text-[11px] text-amber-600 mt-1 flex items-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    Ingresa un número celular válido de Ecuador (ej: 0991234567).
+                    Ingresa un celular válido; si no es ecuatoriano, escríbelo con su código de país.
                   </p>
                 )}
               </div>
@@ -469,12 +467,11 @@ export default function DeleteAccount() {
             {showFaq === "sla" && (
               <div className="p-3 bg-white text-xs text-gray-600 leading-relaxed border-t border-gray-100">
                 <p>
-                  El trámite se ejecuta en un plazo máximo de <strong>48 horas hábiles</strong>.
-                  Para cualquier consulta o desistimiento formal, puedes escribir a{" "}
-                  <a href="mailto:privacidad@rapidy.ec" className="text-brand font-semibold underline">
-                    privacidad@rapidy.ec
+                  Para consultar o retirar una solicitud de eliminación, escribe a{" "}
+                  <a href={APP_DELETION_MAILTO} className="break-all text-brand font-semibold underline">
+                    {APP_DELETION_EMAIL}
                   </a>{" "}
-                  indicando tu número de ticket.
+                  e indica tu folio si ya tienes uno.
                 </p>
               </div>
             )}
