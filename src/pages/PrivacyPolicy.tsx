@@ -23,6 +23,7 @@
  */
 
 import { useState } from "react";
+import { APP_DELETION_EMAIL, APP_DELETION_MAILTO } from "@contracts/privacy-contacts";
 import { useNavigate } from "react-router";
 import {
   ArrowLeft,
@@ -315,7 +316,8 @@ export default function PrivacyPolicy() {
               </span>
             </div>
             <p className="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">
-              Solicita la supresión definitiva de tus datos personales conforme a los requisitos de Google Play Store.
+              Solicita la eliminación desde el formulario o por correo en{" "}
+              <a className="break-all font-semibold underline" href={APP_DELETION_MAILTO}>{APP_DELETION_EMAIL}</a>.
             </p>
           </div>
 
