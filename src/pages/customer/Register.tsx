@@ -24,6 +24,7 @@ import { useCustomerSession } from "@/hooks/useCustomerSession";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import { getAddressFromCoords } from "@/lib/locationUtils";
 import PhoneInput from "@/components/PhoneInput";
+import { parsePhone } from "@contracts/phone";
 import RapidyCanvas from "@/components/RapidyCanvas";
 
 type Step = "details" | "code";
@@ -134,10 +135,15 @@ export default function Register() {
     event?.preventDefault();
     setError("");
     if (!validateDetails()) return;
+    const validPhone = parsePhone(form.phone);
+    if (!validPhone) {
+      setError("Selecciona el país correcto o pega el número completo con +.");
+      return;
+    }
     setLoading(true);
     try {
       const result = await trpcMutate<any>("customer.requestOtp", {
-        phone: form.phone.trim(),
+        phone: validPhone.number,
         purpose: "register",
       });
       setOtpId(result.otpId);
@@ -145,7 +151,7 @@ export default function Register() {
       setCode("");
       setStep("code");
       setResendIn(45);
-      setNotice(`Enviamos un código de 6 dígitos a ${form.phone.trim()}`);
+      setNotice(`Enviamos un código de 6 dígitos a ${validPhone.number}`);
     } catch (err: any) {
       setError(err?.message || "No pudimos enviar el código. Inténtalo de nuevo.");
     } finally {

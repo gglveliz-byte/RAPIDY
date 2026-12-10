@@ -25,6 +25,7 @@
 import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Phone } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
+import { formatPhoneField, isExplicitPhone, parsePhone, phoneCountry, type PhoneCountry } from "@contracts/phone";
 
 const countries = [
   { code: "EC", name: "Ecuador", dial: "+593" },
@@ -44,7 +45,7 @@ const countries = [
   { code: "US", name: "Estados Unidos", dial: "+1" },
   { code: "ES", name: "España", dial: "+34" },
   { code: "BR", name: "Brasil", dial: "+55" },
-];
+] as const;
 
 function getFlagEmoji(code: string) {
   const offset = 0x1f1e6 - 65;
@@ -62,7 +63,7 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
   const { isDark } = useTheme();
   const themeDark = dark ?? isDark;
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState(countries[0]);
+  const [selected, setSelected] = useState<PhoneCountry>(countries[0]);
   const [localNumber, setLocalNumber] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -76,36 +77,47 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  const emitted = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!value) {
-      setLocalNumber("");
-      return;
-    }
-    const cleanVal = value.trim();
-    const existingDial = countries.find(
-      (c) => cleanVal.startsWith(c.dial) || cleanVal.startsWith(c.dial.replace("+", ""))
-    );
-    if (existingDial) {
-      setSelected(existingDial);
-      const prefix = cleanVal.startsWith(existingDial.dial)
-        ? existingDial.dial
-        : existingDial.dial.replace("+", "");
-      setLocalNumber(cleanVal.slice(prefix.length).trim());
+    if (value === emitted.current) return;
+    if (!value) { setLocalNumber(""); return; }
+    const parsed = parsePhone(value);
+    const match = parsed?.country && (countries.find(c => c.code === parsed.country) ?? phoneCountry(parsed.country));
+    if (match && parsed) {
+      setSelected(match);
+      // Inbound canonical values can display in national format beside the selector.
+      const dialDigits = match.dial.replace(/\D/g, "");
+      setLocalNumber(parsed.number.slice(1 + dialDigits.length));
     } else {
-      setLocalNumber(cleanVal);
+      setLocalNumber(value);
     }
   }, [value]);
 
-  const handleNumberChange = (text: string) => {
-    const cleaned = text.replace(/\D/g, "");
-    setLocalNumber(cleaned);
-    onChange(`${selected.dial} ${cleaned}`);
+  const updateParent = (next: string) => {
+    emitted.current = next;
+    onChange(next);
   };
 
-  const selectCountry = (c: typeof countries[0]) => {
+  const handleNumberChange = (text: string) => {
+    const parsed = parsePhone(text, selected.code);
+    const match = parsed?.country && (countries.find(c => c.code === parsed.country) ?? phoneCountry(parsed.country));
+    // Do not strip + or 00 on input: pasting a full number must retain its country.
+    if (match && (isExplicitPhone(text) || match.code !== selected.code)) setSelected(match);
+    setLocalNumber(text);
+    updateParent(formatPhoneField(text, selected.code, selected.dial));
+  };
+
+  const selectCountry = (c: PhoneCountry) => {
     setSelected(c);
     setOpen(false);
-    onChange(`${c.dial} ${localNumber}`);
+    const national = parsePhone(localNumber, selected.code);
+    // Keep national digits when explicitly changing country, not a second prefix.
+    const digits = national && (isExplicitPhone(localNumber) || localNumber.replace(/\D/g, "") === national.number.slice(1))
+      ? national.number.slice(1 + selected.dial.replace(/\D/g, "").length)
+      : isExplicitPhone(localNumber) ? "" : localNumber;
+    setLocalNumber(digits);
+    updateParent(digits.trim() ? c.dial + " " + digits : "");
   };
 
   return (
@@ -123,6 +135,8 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
         <div ref={dropdownRef} className="relative shrink-0">
           <button
             type="button"
+            aria-label={`Código de país: ${selected.name} ${selected.dial}`}
+            aria-expanded={open}
             onClick={() => setOpen(!open)}
             className={`h-13 sm:h-14 px-3 flex items-center gap-2 transition-colors text-sm rounded-l-2xl ${
               themeDark
@@ -171,9 +185,12 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
           <Phone className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${themeDark ? "text-zinc-500" : "text-gray-400"}`} />
           <input
             type="tel"
+            autoComplete="tel"
+            inputMode="tel"
+            maxLength={30}
             value={localNumber}
             onChange={(e) => handleNumberChange(e.target.value)}
-            placeholder="099 123 4567"
+            placeholder={selected.code === "EC" ? "099 123 4567" : "Número nacional o + internacional"}
             className={`w-full h-13 sm:h-14 pl-10 pr-4 text-base outline-none rounded-r-2xl font-medium ${
               themeDark
                 ? "bg-transparent text-white placeholder-zinc-500"

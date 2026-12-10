@@ -3,42 +3,15 @@ import crypto from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { env } from "./env";
 
-/**
- * Normaliza un teléfono a dígitos E.164 sin "+" ni separadores.
- * Acepta formatos del PhoneInput ("+593 0991234567"), E.164 ("+593991234567")
- * y números locales ecuatorianos ("0991234567").
- */
-const DIAL_PREFIXES = [
-  "1809", "593", "591", "598", "595", "507", "506", "502",
-  "54", "57", "51", "56", "52", "58", "34", "55", "1",
-].sort((a, b) => b.length - a.length);
+import { parsePhone } from "@contracts/phone";
 
 export function normalizePhone(raw: string): string {
-  const input = String(raw ?? "").trim();
-  const isInternational = input.startsWith("+");
-  let digits = input.replace(/\D/g, "");
-
-  if (isInternational) {
-    const prefix = DIAL_PREFIXES.find((p) => digits.startsWith(p));
-    if (prefix) {
-      let national = digits.slice(prefix.length);
-      if (national.startsWith("0")) national = national.slice(1);
-      digits = prefix + national;
-    }
-  } else if (digits.startsWith("0") && digits.length >= 9 && digits.length <= 10) {
-    // Ecuador por defecto para números locales con 0 inicial.
-    digits = "593" + digits.slice(1);
-  } else if (digits.length === 9 && digits.startsWith("9")) {
-    digits = "593" + digits;
-  }
-
-  if (digits.length < 8 || digits.length > 15) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Número de teléfono inválido. Usa el formato internacional.",
-    });
-  }
-  return digits;
+  const phone = parsePhone(raw);
+  if (!phone) throw new TRPCError({
+    code: "BAD_REQUEST",
+    message: "El número no corresponde al país indicado. Selecciona el país o pega el número completo con +.",
+  });
+  return phone.number.slice(1);
 }
 
 export function maskPhone(phone: string): string {

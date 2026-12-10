@@ -14,6 +14,7 @@ import { ArrowLeft, ArrowRight, KeyRound, MessageCircle, ShieldCheck, Sparkles }
 import { useCustomerSession } from "@/hooks/useCustomerSession";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import PhoneInput from "@/components/PhoneInput";
+import { parsePhone } from "@contracts/phone";
 import RapidyCanvas from "@/components/RapidyCanvas";
 
 type Step = "phone" | "code";
@@ -44,14 +45,15 @@ export default function CustomerLogin() {
   const requestCode = async (event?: React.FormEvent) => {
     event?.preventDefault();
     setError("");
-    if (!phone.trim() || phone.replace(/\D/g, "").length < 7) {
-      setError("Por favor ingresa tu número de celular");
+    const validPhone = parsePhone(phone);
+    if (!validPhone) {
+      setError("Selecciona el país correcto o pega el número completo con +.");
       return;
     }
     setLoading(true);
     try {
       const result = await trpcMutate<any>("customer.requestOtp", {
-        phone: phone.trim(),
+        phone: validPhone.number,
         purpose: "login",
       });
       setOtpId(result.otpId);
@@ -59,7 +61,7 @@ export default function CustomerLogin() {
       setCode("");
       setStep("code");
       setResendIn(45);
-      setNotice(`Enviamos un código de 6 dígitos a ${phone.trim()}`);
+      setNotice(`Enviamos un código de 6 dígitos a ${validPhone.number}`);
     } catch (err: any) {
       setError(err?.message || "No pudimos enviar el código. Inténtalo de nuevo.");
     } finally {

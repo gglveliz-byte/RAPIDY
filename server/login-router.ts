@@ -160,22 +160,7 @@ export async function seedAdminUser() {
     console.warn("[seed] Advertencia al verificar repartidor de prueba:", err);
   }
 
-  // 4. Cliente de prueba para Google Play Review (593999999999 / 0999999999)
-  try {
-    const reviewerPhone = "593999999999";
-    const existingCustomer = await db.select().from(customers).where(eq(customers.phone, reviewerPhone));
-    if (existingCustomer.length === 0) {
-      await db.insert(customers).values({
-        firstName: "Google",
-        lastName: "Reviewer",
-        phone: reviewerPhone,
-        address: "Av. Amazonas y Naciones Unidas, Quito",
-      });
-      console.log("[seed] Cliente de prueba Google Reviewer creado:", reviewerPhone);
-    }
-  } catch (err) {
-    console.warn("[seed] Advertencia al verificar cliente de prueba:", err);
-  }
+
 }
 
 export const loginRouter = createRouter({

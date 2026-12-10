@@ -28,10 +28,6 @@ const PHONE_MAX_PER_WINDOW = 3;
 const IP_WINDOW_MS = 60 * 60_000;
 const IP_MAX_PER_WINDOW = 20;
 
-// Números de prueba oficiales para la revisión de Google Play Store / Apple App Store
-export const REVIEWER_PHONES = new Set(["593999999999", "0999999999", "593987654321", "0987654321"]);
-export const REVIEWER_CODE = "123456";
-
 function clientIp(req: Request): string | null {
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]?.trim() || null;
@@ -59,7 +55,8 @@ async function findCustomerByPhone(phone: string) {
         isNull(customers.deletedAt),
       ),
     )
-    .limit(1);
+    .limit(2);
+  if (rows.length > 1) throw new TRPCError({ code: "CONFLICT", message: "Este número necesita revisión. Contacta con soporte." });
   return rows[0] ?? null;
 }
 
@@ -127,46 +124,33 @@ export const customerRouter = createRouter({
     )
     .mutation(async ({ input, ctx }) => {
       const phone = normalizePhone(input.phone);
-      const isReviewer = REVIEWER_PHONES.has(phone);
       const ip = clientIp(ctx.req);
 
-      if (!isReviewer) {
-        await enforceOtpRateLimit(phone, ip);
-      }
+      await enforceOtpRateLimit(phone, ip);
 
       const db = getDb();
       let result: Awaited<ReturnType<typeof sendOtp>>;
 
-      if (isReviewer) {
-        const expiresAt = new Date(Date.now() + 24 * 60 * 60_000);
-        result = {
-          provider: "neurochat",
-          otpId: `reviewer:${crypto.randomUUID()}`,
-          expiresAt,
-          devCode: REVIEWER_CODE,
-        };
-      } else {
+      try {
+        result = await sendOtp(phone);
+      } catch (error) {
+        // El intento fallido también cuenta para el rate limit: evita martillar al
+        // proveedor cuando está caído. La fila es auditoría; no se loggea PII.
         try {
-          result = await sendOtp(phone);
-        } catch (error) {
-          // El intento fallido también cuenta para el rate limit: evita martillar al
-          // proveedor cuando está caído. La fila es auditoría; no se loggea PII.
-          try {
-            await db.insert(otpVerifications).values({
-              phone,
-              otpId: null,
-              codeHash: null,
-              provider: "neurochat",
-              purpose: input.purpose,
-              status: "send_failed",
-              ip,
-              expiresAt: new Date(Date.now() + env.otpExpiryMinutes * 60_000),
-            });
-          } catch {
-            console.warn("[OTP] no se pudo registrar el intento fallido de envío");
-          }
-          throw error;
+          await db.insert(otpVerifications).values({
+            phone,
+            otpId: null,
+            codeHash: null,
+            provider: "neurochat",
+            purpose: input.purpose,
+            status: "send_failed",
+            ip,
+            expiresAt: new Date(Date.now() + env.otpExpiryMinutes * 60_000),
+          });
+        } catch {
+          console.warn("[OTP] no se pudo registrar el intento fallido de envío");
         }
+        throw error;
       }
 
       const codeHash = result.devCode ? await hashOtpCode(result.devCode) : null;
@@ -187,8 +171,7 @@ export const customerRouter = createRouter({
         otpId: result.otpId,
         expiresAt: result.expiresAt,
         channel: result.provider === "neurochat" ? "whatsapp" : "dev",
-        // En producción se oculta salvo para el número de prueba oficial de Google Play Review.
-        devCode: isReviewer ? REVIEWER_CODE : (env.isProduction ? undefined : result.devCode),
+        devCode: env.isProduction ? undefined : result.devCode,
       };
     }),
 
@@ -202,9 +185,8 @@ export const customerRouter = createRouter({
     )
     .mutation(async ({ input, ctx }) => {
       const phone = normalizePhone(input.phone);
-      const isReviewer = REVIEWER_PHONES.has(phone);
 
-      if (env.isProduction && isDevOtpId(input.otpId) && !isReviewer) {
+      if ((env.isProduction && isDevOtpId(input.otpId)) || input.otpId.startsWith("reviewer:")) {
         // Un OTP de desarrollo jamás puede verificar sesiones en producción.
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -290,10 +272,7 @@ export const customerRouter = createRouter({
       let valid = false;
       let providerStatus = "pending";
 
-      if (isReviewer && input.code === REVIEWER_CODE) {
-        valid = true;
-        providerStatus = "verified";
-      } else if (isDevOtpId(input.otpId)) {
+      if (isDevOtpId(input.otpId)) {
         valid = await compareOtpCode(input.code, record.codeHash);
         providerStatus = valid ? "verified" : "pending";
       } else {
@@ -324,21 +303,17 @@ export const customerRouter = createRouter({
         });
       }
 
-      await db
+      const [consumed] = await db
         .update(otpVerifications)
         .set({ status: "verified", consumedAt: new Date() })
-        .where(eq(otpVerifications.id, record.id));
+        .where(and(eq(otpVerifications.id, record.id), eq(otpVerifications.status, "pending"),
+          sql`${otpVerifications.expiresAt} > now()`))
+        .returning({ id: otpVerifications.id });
+      if (!consumed) throw new TRPCError({
+        code: "BAD_REQUEST", message: "El código expiró o ya se usó. Pide uno nuevo.",
+      });
 
-      let customer = await findCustomerByPhone(phone);
-      if (!customer && isReviewer) {
-        const [created] = await db.insert(customers).values({
-          firstName: "Google",
-          lastName: "Reviewer",
-          phone,
-          address: "Av. Amazonas y Naciones Unidas, Quito",
-        }).returning();
-        customer = created;
-      }
+      const customer = await findCustomerByPhone(phone);
 
       if (customer) {
         await setCustomerCookies(ctx.resHeaders, ctx.req.headers, customer.id);
