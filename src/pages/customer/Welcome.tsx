@@ -8,11 +8,13 @@ export default function Welcome() {
 
   return (
     <main className="flex min-h-[100dvh] flex-col bg-[#171513] text-white md:grid md:grid-cols-2">
-      <div className="relative min-h-[min(38dvh,18rem)] flex-1 bg-[#20180f] md:min-h-[18rem]">
+      <div className="relative min-h-[min(38dvh,18rem)] flex-1 overflow-hidden bg-[#20180f] md:min-h-[18rem]">
+        <img src="/rapidy-portada.webp" alt="" aria-hidden="true"
+          width={900} height={1600}
+          className="pointer-events-none absolute inset-0 h-full w-full scale-110 select-none object-cover opacity-40 blur-2xl" />
         <img src="/rapidy-portada.webp" alt="Repartidor de RAPIDY frente a la iglesia y la fuente de la piña"
           width={900} height={1600} fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover object-[center_37%] md:object-[center_62%]" />
-        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#171513] to-transparent md:hidden" />
+          className="absolute inset-0 h-full w-full object-contain" />
       </div>
 
       <div className="relative flex shrink-0 flex-col justify-center px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:grid md:grid-rows-[1fr_auto] md:px-12 md:pt-8">
