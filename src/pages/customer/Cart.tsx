@@ -52,8 +52,7 @@ export default function Cart() {
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "transfer">("cash");
   const [paymentReceipt, setPaymentReceipt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [orderPlaced, setOrderPlaced] = useState(false);
-  const [orderId, setOrderId] = useState<number | null>(null);
+  const [confirmation, setConfirmation] = useState<{ id: number; pendingPayment: boolean } | null>(null);
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [addressMode, setAddressMode] = useState<"profile" | "custom" | "current">("profile");
   const [customAddress, setCustomAddress] = useState("");
@@ -188,8 +187,10 @@ export default function Cart() {
       });
       if (result.success) {
         setShowAddressModal(false);
-        setOrderId(result.order.id);
-        setOrderPlaced(true);
+        setConfirmation({
+          id: result.order.id,
+          pendingPayment: result.order.status === "pending_payment",
+        });
         clearCart();
         idempotencyKeyRef.current = null;
       } else {
@@ -202,15 +203,20 @@ export default function Cart() {
     }
   };
 
-  if (orderPlaced && orderId) {
+  if (confirmation) {
+    const { id: orderId, pendingPayment } = confirmation;
     return (
       <div className="mobile-container bg-surface dark:bg-[#0E0E12] min-h-screen flex flex-col items-center justify-center px-6 text-center select-none pb-safe-nav">
         <div className="w-20 h-20 bg-orange-50 dark:bg-brand/10 border border-orange-100 dark:border-brand/20 rounded-full flex items-center justify-center mb-4 shadow-sm">
           <Package className="w-10 h-10 text-brand" />
         </div>
-        <h1 className="text-2xl font-black text-zinc-900 dark:text-white mb-2">¡Pedido confirmado!</h1>
+        <h1 className="text-2xl font-black text-zinc-900 dark:text-white mb-2">
+          {pendingPayment ? "Pago pendiente de verificación" : "¡Pedido recibido!"}
+        </h1>
         <p className="text-zinc-500 dark:text-zinc-400 text-sm mb-6 max-w-[280px]">
-          Tu pedido #{orderId} ha sido recibido y está siendo preparado por el comercio.
+          {pendingPayment
+            ? `Recibimos el comprobante del pedido #${orderId}. El comercio empezará a prepararlo cuando se apruebe la transferencia.`
+            : `Tu pedido #${orderId} fue recibido. Puedes consultar su estado en el seguimiento.`}
         </p>
         <div className="w-full space-y-3 max-w-[320px]">
           <button
