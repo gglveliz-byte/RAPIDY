@@ -160,6 +160,13 @@ export default function AdminOrders() {
   const ordersQuery = trpc.admin.orders.useQuery({ limit: 100, offset: page * 100 });
   const orders = ordersQuery.data ?? [];
   const loading = ordersQuery.isLoading;
+  const loadFailed = ordersQuery.isError && !ordersQuery.data;
+  const retryOrders = (
+    <div role="alert" className="space-y-2 text-center">
+      <p>No pudimos cargar los pedidos. Revisa tu conexión.</p>
+      <button type="button" className="rounded-lg border px-4 py-2 font-semibold" onClick={() => { void ordersQuery.refetch(); }}>Reintentar</button>
+    </div>
+  );
   const { data: orderDetails, isLoading: detailsLoading, isError: detailsError } = trpc.admin.orderDetail.useQuery(
     { id: selectedOrderId! },
     { enabled: !!selectedOrderId }
@@ -294,7 +301,9 @@ export default function AdminOrders() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
-                  {loading ? (
+                  {loadFailed ? (
+                    <tr><td colSpan={9} className="p-6">{retryOrders}</td></tr>
+                  ) : loading ? (
                     <tr>
                       <td colSpan={9} className="px-4 py-8 text-center text-zinc-500 dark:text-zinc-400 text-sm">
                         Cargando pedidos...
@@ -351,7 +360,9 @@ export default function AdminOrders() {
 
             {/* Mobile Card View */}
             <div className="lg:hidden flex flex-col gap-3 pb-4">
-              {loading ? (
+              {loadFailed ? (
+                <div className="p-4">{retryOrders}</div>
+              ) : loading ? (
                 <div className="p-4 text-center text-zinc-500 dark:text-zinc-400 text-sm">Cargando pedidos...</div>
               ) : filtered.length === 0 ? (
                 <div className="p-4 text-center text-zinc-500 dark:text-zinc-400 text-sm">No hay pedidos</div>

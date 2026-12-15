@@ -37,7 +37,7 @@ export default function DriverOrder() {
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [overviewDelivery, setOverviewDelivery] = useState<Point | null>(null);
 
-  const { data: order, isLoading } = trpc.order.getById.useQuery(
+  const { data: order, isLoading, isError, refetch } = trpc.order.getById.useQuery(
     { id: Number(id) },
     { enabled: !!id }
   );
@@ -152,11 +152,11 @@ export default function DriverOrder() {
 
   const handleMarkCommercePickup = async (commerceId: number) => {
     if (!id || !driverId) return;
-    await markCommercePickupMutation.mutateAsync({
-      driverId,
-      orderId: Number(id),
-      commerceId,
-    });
+    try {
+      await markCommercePickupMutation.mutateAsync({ driverId, orderId: Number(id), commerceId });
+    } catch {
+      // El onError de la mutación ya muestra el mensaje y permite reintentar.
+    }
   };
 
   const handleNextStep = async () => {
@@ -192,9 +192,13 @@ export default function DriverOrder() {
 
   if (!order) {
     return (
-      <div className="mobile-container bg-[#F7F7FA] dark:bg-[#0A0A0D] min-h-screen flex items-center justify-center">
-        <p className="text-zinc-500 dark:text-zinc-400">Pedido no encontrado</p>
-      </div>
+      <DriverLayout title="Pedido">
+        <section className="flex min-h-[55vh] flex-col items-center justify-center gap-4 px-5 text-center">
+          <h1 className="font-bold">{isError ? "No pudimos cargar el pedido" : "Pedido no encontrado"}</h1>
+          {isError && <button type="button" className="rounded-xl bg-brand px-5 py-3 font-bold text-white" onClick={() => { void refetch(); }}>Reintentar</button>}
+          <button type="button" className="rounded-xl border px-5 py-3" onClick={() => navigate("/driver")}>Volver a pedidos</button>
+        </section>
+      </DriverLayout>
     );
   }
   const pickupLabel =

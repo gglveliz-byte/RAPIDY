@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { pushDestination } from '@contracts/pushDestination';
 import type {
   ActionPerformed,
   PushNotificationSchema,
@@ -25,6 +27,7 @@ export function usePushNotifications(
   role?: PushRole,
   enabled: boolean = true
 ) {
+  const navigate = useNavigate();
   useEffect(() => {
     // Solo registrar en dispositivos nativos (Android/iOS) y cuando la sesión
     // esté validada. En web/PWA no se pide permiso: el push web no está
@@ -91,8 +94,10 @@ export function usePushNotifications(
 
         const actionHandle = await PushNotifications.addListener(
           'pushNotificationActionPerformed',
-          (_action: ActionPerformed) => {
-            // La navegación por deep link queda pendiente; no loguear payload.
+          (action: ActionPerformed) => {
+            if (cancelled) return;
+            const destination = pushDestination(role, action.notification.data);
+            if (destination) navigate(destination);
           },
         );
         if (cancelled) {
@@ -145,5 +150,5 @@ export function usePushNotifications(
         handle.remove().catch(() => {});
       }
     };
-  }, [role, enabled]);
+  }, [role, enabled, navigate]);
 }

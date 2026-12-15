@@ -60,7 +60,7 @@ export default function CustomerSearch() {
   const updateParams = (patch: { q?: string | null; category?: number | null }) => {
     const next = new URLSearchParams(searchParams);
     if (patch.q !== undefined) {
-      const nextQuery = (patch.q ?? "").trim();
+      const nextQuery = patch.q ?? "";
       if (!nextQuery) next.delete("q");
       else next.set("q", nextQuery);
     }
@@ -98,7 +98,7 @@ export default function CustomerSearch() {
   const isLoading = categoriesLoading || commercesLoading || (searching ? searchLoading : featuredLoading || catalogLoading);
   const initialProducts = (featuredProducts.length > 0 ? featuredProducts : catalogProducts).slice(0, 8);
   const showInitial = !query.trim() && !categoryNumber;
-  const error = searchError || catalogError;
+  const error = searching ? searchError : catalogError;
 
   return (
     <div className="mobile-container bg-surface dark:bg-[#0E0E12] min-h-screen text-zinc-900 dark:text-zinc-100 pb-32 select-none">

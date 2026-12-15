@@ -66,7 +66,7 @@ export default function DriverProfile() {
       toast.error("Nombre, vehículo y placa son obligatorios.");
       return;
     }
-    await updateProfileMutation.mutateAsync({
+    updateProfileMutation.mutate({
       id: driverId,
       name: editName.trim(),
       vehicle: editVehicle.trim(),
@@ -85,7 +85,7 @@ export default function DriverProfile() {
       return;
     }
     const newStatus = driver.status === "online" ? "offline" : "online";
-    await updateStatusMutation.mutateAsync({ id: driver.id, status: newStatus });
+    updateStatusMutation.mutate({ id: driver.id, status: newStatus });
   };
 
   const handleLogout = async () => {
