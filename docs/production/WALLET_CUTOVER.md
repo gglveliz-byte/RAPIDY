@@ -44,3 +44,9 @@ El arranque no crea cuentas de demo en producción. Revisar las cuentas de demo
 existentes y rotar o desactivar su acceso antes de operar con datos reales, sin
 borrar datos de prueba sin autorización. El piloto crea solo el admin ficticio
 configurado. Ejecutar `node scripts/qa-release-pilot.mjs` apuntando a loopback.
+
+La regresión financiera se ejecuta con `node scripts/production-finance-smoke.mjs`
+contra una API local en desarrollo y una base descartable `rapidy_finance_qa`,
+con dos comercios ficticios abiertos y sin clave de NeuroAPI. Incluye cotización,
+entrega y liquidación, y aprobación, rechazo y reenvío de comprobantes. No usarla
+contra producción.

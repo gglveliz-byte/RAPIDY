@@ -1,7 +1,7 @@
 /**
  * Smoke de producción — Frente 11: dinero, transferencias y liquidaciones.
  *
- * Valida sobre la API real de localhost:3000 y la BD configurada en DATABASE_URL:
+ * Valida sobre una API local de desarrollo y una base descartable rapidy_finance_qa:
  *   - comisión snapshot por comercio al crear el pedido;
  *   - congelamiento de la comisión del driver al asignar;
  *   - entrega idempotente y earning único por pedido/tipo;
@@ -31,6 +31,18 @@ const createdDrivers = [];
 const originalRates = new Map();
 const marker = `SMOKE_FINANCE_${Date.now()}`;
 
+const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const apiTarget = new URL(BASE_URL);
+const dbTarget = DATABASE_URL && new URL(DATABASE_URL);
+if (process.env.NODE_ENV === "production" || !loopback.has(apiTarget.hostname) ||
+    !dbTarget || !loopback.has(dbTarget.hostname) || dbTarget.search ||
+    !["postgres:", "postgresql:"].includes(dbTarget.protocol) ||
+    dbTarget.pathname !== "/rapidy_finance_qa") {
+  throw new Error("Ejecuta el smoke financiero solo en desarrollo, con API local y DB descartable rapidy_finance_qa.");
+}
+if (process.env.NEUROCHAT_API_KEY) {
+  throw new Error("Quita la clave NeuroAPI del entorno de prueba antes de ejecutar el smoke financiero.");
+}
 const pool = new pg.Pool({ connectionString: DATABASE_URL });
 
 function record(name, ok, detail = "") {
@@ -287,7 +299,7 @@ async function main() {
     );
 
     // ── Sesión de cliente temporal sin depender del proveedor de OTP ────────
-    const phone = `5939${crypto.randomInt(10_000_000, 99_999_999)}`;
+    const phone = "12025550198"; // NANP reservado 555-0100–0199 para datos ficticios.
     const customer = await one(
       `insert into customers (first_name, last_name, phone, address)
        values ('Smoke', 'Finance', $1, 'Datos temporales de smoke financiero')
@@ -300,7 +312,7 @@ async function main() {
     await insertOtp(phone, otpId, otpCode);
     const customerSession = await post(
       "customer.verifyOtp",
-      { phone, otpId, code: otpCode },
+      { phone: `+${phone}`, otpId, code: otpCode },
       customerJar
     );
     record(
@@ -378,7 +390,7 @@ async function main() {
       {
         items,
         deliveryAddress: "Dirección temporal smoke financiero",
-        customerPhone: phone,
+        customerPhone: `+${phone}`,
         paymentMethod: "cash",
         notes: marker,
         idempotencyKey: cashKey,
@@ -567,7 +579,7 @@ async function main() {
       `insert into drivers (name, phone, status, commission_rate)
        values ('Smoke Finance Driver', $1, 'online', '80.00')
        returning id`,
-      [`09${crypto.randomInt(10_000_000, 99_999_999)}`]
+      ["12025550199"]
     );
     createdDrivers.push(driver.id);
     const driverId = Number(driver.id);
@@ -887,7 +899,7 @@ async function main() {
         {
           items: transferItems,
           deliveryAddress: `Dirección temporal ${label}`,
-          customerPhone: phone,
+          customerPhone: `+${phone}`,
           paymentMethod: "transfer",
           paymentReceipt: receipt,
           notes: marker,

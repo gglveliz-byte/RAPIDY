@@ -618,7 +618,7 @@ async function validateConnectionPool() {
   for (const [, regex, label] of expectedOptions) {
     if (!regex.test(source)) missing.push(label);
   }
-  if (!/pool\.on\(\s*["']error["']/.test(source)) {
+  if (!/\bpool(?:Instance)?\.on\(\s*["']error["']/.test(source)) {
     warn("pool", "connection.ts no registra pool.on('error'); un cliente idle con error puede tumbar el proceso");
   }
   if (!/\.end\(\)/.test(source)) {
