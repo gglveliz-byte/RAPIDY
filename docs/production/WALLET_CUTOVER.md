@@ -36,9 +36,20 @@ Probar exclusivamente con datos ficticios fuera de producción.
    para pedidos con varios comercios; validar Firebase con un Android físico
    con la nueva compilación, Web Push desde el navegador de administración y
    Google Routes con una ruta de prueba. Desactivar canales externos no validados.
-6. Con el respaldo y el esquema verificados, primero desplegar sin activaciones
-   financieras ni avisos nuevos. Verificar flujos existentes y monitorear errores.
-   Activar por separado y solo después de validar reglas y piloto.
+6. Primero desplegar sin activaciones financieras ni avisos nuevos. El
+   contenedor ejecuta el chequeo de socios y luego aplica únicamente el SQL
+   pendiente de este release, antes de exponer el puerto HTTP. El runner usa
+   una transacción, bloqueo asesor, tiempos de espera y hashes del journal;
+   ante error revierte el lote y no inicia la aplicación. No importa datos,
+   no crea cuentas demo y no modifica registros históricos. Con datos reales,
+   verificar el respaldo antes de desplegar.
+7. Si la base tiene un journal canónico completo hasta 0013, el runner usa
+   ese journal. Para la instalación histórica sin journal completo, registra
+   solo 0014 en adelante en `public.rapidy_release_migrations`. No ejecutar
+   `db:migrate`, `db:push` ni crear entradas históricas en esa instalación
+   sin reconciliar primero el esquema y ambos historiales.
+8. Verificar el log `[release-schema] listo` y los flujos existentes, no solo
+   HTTP 200. Activar por separado y solo después de validar reglas y piloto.
 
 El arranque no crea cuentas de demo en producción. Revisar las cuentas de demo
 existentes y rotar o desactivar su acceso antes de operar con datos reales, sin
