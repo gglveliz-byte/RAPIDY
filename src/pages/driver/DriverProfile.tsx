@@ -1,3 +1,4 @@
+import { SupportLink } from "@/pages/Support";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -351,6 +352,7 @@ export default function DriverProfile() {
           Cerrar sesión
         </button>
       </div>
-    </DriverLayout>
+    <SupportLink role="driver" />
+      </DriverLayout>
   );
 }

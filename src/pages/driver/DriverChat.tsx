@@ -1,3 +1,4 @@
+import { ChatAttach, ChatMedia } from "@/components/OrderChatMedia";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { ArrowLeft, Send, Check, CheckCheck, Loader2 } from "lucide-react";
@@ -159,6 +160,7 @@ export default function DriverChat() {
                     ? "bg-brand-strong text-white dark:bg-brand dark:text-zinc-950 rounded-tl-xl rounded-tr-sm rounded-bl-xl rounded-br-xl shadow-sm dark:shadow-none"
                     : "bg-white text-zinc-900 dark:bg-[#1E1E24] dark:text-zinc-100 border border-zinc-200/80 dark:border-white/10 rounded-tl-sm rounded-tr-xl rounded-bl-xl rounded-br-xl shadow-sm dark:shadow-none"}`}
                   >
+                    {msg.attachmentMime && <ChatMedia orderId={chatOrderId} messageId={msg.id} mime={msg.attachmentMime} role="driver" />}
                     <p className="text-sm leading-snug whitespace-pre-wrap break-words">{msg.message}</p>
                     <div className={`flex items-center gap-0.5 mt-0.5 ${isMine(msg) ? "justify-end" : "justify-start"}`}>
                       <span className={`text-[10px] ${isMine(msg) ? "text-white/75 dark:text-zinc-900/70" : "text-zinc-500 dark:text-zinc-400"}`}>
@@ -205,6 +207,7 @@ export default function DriverChat() {
       </div>
 
       {/* Input */}
+      <ChatAttach key={chatOrderId} orderId={chatOrderId} role="driver" />
       <div className="bg-white dark:bg-[#111115] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2 border-t border-zinc-200/80 dark:border-white/10 shrink-0">
         <input
           type="text"

@@ -239,3 +239,40 @@ src/hooks/usePushNotifications.ts` sin errores (quedan 3 warnings históricos de
 4. Push web (ver §8).
 5. Validar los destinos y la recepción real del push nativo, en instalación nueva y actualización; falta abrir el pedido individual desde el aviso al comercio.
 6. Observabilidad centralizada para tasas de entrega/fallo.
+### Android: canal sonoro versionado
+
+La APK nueva crea `rapidy_alerts_v2` con un sonido original incluido y
+vibración. La web embebida solo anuncia esta capacidad al registrar el
+token si Android confirma que el canal existe. Las APK anteriores y los
+tokens aún no renovados siguen usando `default_channel`; abrir la APK
+nueva con la sesión iniciada refresca el registro. La configuración de
+sonido, permiso, volumen y No molestar sigue bajo control de Android.
+
+El token conserva la capacidad en la misma columna, y Firebase recibe
+solo el token original. Para revertir el comportamiento, mantener la
+decodificación de registros ya actualizados al volver a enviar por el
+canal anterior; no revertir a un backend sin decodificador mientras
+existan registros v2. El canal nativo y Web Push de Admin se configuran por separado.
+
+El aviso de chat notifica al destinatario cliente/repartidor asignado,
+sin texto del mensaje en la pantalla bloqueada.
+## Web Push de Administradores (opt-in)
+
+1. Aplica la migración aditiva `0015_admin_web_push` antes de habilitar VAPID.
+2. Genera el par de claves VAPID una sola vez (`npx web-push generate-vapid-keys`) y
+   guarda `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` y
+   `WEB_PUSH_VAPID_SUBJECT` (`mailto:` de soporte real) en el servidor.
+3. En HTTPS, entra como Admin y toca **Activar avisos web**. Cierra la pestaña,
+   sin cerrar sesión, y crea en QA un pedido en efectivo y una transferencia;
+   vuelve a subir el comprobante de la transferencia cuando el flujo lo permita.
+   El aviso debe aparecer sin datos de cliente y llevar a **Pedidos** al tocarlo.
+4. Repite tras **Desactivar avisos web** y tras cerrar sesión: no deben aparecer
+   avisos nuevos. La suscripción caduca a los 30 días y puede reactivarse
+   desde el panel. En navegadores sin soporte la opción no aparece.
+5. Conserva las claves entre despliegues; si rotas el par, desactiva/activa para
+   suscribir el navegador con la nueva clave.
+
+No se puede controlar el volumen del aviso Web Push: depende del navegador y del
+sistema operativo. Cerrar la pestaña no equivale a terminar el navegador ni a
+revocar permisos. Las alertas de esta sección no dependen del WebView Android.
+El worker conserva su política previa de caché de estáticos.

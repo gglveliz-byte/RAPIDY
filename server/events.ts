@@ -1,3 +1,4 @@
+import { sendAdminOrderPush } from "./lib/admin-web-push";
 import { getDb } from "./queries/connection";
 import { users, drivers, customers, commerces, orders } from "@db/schema";
 import { and, eq } from "drizzle-orm";
@@ -69,6 +70,9 @@ async function clearInvalidToken(
 }
 
 export function emit(channel: string, data: any) {
+  if (channel === "admin:dashboard" && (data.type === "new_transfer" || data.type === "new_cash_order") && Number.isSafeInteger(data.orderId) && data.orderId > 0 && shouldPush(`admin-web:${data.type}:${data.orderId}:${!!data.isResubmit}`)) {
+    void sendAdminOrderPush(data.type, data.orderId).catch(() => console.warn("[Admin Web Push] Dispatch failed"));
+  }
   // 1. Send the SSE event to connected clients
   const channelListeners = listeners.get(channel);
   if (channelListeners) {
@@ -174,6 +178,7 @@ async function handlePushNotification(channel: string, data: any) {
     }
 
     if (data.type === "chat_message") {
+      if (!data.messageId || (data.senderType !== "driver" && data.senderType !== "commerce")) return;
       if (!shouldPush(`order:${orderId}:chat:${data.messageId}`, 5_000)) return;
       const result = await sendPushNotification(
         token,

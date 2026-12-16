@@ -50,15 +50,19 @@ export default function DriverOrder() {
     ["driver_assigned", "ready_for_pickup", "picked_up", "on_the_way"].includes(order.status));
   const stop = useMemo(() => order && active ? nextStop(order, order.items, order.commerces) : null, [order, active]);
   const overviewAddress = !active ? order?.deliveryAddress : null;
+  const overviewLat = order?.deliveryLat;
+  const overviewLng = order?.deliveryLng;
   useEffect(() => {
     setOverviewDelivery(null);
     if (!overviewAddress) return;
+    const pin = point(overviewLat ?? null, overviewLng ?? null);
+    if (pin) { setOverviewDelivery(pin); return; }
     const ctl = new AbortController();
     geocodeAddress(overviewAddress, { signal: ctl.signal }).then(coords => {
       if (!ctl.signal.aborted && coords) setOverviewDelivery([coords.lat, coords.lng]);
     });
     return () => ctl.abort();
-  }, [overviewAddress]);
+  }, [overviewAddress, overviewLat, overviewLng]);
   const places = useMemo(() => {
     const pins = (order?.commerces ?? []).flatMap(shop => {
       const coords = point(shop.lat, shop.lng);

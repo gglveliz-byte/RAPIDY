@@ -29,6 +29,7 @@
  *   - PostgreSQL (Neon): `customers`, `orders`
  */
 
+import { SupportLink } from "@/pages/Support";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -384,6 +385,8 @@ export default function CustomerProfile() {
           </div>
         </div>
       </div>
+
+      <div className="mx-auto max-w-lg px-4 pb-24"><SupportLink role="customer" /></div>
 
       {/* Modal Deslizable con Todos los Pedidos */}
       <ProfileOrdersModal

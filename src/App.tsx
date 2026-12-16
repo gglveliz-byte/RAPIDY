@@ -1,3 +1,4 @@
+import Support, { AdminSupport } from "@/pages/Support";
 import { Routes, Route, Navigate, useParams } from 'react-router'
 import { lazy, Suspense, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -44,6 +45,7 @@ const AdminDrivers = lazy(() => import('./pages/admin/Drivers'))
 const AdminOrders = lazy(() => import('./pages/admin/Orders'))
 const AdminProducts = lazy(() => import('./pages/admin/Products'))
 const AdminSettings = lazy(() => import('./pages/admin/Settings'))
+const AdminServiceZones = lazy(() => import('./pages/admin/ServiceZones'))
 
 // Auth & Legal
 const Login = lazy(() => import('./pages/Login'))
@@ -117,6 +119,11 @@ function AnimatedRoutes() {
         <Route path="/chat/:orderId" element={<SessionGuard role="customer"><PageTransition><Chat /></PageTransition></SessionGuard>} />
         <Route path="/profile" element={<SessionGuard role="customer"><PageTransition><CustomerProfile /></PageTransition></SessionGuard>} />
 
+        <Route path="/profile/soporte" element={<SessionGuard role="customer"><Support role="customer" /></SessionGuard>} />
+        <Route path="/driver/profile/soporte" element={<SessionGuard role="driver"><Support role="driver" /></SessionGuard>} />
+        <Route path="/commerce/profile/soporte" element={<SessionGuard role="merchant"><Support role="merchant" /></SessionGuard>} />
+        <Route path="/admin/soporte" element={<SessionGuard role="admin"><AdminSupport /></SessionGuard>} />
+
         {/* Driver App Routes */}
         <Route path="/driver" element={<SessionGuard role="driver"><DriverHome /></SessionGuard>} />
         <Route path="/driver/order" element={<Navigate to="/driver" replace />} />
@@ -141,6 +148,7 @@ function AnimatedRoutes() {
         <Route path="/admin/products" element={<SessionGuard role="admin"><AdminProducts /></SessionGuard>} />
         <Route path="/admin/solicitudes" element={<SessionGuard role="admin"><AdminPartnerApplications /></SessionGuard>} />
         <Route path="/admin/settings" element={<SessionGuard role="admin"><AdminSettings /></SessionGuard>} />
+        <Route path="/admin/service-zones" element={<SessionGuard role="admin"><AdminServiceZones /></SessionGuard>} />
 
         {/* Auth & Legal */}
         <Route path="/login" element={<PageTransition><Login /></PageTransition>} />

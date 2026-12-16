@@ -24,6 +24,8 @@
  *   - Ninguna (UI y estado de checkout)
  */
 
+import { DeliveryPinMap } from "./DeliveryPinMap";
+import type { DeliveryLocation } from "@contracts/deliveryLocation";
 import { useEffect, useRef, useState } from "react";
 import {
   X,
@@ -61,9 +63,14 @@ interface CartAddressModalProps {
   onGetLocation: () => void;
   paymentMethod: "cash" | "transfer";
   onSelectPaymentMethod: (method: "cash" | "transfer") => void;
-  total: string;
+  total: string | null;
+  needsPin: boolean;
+  pin?: DeliveryLocation;
+  onSelectPin: (point: DeliveryLocation) => void;
+  quoteError: string;
+  onRetryQuote: () => void;
   subtotal: number;
-  deliveryFee: number;
+  deliveryFee: number | null;
   bankTransferInfo?: string;
   paymentReceipt: string | null;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -87,6 +94,7 @@ export function CartAddressModal({
   paymentMethod,
   onSelectPaymentMethod,
   total,
+  needsPin, pin, onSelectPin, quoteError, onRetryQuote,
   subtotal,
   deliveryFee,
   bankTransferInfo,
@@ -184,6 +192,8 @@ export function CartAddressModal({
               1. Dirección de entrega
             </label>
             <div className="space-y-2">
+              {needsPin && <DeliveryPinMap selected={pin} onSelect={onSelectPin} />}
+              {!needsPin && <>
               {/* Opción A: Guardada */}
               <button
                 onClick={() => onSelectAddressMode("profile")}
@@ -241,6 +251,7 @@ export function CartAddressModal({
                 )}
               </div>
 
+              </>}
               {/* Opción C: Ubicación GPS */}
               <button
                 onClick={onGetLocation}
@@ -258,7 +269,7 @@ export function CartAddressModal({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">
-                    {geoLoading ? "Obteniendo ubicación GPS..." : "Ubicación actual en vivo"}
+                    {geoLoading ? "Obteniendo ubicación GPS..." : "Usar mi ubicación actual"}
                   </p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                     {currentAddress || "Toca para detectar tu ubicación satelital"}
@@ -273,6 +284,8 @@ export function CartAddressModal({
               <span>Teléfono de entrega: <strong className="text-zinc-800 dark:text-white">{customer.phone}</strong></span>
             </div>
           </div>
+
+          {quoteError && <p role="alert" className="text-xs text-red-500">{quoteError} <button type="button" onClick={onRetryQuote} className="underline">Reintentar cotización</button></p>}
 
           {/* 2. SECCIÓN: Método de Pago */}
           <div>
@@ -310,7 +323,7 @@ export function CartAddressModal({
               <div className="mt-2.5 p-3.5 bg-orange-50/70 dark:bg-brand/10 border border-orange-200/80 dark:border-brand/20 rounded-2xl flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-brand shrink-0 mt-0.5" />
                 <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed font-medium">
-                  Pagarás <strong>${total} USD</strong> en efectivo directamente al repartidor cuando toque tu puerta.
+                  Pagarás {total !== null ? <strong>${total} USD</strong> : "el total cotizado"} en efectivo directamente al repartidor cuando toque tu puerta.
                 </p>
               </div>
             )}
@@ -408,11 +421,11 @@ export function CartAddressModal({
             </div>
             <div className="flex justify-between text-xs text-zinc-500 dark:text-zinc-400 font-medium">
               <span>Tarifa de entrega (delivery):</span>
-              <span className="font-bold text-zinc-800 dark:text-zinc-200">${deliveryFee.toFixed(2)}</span>
+              <span className="font-bold text-zinc-800 dark:text-zinc-200">{deliveryFee === null ? "Por calcular" : `$${deliveryFee.toFixed(2)}`}</span>
             </div>
             <div className="flex justify-between text-sm sm:text-base font-black text-zinc-900 dark:text-white pt-2 border-t border-zinc-100 dark:border-white/10">
               <span>Total final a pagar:</span>
-              <span className="text-brand font-black">${total} USD</span>
+              <span className="text-brand font-black">{total === null ? "Por calcular" : `$${total} USD`}</span>
             </div>
           </div>
 
@@ -450,7 +463,7 @@ export function CartAddressModal({
             className="w-full min-h-[52px] h-14 bg-brand hover:bg-brand-strong text-white font-black text-sm sm:text-base rounded-2xl shadow-lg shadow-brand/30 transition-all flex items-center justify-between px-5 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] cursor-pointer"
           >
             <span>{loading ? "Procesando orden..." : "Confirmar y pedir ahora"}</span>
-            <span className="font-black text-base sm:text-lg">${total}</span>
+            <span className="font-black text-base sm:text-lg">{total === null ? "Por calcular" : `$${total}`}</span>
           </button>
         </div>
       </div>

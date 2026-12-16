@@ -1,3 +1,4 @@
+import { ChatAttach, ChatMedia } from "@/components/OrderChatMedia";
 /**
  * @archivo src/pages/customer/Chat.tsx
  * @modulo 02-customer-chat (Chat en Vivo del Pedido)
@@ -246,6 +247,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
                           : "bg-white dark:bg-[#1E1E24] text-zinc-900 dark:text-white border border-zinc-200/80 dark:border-white/10 rounded-2xl rounded-tl-xs"
                       } ${failed ? "ring-2 ring-rose-400/60" : ""}`}
                     >
+                    {msg.attachmentMime && <ChatMedia orderId={chatOrderId} messageId={msg.id} mime={msg.attachmentMime} role="customer" />}
                       <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words font-medium">
                         {msg.message}
                       </p>
@@ -318,6 +320,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
         ))}
       </div>
 
+      <ChatAttach key={chatOrderId} orderId={chatOrderId} role="customer" />
       <div className="bg-white dark:bg-ink/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2 border-t border-zinc-200/80 dark:border-white/10 shrink-0 shadow-lg">
         <input
           type="text"

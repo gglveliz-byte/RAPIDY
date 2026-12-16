@@ -26,6 +26,8 @@ import { adminDriversProcedures } from "./admin/drivers-router";
 import { adminOrdersProcedures } from "./admin/orders-router";
 import { adminProductsProcedures } from "./admin/products-router";
 import { adminSettingsProcedures } from "./admin/settings-router";
+import { adminZonesProcedures } from "./admin/zones-router";
+import { adminWebPushProcedures } from "./admin/web-push-router";
 
 export const adminRouter = createRouter({
   // Renovación transparente de sesión para administradores
@@ -64,4 +66,6 @@ export const adminRouter = createRouter({
   ...adminOrdersProcedures,
   ...adminProductsProcedures,
   ...adminSettingsProcedures,
+  ...adminZonesProcedures,
+  ...adminWebPushProcedures,
 });

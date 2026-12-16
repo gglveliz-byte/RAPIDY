@@ -41,27 +41,7 @@ export function useAdminNotification() {
         }
       } catch {}
 
-      // 3. Notificación nativa del sistema operativo
-      try {
-        if (typeof window !== "undefined" && "Notification" in window) {
-          const title = payload.isResubmit
-            ? `💳 Comprobante Re-subido: Pedido #${payload.orderId}`
-            : `💳 Nueva Transferencia: Pedido #${payload.orderId}`;
-          const body = `Monto: $${Number(payload.total || 0).toFixed(2)}. Pulsa para validar el comprobante.`;
-
-          if (Notification.permission === "granted") {
-            new Notification(title, { body, icon: "/icon-192.png" });
-          } else if (Notification.permission !== "denied") {
-            Notification.requestPermission().then((p) => {
-              if (p === "granted") {
-                new Notification(title, { body, icon: "/icon-192.png" });
-              }
-            });
-          }
-        }
-      } catch {}
-
-      // 4. Toast visible interactivo con botón de acción directa
+      // 3. Toast visible interactivo con botón de acción directa
       const formattedTotal = Number(payload.total || 0).toFixed(2);
       toast.warning(
         payload.isResubmit

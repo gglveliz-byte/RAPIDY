@@ -1,3 +1,4 @@
+import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
 import { createRouter, publicQuery, merchantQuery } from "./middleware";
 import { getDb } from "./queries/connection";
@@ -406,11 +407,11 @@ export const commerceRouter = createRouter({
     }),
 
   registerDeviceToken: merchantQuery
-    .input(z.object({ token: z.string().max(4096) }))
+    .input(z.object({ token: z.string().min(10).max(4096), alertChannelV2: z.boolean().default(false) }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       if (!ctx.merchant?.id) return { success: false };
-      await db.update(users).set({ fcmToken: input.token }).where(eq(users.id, ctx.merchant.id));
+      await db.update(users).set({ fcmToken: storePushToken(input.token, input.alertChannelV2) }).where(eq(users.id, ctx.merchant.id));
       return { success: true };
     }),
 

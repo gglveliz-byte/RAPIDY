@@ -14,22 +14,22 @@ export function point(lat: Coordinate, lng: Coordinate): Point | null {
 }
 
 export function nextStop(
-  order: { status: string; deliveryAddress: string; pickedUpCommerceIds: number[] | null },
+  order: { status: string; deliveryAddress: string; deliveryLat?: Coordinate; deliveryLng?: Coordinate; pickedUpCommerceIds: number[] | null },
   items: { id: number; commerceId: number }[],
   shops: { id: number; name: string; address: string; lat: Coordinate; lng: Coordinate }[],
 ): DriverStop | null {
-  if (order.status === "picked_up" || order.status === "on_the_way") return customerStop(order.deliveryAddress);
+  if (order.status === "picked_up" || order.status === "on_the_way") return customerStop(order.deliveryAddress, point(order.deliveryLat ?? null, order.deliveryLng ?? null));
   if (!["ready_for_pickup", "driver_assigned"].includes(order.status) || !items.length) return null;
   const pending = [...items].sort((a, b) => a.id - b.id)
     .find(item => !order.pickedUpCommerceIds?.includes(item.commerceId));
-  if (!pending) return customerStop(order.deliveryAddress);
+  if (!pending) return customerStop(order.deliveryAddress, point(order.deliveryLat ?? null, order.deliveryLng ?? null));
   const shop = shops.find(s => s.id === pending.commerceId);
   return shop ? { id: String(shop.id), title: "Recoger en " + shop.name, address: shop.address, point: point(shop.lat, shop.lng) } : null;
 }
 
-function customerStop(address: string): DriverStop {
+function customerStop(address: string, confirmed: Point | null): DriverStop {
   const coords = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(address);
-  return { id: "customer", title: "Entregar al cliente", address, point: coords ? point(coords[1], coords[2]) : null };
+  return { id: "customer", title: "Entregar al cliente", address, point: confirmed ?? (coords ? point(coords[1], coords[2]) : null) };
 }
 
 export interface RoadRoute {

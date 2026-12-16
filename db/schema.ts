@@ -193,6 +193,8 @@ export const orders = pgTable("orders", {
   paymentMethod: paymentMethodEnum("payment_method").default("cash").notNull(),
   paymentReceipt: text("payment_receipt"),
   deliveryAddress: text("delivery_address").notNull(),
+  deliveryLat: numeric("delivery_lat", { precision: 10, scale: 8 }),
+  deliveryLng: numeric("delivery_lng", { precision: 11, scale: 8 }),
   customerPhone: varchar("customer_phone", { length: 20 }),
   notes: text("notes"),
   commerceSettled: boolean("commerce_settled").default(false).notNull(),
@@ -386,3 +388,17 @@ export const partnerDocuments = pgTable("partner_documents", {
   mimeType: varchar("mime_type", { length: 32 }).notNull(),
   encrypted: text("encrypted").notNull(),
 });
+
+export const supportTickets = pgTable("support_tickets", {
+  id: serial("id").primaryKey(),
+  role: varchar("role", { length: 10 }).$type<"customer" | "driver" | "merchant">().notNull(),
+  requesterId: integer("requester_id").notNull(),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  message: text("message").notNull(),
+  reply: text("reply"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+}, (table) => [
+  index("support_requester_idx").on(table.role, table.requesterId, table.id),
+  index("support_queue_idx").on(table.resolvedAt, table.id),
+]);

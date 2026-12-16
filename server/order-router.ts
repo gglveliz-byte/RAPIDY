@@ -1,6 +1,8 @@
+import { parseServiceZones, ZONE_PREFIX } from "./lib/service-zones";
+import { zoneClosure } from "@contracts/serviceZones";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, like } from "drizzle-orm";
 import {
   createRouter,
   customerQuery,
@@ -42,6 +44,9 @@ import {
 } from "@contracts/orderStatus";
 import { normalizePhone } from "./lib/otp";
 
+import { deliveryLocationSchema, type DeliveryLocation } from "@contracts/deliveryLocation";
+import { configuredPickup, priceByRoadDistance, routeMeters } from "./lib/road-delivery";
+
 const quoteItemSchema = z.object({
   productId: z.number().int().positive(),
   quantity: z.number().positive().max(999),
@@ -50,6 +55,8 @@ const quoteItemSchema = z.object({
 const checkoutSchema = z.object({
   items: z.array(quoteItemSchema).min(1).max(50),
   deliveryAddress: z.string().trim().min(3).max(500),
+  deliveryLocation: deliveryLocationSchema.optional(),
+  expectedTotal: z.number().min(0).finite().optional(),
   customerPhone: z.string().trim().min(6).max(30),
   paymentMethod: z.enum(["cash", "transfer"]),
   paymentReceipt: z.string().max(7_500_000).optional(),
@@ -83,7 +90,7 @@ async function readPricing() {
   const rows = await db
     .select()
     .from(appSettings)
-    .where(inArray(appSettings.key, ["delivery_fee", "min_order_amount"]));
+    .where(or(inArray(appSettings.key, ["delivery_fee", "min_order_amount", "delivery_pricing_mode", "delivery_rate_per_km"]), like(appSettings.key, ZONE_PREFIX + "%")));
   const map = new Map(rows.map((row) => [row.key, row.value]));
   const deliveryFee = Number(map.get("delivery_fee") ?? "2.50");
   const minOrder = Number(map.get("min_order_amount") ?? "5.00");
@@ -101,7 +108,12 @@ async function readPricing() {
         "La configuración de envío o pedido mínimo es inválida. Contacta al administrador.",
     });
   }
-  return { deliveryFee, minOrder };
+  const roadPricing = map.get("delivery_pricing_mode") === "road_km";
+  const ratePerKm = Number(map.get("delivery_rate_per_km") ?? "0");
+  if (roadPricing && (!Number.isFinite(ratePerKm) || ratePerKm <= 0 || ratePerKm > 1000)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La tarifa por kilómetro no es válida." });
+  }
+  return { deliveryFee, minOrder, roadPricing, ratePerKm, zones: parseServiceZones(rows).filter(z => z.enabled) };
 }
 
 interface QuoteLine {
@@ -116,7 +128,7 @@ interface QuoteLine {
   commerceName: string;
 }
 
-async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>) {
+async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, customerId: number, deliveryLocation?: DeliveryLocation) {
   const db = getDb();
   const ids = [...new Set(items.map((item) => item.productId))];
   const productRows = await db.select().from(products).where(inArray(products.id, ids));
@@ -214,12 +226,33 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>) {
   }
   commission = Number(commission.toFixed(2));
 
-  const total = Number((subtotal + pricing.deliveryFee).toFixed(2));
+  const zoneError = deliveryLocation ? zoneClosure(pricing.zones, deliveryLocation)?.message ?? "" : "";
+  let meters: number | null = null;
+  if (pricing.roadPricing && !zoneError && deliveryLocation && issues.length === 0 && groupTotals.size) {
+    const pickups = [...groupTotals.keys()].sort((a, b) => a - b).map((id) => {
+      const shop = commerceMap.get(id)!;
+      return configuredPickup(shop.lat, shop.lng);
+    });
+    if (pickups.some((pickup) => !pickup)) {
+      issues.push("Un comercio no tiene ubicación de recogida configurada.");
+    } else {
+      meters = await routeMeters(pickups as DeliveryLocation[], deliveryLocation, customerId);
+    }
+  }
+
+  const deliveryFee = pricing.roadPricing
+    ? meters === null ? null : priceByRoadDistance(meters, pricing.ratePerKm)
+    : pricing.deliveryFee;
+  const total = deliveryFee === null ? null : Number((subtotal + deliveryFee).toFixed(2));
 
   return {
     lines,
     subtotal,
-    deliveryFee: pricing.deliveryFee,
+    deliveryFee,
+    roadMeters: meters,
+    roadPricing: pricing.roadPricing,
+    requiresDeliveryLocation: pricing.roadPricing || pricing.zones.length > 0,
+    zoneError,
     commission,
     total,
     minOrder: pricing.minOrder,
@@ -228,11 +261,13 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>) {
   };
 }
 
-type SanitizedOrder = Omit<typeof orders.$inferSelect, "paymentReceipt">;
+type SanitizedOrder = Omit<typeof orders.$inferSelect, "paymentReceipt" | "deliveryLat" | "deliveryLng">;
 
 function sanitizeOrder(order: typeof orders.$inferSelect): SanitizedOrder {
   const safe = { ...order } as Partial<typeof orders.$inferSelect>;
   delete safe.paymentReceipt;
+  delete safe.deliveryLat;
+  delete safe.deliveryLng;
   return safe as SanitizedOrder;
 }
 
@@ -422,8 +457,8 @@ async function updateMerchantOrderStatus(
 
 export const orderRouter = createRouter({
   quote: customerQuery
-    .input(z.object({ items: z.array(quoteItemSchema).min(1).max(50) }))
-    .query(async ({ input }) => buildQuote(input.items)),
+    .input(z.object({ items: z.array(quoteItemSchema).min(1).max(50), deliveryLocation: deliveryLocationSchema.optional() }))
+    .query(async ({ input, ctx }) => buildQuote(input.items, ctx.customer!.id, input.deliveryLocation)),
 
   create: customerQuery
     .input(checkoutSchema)
@@ -447,13 +482,25 @@ export const orderRouter = createRouter({
 
       if (input.paymentMethod === "transfer") assertReceipt(input.paymentReceipt);
 
-      const quote = await buildQuote(input.items);
+      const quote = await buildQuote(input.items, customer.id, input.deliveryLocation);
       if (quote.issues.length > 0 || quote.lines.length === 0) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: quote.issues[0] ?? "El pedido no tiene productos válidos.",
           cause: quote.issues,
         });
+      }
+
+      if (quote.requiresDeliveryLocation && !input.deliveryLocation) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Marca el punto de entrega en el mapa para comprobar la cobertura y el precio." });
+      }
+      if (quote.zoneError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: quote.zoneError });
+      if (quote.deliveryFee === null || quote.total === null) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Confirma la ubicación para calcular el envío." });
+      }
+      const { deliveryFee, total } = quote;
+      if ((quote.roadPricing || input.expectedTotal !== undefined) && input.expectedTotal !== total) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El total cambió. Revisa la cotización actualizada antes de confirmar." });
       }
 
       let customerPhone: string;
@@ -477,12 +524,14 @@ export const orderRouter = createRouter({
               customerId: customer.id,
               status: initialStatus,
               subtotal: quote.subtotal.toFixed(2),
-              deliveryFee: quote.deliveryFee.toFixed(2),
+              deliveryFee: deliveryFee.toFixed(2),
               commission: quote.commission.toFixed(2),
-              total: quote.total.toFixed(2),
+              total: total.toFixed(2),
               paymentMethod: input.paymentMethod,
               paymentReceipt: input.paymentMethod === "transfer" ? input.paymentReceipt : undefined,
               deliveryAddress: input.deliveryAddress,
+              deliveryLat: input.deliveryLocation?.lat.toFixed(8),
+              deliveryLng: input.deliveryLocation?.lng.toFixed(8),
               customerPhone,
               notes: input.notes,
               idempotencyKey: input.idempotencyKey,
@@ -490,7 +539,8 @@ export const orderRouter = createRouter({
             .returning();
           const order = inserted[0];
 
-          for (const line of quote.lines) {
+          const pickupLines = quote.roadPricing ? [...quote.lines].sort((a, b) => a.commerceId - b.commerceId) : quote.lines;
+          for (const line of pickupLines) {
             await tx.insert(orderItems).values({
               orderId: order.id,
               productId: line.productId,
@@ -540,6 +590,7 @@ export const orderRouter = createRouter({
         });
 
         const commerceIds = [...new Set(quote.lines.map((line) => line.commerceId))];
+        if (input.paymentMethod !== "transfer") emit("admin:dashboard", { type: "new_cash_order", orderId: newOrder.id });
         if (input.paymentMethod !== "transfer") {
           for (const commerceId of commerceIds) {
             emit(`commerce:${commerceId}`, { type: "new_order", orderId: newOrder.id });
@@ -633,6 +684,8 @@ export const orderRouter = createRouter({
         driver,
         commerces: commerceStatuses,
         commerceStatuses: statuses,
+        deliveryLat: viewer.role === "merchant" ? null : order.deliveryLat,
+        deliveryLng: viewer.role === "merchant" ? null : order.deliveryLng,
         viewerRole: viewer.role,
       };
     }),

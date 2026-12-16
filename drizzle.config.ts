@@ -7,7 +7,7 @@ if (!connectionString) {
 }
 
 export default defineConfig({
-  schema: "./db/schema.ts",
+  schema: ["./db/schema.ts", "./db/admin-web-push-schema.ts", "./db/chat-media-schema.ts"],
   out: "./db/migrations",
   dialect: "postgresql",
   dbCredentials: {

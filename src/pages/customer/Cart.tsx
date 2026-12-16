@@ -37,6 +37,7 @@ import { useCreateOrder, usePublicSettings, useCommerces, useOrderQuote } from "
 import { getAddressFromCoords } from "@/lib/locationUtils";
 import { CartAddressModal } from "./components/CartAddressModal";
 import { CustomerBottomNav } from "@/components/CustomerBottomNav";
+import type { DeliveryLocation } from "@contracts/deliveryLocation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 function createIdempotencyKey() {
@@ -58,21 +59,25 @@ export default function Cart() {
   const [customAddress, setCustomAddress] = useState("");
   const [geoLoading, setGeoLoading] = useState(false);
   const [currentAddress, setCurrentAddress] = useState("");
+  const [pin, setPin] = useState<DeliveryLocation>();
+  const pinRequest = useRef(0);
   const [checkoutError, setCheckoutError] = useState("");
   const idempotencyKeyRef = useRef<string | null>(null);
 
   const settings = usePublicSettings();
   const { data: commerces, loading: loadingCommerces } = useCommerces();
-  const quote = useOrderQuote(items.map((item) => ({ productId: item.productId, quantity: item.quantity })));
+  const activePin = addressMode === "current" ? pin : undefined;
+  const quote = useOrderQuote(items.map((item) => ({ productId: item.productId, quantity: item.quantity })), activePin);
+  const needsPin = settings.delivery_pricing_mode === "road_km" || !!quote.data?.requiresDeliveryLocation;
   const quoteLineMap = new Map(
     (quote.data?.lines ?? []).map((line: any) => [line.productId, line]),
   );
 
-  const deliveryFee = quote.data?.deliveryFee ?? parseFloat(settings.delivery_fee || "2.50");
+  const deliveryFee = quote.data?.deliveryFee ?? (needsPin ? null : parseFloat(settings.delivery_fee || "2.50"));
   const displaySubtotal = quote.data?.subtotal ?? subtotal;
-  const total = quote.data?.total ?? subtotal + deliveryFee;
+  const total = quote.data?.total ?? (deliveryFee === null ? null : subtotal + deliveryFee);
   const quoteIssues: string[] = quote.data?.issues ?? [];
-  const quoteError = quote.error?.message ?? "";
+  const quoteError = quote.data?.zoneError || quote.error?.message || "";
   const quoteChanged = items.some((item) => {
     const line: any = quoteLineMap.get(item.productId);
     if (!line) return false;
@@ -104,6 +109,16 @@ export default function Cart() {
     return customer?.address || "";
   };
 
+  const selectPin = async (point: DeliveryLocation) => {
+    const request = ++pinRequest.current;
+    setCheckoutError("");
+    setPin({ lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) });
+    setAddressMode("current");
+    setCurrentAddress(`${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`);
+    const address = await getAddressFromCoords(point.lat, point.lng);
+    if (request === pinRequest.current) setCurrentAddress(address);
+  };
+
   const handleGetLocation = async () => {
     if (!navigator.geolocation) {
       setCheckoutError("Tu navegador no soporta geolocalización.");
@@ -115,11 +130,9 @@ export default function Cart() {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
         navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 })
       );
-      const addr = await getAddressFromCoords(pos.coords.latitude, pos.coords.longitude);
-      setCurrentAddress(addr);
-      setAddressMode("current");
+      await selectPin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
     } catch {
-      setCheckoutError("No pudimos obtener tu ubicación. Escribe la dirección manualmente.");
+      setCheckoutError(needsPin ? "No pudimos obtener tu ubicación. Marca el punto en el mapa." : "No pudimos obtener tu ubicación. Escribe la dirección manualmente.");
     } finally {
       setGeoLoading(false);
     }
@@ -162,6 +175,10 @@ export default function Cart() {
       return;
     }
 
+    if (needsPin && (!activePin || total === null || !!quoteError || quote.loading)) {
+      setCheckoutError(quoteError || "Confirma el punto en el mapa y espera la cotización.");
+      return;
+    }
     const deliveryAddress = getDeliveryAddress();
     if (!deliveryAddress.trim()) {
       setCheckoutError("Ingresa o confirma tu dirección de entrega.");
@@ -180,6 +197,8 @@ export default function Cart() {
       const result: any = await createOrderMutation.mutateAsync({
         items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
         deliveryAddress: deliveryAddress.trim(),
+        deliveryLocation: activePin,
+        expectedTotal: quote.data?.total ?? undefined,
         customerPhone: customer.phone,
         paymentMethod,
         paymentReceipt: paymentMethod === "transfer" ? (paymentReceipt || undefined) : undefined,
@@ -198,6 +217,7 @@ export default function Cart() {
       }
     } catch (err: any) {
       setCheckoutError(err?.message || "No pudimos crear el pedido. Revisa tu conexión.");
+      if (needsPin) void quote.refetch();
     } finally {
       setLoading(false);
     }
@@ -429,11 +449,11 @@ export default function Cart() {
           </div>
           <div className="flex justify-between text-xs text-zinc-500 dark:text-zinc-400 font-medium">
             <span>Envío estimado</span>
-            <span className="font-bold text-zinc-800 dark:text-zinc-200">${deliveryFee.toFixed(2)}</span>
+            <span className="font-bold text-zinc-800 dark:text-zinc-200">{deliveryFee === null ? "Calcula en entrega" : `$${deliveryFee.toFixed(2)}`}</span>
           </div>
           <div className="flex justify-between text-base font-bold text-zinc-900 dark:text-white pt-2 border-t border-zinc-100 dark:border-white/10">
             <span>Total a pagar</span>
-            <span className="text-brand font-black text-lg">${total}</span>
+            <span className="text-brand font-black text-lg">{total === null ? "Por calcular" : `$${total.toFixed(2)}`}</span>
           </div>
         </div>
       </div>
@@ -455,7 +475,7 @@ export default function Cart() {
               : "Continuar con la entrega"}
           </span>
           <div className="flex items-center gap-1 font-black">
-            <span>${total.toFixed(2)}</span>
+            {total !== null && <span>${total.toFixed(2)}</span>}
             <ChevronRight className="w-4 h-4" />
           </div>
         </button>
@@ -475,7 +495,12 @@ export default function Cart() {
         onGetLocation={handleGetLocation}
         paymentMethod={paymentMethod}
         onSelectPaymentMethod={setPaymentMethod}
-        total={total.toFixed(2)}
+        total={total === null ? null : total.toFixed(2)}
+        needsPin={needsPin}
+        pin={activePin}
+        onSelectPin={(point) => { setCheckoutError(""); void selectPin(point); }}
+        quoteError={quoteError}
+        onRetryQuote={() => { void quote.refetch(); }}
         subtotal={displaySubtotal}
         deliveryFee={deliveryFee}
         bankTransferInfo={settings.bank_transfer_info}
@@ -483,7 +508,7 @@ export default function Cart() {
         onFileChange={handleFileChange}
         loading={loading}
         error={checkoutError}
-        canConfirm={!loading && !hasBlockingIssues && !quote.loading && !!getDeliveryAddress().trim() && !(paymentMethod === "transfer" && !paymentReceipt)}
+        canConfirm={!loading && !hasBlockingIssues && !quote.loading && (!needsPin || (!!activePin && total !== null && !quoteError)) && !!getDeliveryAddress().trim() && !(paymentMethod === "transfer" && !paymentReceipt)}
         onConfirmOrder={confirmOrder}
       />
 

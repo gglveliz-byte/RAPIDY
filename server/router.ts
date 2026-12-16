@@ -1,3 +1,4 @@
+import { supportRouter } from "./support-router";
 import { partnerRouter } from "./partner-router";
 import { loginRouter } from "./login-router";
 import { customerRouter } from "./customer-router";
@@ -24,6 +25,7 @@ export const appRouter = createRouter({
   admin: adminRouter,
   category: categoryRouter,
   settings: settingsRouter,
+  support: supportRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -1,3 +1,4 @@
+import { ANDROID_ALERT_CHANNEL } from "@contracts/pushChannel";
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { pushDestination } from '@contracts/pushDestination';
@@ -50,7 +51,12 @@ export function usePushNotifications(
             // Nunca imprimir el token completo.
             console.log('[Push] Token FCM recibido; guardando en backend');
             try {
-              await trpcMutate(REGISTER_ENDPOINT[role], { token: token.value });
+              const channelList = Capacitor.getPlatform() === 'android'
+                ? await PushNotifications.listChannels().catch(() => null)
+                : null;
+              if (cancelled) return;
+              const alertChannelV2 = channelList?.channels.some(({ id }) => id === ANDROID_ALERT_CHANNEL) ?? false;
+              await trpcMutate(REGISTER_ENDPOINT[role], { token: token.value, alertChannelV2 });
               console.log(`[Push] Token registrado para rol: ${role}`);
             } catch {
               console.warn('[Push] No se pudo guardar el token en el backend');
@@ -116,7 +122,6 @@ export function usePushNotifications(
             description: 'Canal principal para alertas de pedidos y chat',
             importance: 5,
             visibility: 1,
-            sound: 'default',
             vibration: true,
           }).catch(() => {
             console.warn('[Push] No se pudo crear el canal de Android');

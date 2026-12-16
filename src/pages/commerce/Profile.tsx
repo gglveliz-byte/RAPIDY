@@ -19,6 +19,7 @@
  *   - `DEFAULT_MAP_CENTER`, `reverseGeocode` (@/lib/geocoding)
  */
 
+import { SupportLink } from "@/pages/Support";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { ArrowLeft, Camera, Store, LocateFixed, MapPin, Save, LogOut, Power } from "lucide-react";
@@ -530,6 +531,7 @@ export default function CommerceProfile() {
         </div>
 
       </div>
-    </CommerceLayout>
+    <SupportLink role="merchant" />
+      </CommerceLayout>
   );
 }

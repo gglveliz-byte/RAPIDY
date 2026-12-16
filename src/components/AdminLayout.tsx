@@ -8,6 +8,7 @@ import { queryClient, trpc } from "@/providers/trpc";
 import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAdminSSE } from "@/hooks/useAdminSSE";
+import AdminWebPush, { removeLocalAdminPush } from "@/components/AdminWebPush";
 import { useAdminNotification } from "@/hooks/useAdminNotification";
 
 const navItems = [
@@ -60,6 +61,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   const handleLogout = async () => {
     await trpcMutate("login.logout", { scope: "admin" }).catch(() => {});
+    void removeLocalAdminPush().catch(() => {});
     clearRoleUser("admin");
     clearSession("admin");
     dispatchLogout("admin");
@@ -141,6 +143,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
       {/* Main scroll container — handles mobile bottom nav padding and desktop full height */}
       <main id="main-content" tabIndex={-1} className="flex-1 lg:ml-64 pb-32 sm:pb-36 lg:pb-0 flex flex-col overflow-y-auto focus:outline-none">
+        <AdminWebPush />
         {children}
       </main>
 
