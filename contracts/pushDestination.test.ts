@@ -17,3 +17,9 @@ describe("navigation from Rapidy push", () => {
     expect(pushDestination("customer", { type: "status_update", orderId: "9999999999999999" })).toBeNull();
   });
 });
+
+ it("routes only drivers to their wallet with a generic reminder", () => {
+   expect(pushDestination("driver", { type: "wallet_reminder" })).toBe("/driver/wallet");
+   expect(pushDestination("customer", { type: "wallet_reminder" })).toBeNull();
+   expect(pushDestination("merchant", { type: "wallet_reminder" })).toBeNull();
+ });

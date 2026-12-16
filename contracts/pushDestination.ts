@@ -3,6 +3,7 @@ type Role = "customer" | "driver" | "merchant";
 export function pushDestination(role: Role, payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const { type, orderId } = payload as { type?: unknown; orderId?: unknown };
+  if (type === "wallet_reminder") return role === "driver" ? "/driver/wallet" : null;
   if (typeof orderId !== "number" && (typeof orderId !== "string" || !/^\d+$/.test(orderId))) return null;
   const id = Number(orderId);
   if (!Number.isSafeInteger(id) || id < 1) return null;

@@ -1,3 +1,5 @@
+import { awardDeliveryCampaignBonus } from "./lib/delivery-campaigns";
+import { accrueDeliveryWallet, assertWalletCanAccept } from "./lib/driver-wallet";
 import { parseServiceZones, ZONE_PREFIX } from "./lib/service-zones";
 import { zoneClosure } from "@contracts/serviceZones";
 import { z } from "zod";
@@ -994,6 +996,10 @@ export const orderRouter = createRouter({
             .where(eq(drivers.id, assignedDriverId));
         }
 
+        if (assignedDriverId && assignedDriverId !== current.driverId) {
+          await assertWalletCanAccept(tx, assignedDriverId);
+        }
+
         if (assignedDriverId && ["ready_for_pickup", "picked_up", "on_the_way"].includes(input.status)) {
           await tx.update(drivers).set({ status: "busy" }).where(eq(drivers.id, assignedDriverId));
         }
@@ -1022,6 +1028,10 @@ export const orderRouter = createRouter({
         });
 
         const rows = await tx.select().from(orders).where(eq(orders.id, order.id));
+        if (input.status === "delivered" && assignedDriverId && rows[0].deliveredAt) {
+          await accrueDeliveryWallet(tx, current, assignedDriverId, rows[0].deliveredAt);
+          await awardDeliveryCampaignBonus(tx, { order: current, driverId: assignedDriverId, deliveredAt: rows[0].deliveredAt });
+        }
         return rows[0];
       });
 

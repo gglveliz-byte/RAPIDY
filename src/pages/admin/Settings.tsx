@@ -466,7 +466,9 @@ export default function AdminSettings() {
           )}
         </div>
       </div>
-      <div className="mx-auto mb-8 max-w-5xl px-4">
+      <div className="mx-auto mb-8 flex max-w-5xl flex-wrap gap-2 px-4">
+        <Link to="/admin/wallet" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Billetera de repartidores</Link>
+        <Link to="/admin/campanas" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Campañas</Link>
         <Link to="/admin/service-zones" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Sectores y clima</Link>
       </div>
     </AdminLayout>

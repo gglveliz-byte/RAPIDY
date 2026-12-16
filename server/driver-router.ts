@@ -1,3 +1,4 @@
+import { assertWalletCanAccept } from "./lib/driver-wallet";
 import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -381,6 +382,7 @@ export const driverRouter = createRouter({
         if (!order) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
         }
+        await assertWalletCanAccept(tx, driverId);
         if (order.driverId) {
           throw new TRPCError({ code: "CONFLICT", message: "Otro repartidor tomó este pedido." });
         }

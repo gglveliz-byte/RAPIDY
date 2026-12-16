@@ -1,0 +1,62 @@
+import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { drivers, walletEntries, walletRequests, walletDebtNotices } from "@db/schema";
+import { getDb } from "../queries/connection";
+import { walletDebtStatus, walletEnabled } from "./driver-wallet";
+import { sendPushNotification } from "./firebase";
+import { walletReminderStage } from "./wallet-reminder-stage";
+
+export function startWalletReminders() {
+  if (!walletEnabled() || process.env.RAPIDY_WALLET_PUSH_ENABLED !== "true") return () => {};
+  let cursor = 0;
+  let running = false;
+  let stopped = false;
+  const check = async () => {
+    if (running || stopped) return;
+    running = true;
+    try {
+      const db = getDb();
+      const openDebtors = await db.select({ id: drivers.id, token: drivers.fcmToken }).from(drivers)
+        .where(and(gt(drivers.id, cursor), isNotNull(drivers.fcmToken), sql`(
+          SELECT COALESCE(SUM(e.amount_cents), 0) FROM ${walletEntries} e
+          WHERE e.driver_id = ${drivers.id} AND e.bucket = 'debt'
+        ) > (
+          SELECT COALESCE(SUM(r.amount_cents), 0) FROM ${walletRequests} r
+          WHERE r.driver_id = ${drivers.id} AND r.kind = 'debt_payment' AND r.status = 'confirmed'
+        )`)).orderBy(asc(drivers.id)).limit(50);
+      cursor = openDebtors.length < 50 ? 0 : openDebtors[openDebtors.length - 1].id;
+      for (const row of openDebtors) {
+        if (stopped) break;
+        if (!row.token) continue;
+        const now = new Date();
+        const status = await walletDebtStatus(db, row.id, now);
+        const stage = walletReminderStage(status, now);
+        if (!stage || !status.debtDueAt) continue;
+        // Claim before provider call: replicas and restarts cannot repeat this deadline/stage.
+        const [claimed] = await db.insert(walletDebtNotices).values({
+          driverId: row.id, deadline: new Date(status.debtDueAt), stage,
+        }).onConflictDoNothing().returning({ driverId: walletDebtNotices.driverId });
+        if (!claimed || stopped) continue;
+        // Recheck token at dispatch so a signed-out device won't receive private wallet alerts.
+        const [current] = await db.select({ token: drivers.fcmToken }).from(drivers).where(eq(drivers.id, row.id));
+        if (current?.token !== row.token) continue;
+        try {
+          const result = await sendPushNotification(row.token,
+            stage === "overdue" ? "Revisa tu billetera" : "Recordatorio de billetera",
+            "Abre RAPIDY para revisar tu situación y las opciones de pago.",
+            { type: "wallet_reminder" });
+          if (result.status === "invalid-token") {
+            await db.update(drivers).set({ fcmToken: null }).where(and(eq(drivers.id, row.id), eq(drivers.fcmToken, row.token)));
+          }
+        } catch {
+          console.warn("[wallet] No se pudo entregar un aviso de cobranza");
+        }
+      }
+    } catch {
+      console.warn("[wallet] No se pudo revisar la cola de avisos");
+    } finally { running = false; }
+  };
+  const timer = setInterval(() => void check(), 5 * 60_000);
+  timer.unref();
+  void check();
+  return () => { stopped = true; clearInterval(timer); };
+}

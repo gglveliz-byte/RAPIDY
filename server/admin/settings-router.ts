@@ -35,6 +35,10 @@ const SETTING_KEYS = [
   "delivery_rate_per_km",
   "min_order_amount",
   "bank_transfer_info",
+  "wallet_debt_daily",
+  "wallet_debt_threshold_cents",
+  "wallet_debt_grace_hours",
+  "wallet_debt_bank_details",
 ] as const;
 
 type SettingKey = (typeof SETTING_KEYS)[number];
@@ -54,6 +58,10 @@ const settingValueSchemas: Record<SettingKey, z.ZodTypeAny> = {
   delivery_rate_per_km: moneySetting.refine((value) => Number(value) > 0 && Number(value) <= 1000, "La tarifa debe estar entre $0,01 y $1.000"),
   min_order_amount: moneySetting,
   bank_transfer_info: z.string().max(2_000),
+  wallet_debt_daily: z.enum(["true", "false"]),
+  wallet_debt_threshold_cents: z.string().regex(/^\d{1,8}$/).refine(v => Number(v) <= 10_000_000),
+  wallet_debt_grace_hours: z.string().regex(/^\d{1,3}$/).refine(v => Number(v) <= 168),
+  wallet_debt_bank_details: z.string().trim().max(1200),
 };
 
 function validateSetting(key: string, value: string): { key: SettingKey; value: string } {

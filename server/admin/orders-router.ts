@@ -1,3 +1,6 @@
+import { awardDeliveryCampaignBonus } from "../lib/delivery-campaigns";
+import { accrueDeliveryWallet, assertWalletCanAccept } from "../lib/driver-wallet";
+import { walletEntries } from "@db/schema";
 /**
  * ==============================================================================
  * ENRUTADOR DE PEDIDOS - PANEL ADMINISTRATIVO (ADMIN ORDERS ROUTER)
@@ -78,7 +81,7 @@ export const adminOrdersProcedures = {
       if (page.length === 0) return [];
 
       const orderIds = page.map((order) => order.id);
-      const [items, statuses, earnings] = await Promise.all([
+      const [items, statuses, earnings, walletOrders] = await Promise.all([
         db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)),
         db
           .select()
@@ -92,7 +95,9 @@ export const adminOrdersProcedures = {
           })
           .from(driverEarnings)
           .where(inArray(driverEarnings.orderId, orderIds)),
+        db.selectDistinct({ orderId: walletEntries.orderId }).from(walletEntries).where(inArray(walletEntries.orderId, orderIds)),
       ]);
+      const walletOrderIds = new Set(walletOrders.map(row => row.orderId));
 
       const customerIds = [...new Set(page.map((order) => order.customerId))];
       const driverIds = [
@@ -217,6 +222,7 @@ export const adminOrdersProcedures = {
           notes: order.notes,
           commerceSettled,
           driverSettled: order.driverSettled,
+          walletManaged: walletOrderIds.has(order.id),
           cancellationReason: order.cancellationReason,
           cancelledBy: order.cancelledBy,
           createdAt: order.createdAt,
@@ -352,6 +358,13 @@ export const adminOrdersProcedures = {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message: "Solo se liquidan pedidos entregados.",
+          });
+        }
+        {
+          const [entry] = await tx.select({ orderId: walletEntries.orderId }).from(walletEntries)
+            .where(eq(walletEntries.orderId, input.id)).limit(1);
+          if (entry) throw new TRPCError({
+            code: "PRECONDITION_FAILED", message: "La liquidación de este pedido se gestiona en Billetera.",
           });
         }
         const driverSettled = !order.driverSettled;
@@ -553,6 +566,7 @@ export const adminOrdersProcedures = {
               message: "El repartidor está desconectado.",
             });
           }
+          await assertWalletCanAccept(tx, driver.id);
           assignedCommissionRate = driver.commissionRate;
           if (await driverHasOtherActiveOrders(tx, driver.id, input.id)) {
             throw new TRPCError({
@@ -681,6 +695,10 @@ export const adminOrdersProcedures = {
         }
 
         const updated = await tx.select().from(orders).where(eq(orders.id, input.id));
+        if (input.status === "delivered" && targetDriverId && updated[0].deliveredAt) {
+          await accrueDeliveryWallet(tx, current, targetDriverId, updated[0].deliveredAt);
+          await awardDeliveryCampaignBonus(tx, { order: current, driverId: targetDriverId, deliveredAt: updated[0].deliveredAt });
+        }
         return { order: updated[0], changed: true, targetDriverId };
       });
 
@@ -762,6 +780,7 @@ export const adminOrdersProcedures = {
         if (!order) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
         }
+        if (order.driverId !== input.driverId) await assertWalletCanAccept(tx, input.driverId);
         if (["delivered", "cancelled", "picked_up", "on_the_way"].includes(order.status)) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",

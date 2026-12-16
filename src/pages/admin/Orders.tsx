@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -119,7 +119,7 @@ function SettlementPanel({
             {Number(order.driverOwed || 0).toFixed(2)}
           </span>
         </div>
-        <button
+        {order.walletManaged ? <Link className="shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold" to="/admin/wallet">Ver billetera</Link> : <button
           disabled={loadingKey === `${order.id}:driver`}
           onClick={() => onToggleDriver(order.id)}
           className={`min-h-11 px-2.5 text-[11px] font-semibold rounded-lg transition-colors disabled:opacity-50 shrink-0 ${
@@ -133,7 +133,7 @@ function SettlementPanel({
             : order.driverSettled
               ? "Saldado"
               : "Pendiente"}
-        </button>
+        </button>}
       </div>
     </div>
   );

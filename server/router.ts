@@ -1,3 +1,5 @@
+import { deliveryCampaignRouter } from "./admin/delivery-campaigns-router";
+import { walletRouter } from "./wallet-router";
 import { supportRouter } from "./support-router";
 import { partnerRouter } from "./partner-router";
 import { loginRouter } from "./login-router";
@@ -25,7 +27,9 @@ export const appRouter = createRouter({
   admin: adminRouter,
   category: categoryRouter,
   settings: settingsRouter,
+  campaign: deliveryCampaignRouter,
   support: supportRouter,
+  wallet: walletRouter,
 });
 
 export type AppRouter = typeof appRouter;

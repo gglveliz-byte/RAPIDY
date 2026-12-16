@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   pgTable,
+  jsonb,
   pgEnum,
   serial,
   varchar,
@@ -420,3 +421,79 @@ export const chatMedia = pgTable("chat_media", {
   mime: varchar("mime", { length: 16 }).notNull(),
   base64: text("base64").notNull(),
 }, t => [check("chat_media_payload_limit", sql`length(${t.base64}) <= 4194304`)]);
+
+export const deliveryCampaigns = pgTable("delivery_campaigns", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 80 }).notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  zone: jsonb("zone").$type<{
+    id: string; name: string;
+    southWest: { lat: number; lng: number };
+    northEast: { lat: number; lng: number };
+  }>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+}, (table) => [
+  index("delivery_campaign_window_idx").on(table.endsAt, table.startsAt),
+  check("delivery_campaign_amount_check", sql`${table.amountCents} BETWEEN 1 AND 100000`),
+  check("delivery_campaign_window_check", sql`${table.startsAt} < ${table.endsAt}`),
+]);
+
+// Separate append-only sources for payable earnings and cash receivables.
+export const walletEntries = pgTable("wallet_entries", {
+  sourceKey: varchar("source_key", { length: 160 }).primaryKey(),
+  orderId: bigint("order_id", { mode: "number" }).notNull().references(() => orders.id),
+  driverId: bigint("driver_id", { mode: "number" }).notNull().references(() => drivers.id),
+  bucket: varchar("bucket", { length: 16 }).$type<"earnings" | "debt">().notNull(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [
+  index("wallet_entries_driver_date_idx").on(t.driverId, t.createdAt),
+  index("wallet_entries_order_idx").on(t.orderId),
+  check("wallet_entries_cents_check", sql`${t.amountCents} > 0`),
+  check("wallet_entries_bucket_check", sql`${t.bucket} in ('earnings', 'debt')`),
+]);
+
+export const walletBankAccounts = pgTable("wallet_bank_accounts", {
+  driverId: bigint("driver_id", { mode: "number" }).primaryKey().references(() => drivers.id),
+  encrypted: text("encrypted").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const walletRequests = pgTable("wallet_requests", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  driverId: bigint("driver_id", { mode: "number" }).notNull().references(() => drivers.id),
+  kind: varchar("kind", { length: 16 }).$type<"withdrawal" | "debt_payment">().notNull(),
+  status: varchar("status", { length: 16 }).$type<"pending" | "confirmed" | "rejected">().notNull().default("pending"),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 100 }).notNull(),
+  reference: varchar("reference", { length: 80 }),
+  proofEncrypted: text("proof_encrypted"),
+  bankSnapshot: text("bank_snapshot"),
+  claimedBy: integer("claimed_by").references(() => users.id),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  reason: varchar("reason", { length: 300 }),
+  resolvedBy: integer("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+}, t => [
+  uniqueIndex("wallet_request_driver_idempotency_idx").on(t.driverId, t.idempotencyKey),
+  uniqueIndex("wallet_request_confirmed_reference_idx").on(t.kind, t.reference).where(sql`${t.status} = 'confirmed'`),
+  index("wallet_requests_driver_status_idx").on(t.driverId, t.status),
+  check("wallet_request_cents_check", sql`${t.amountCents} > 0`),
+  check("wallet_request_kind_check", sql`${t.kind} in ('withdrawal', 'debt_payment')`),
+  check("wallet_request_status_check", sql`${t.status} in ('pending', 'confirmed', 'rejected')`),
+]);
+
+export const walletDebtNotices = pgTable("wallet_debt_notices", {
+  driverId: bigint("driver_id", { mode: "number" }).notNull().references(() => drivers.id, { onDelete: "cascade" }),
+  deadline: timestamp("deadline", { withTimezone: true }).notNull(),
+  stage: varchar("stage", { length: 16 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [
+  uniqueIndex("wallet_debt_notice_once").on(t.driverId, t.deadline, t.stage),
+  check("wallet_debt_notice_stage_check", sql`${t.stage} in ('soon', 'overdue')`),
+]);

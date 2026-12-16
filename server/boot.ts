@@ -1,3 +1,4 @@
+import { startWalletReminders } from "./lib/wallet-reminders";
 import { purgeClosedPartnerApplications } from "./partner-router";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -585,6 +586,7 @@ if (env.isProduction && !process.env.VERCEL) {
   cleanupPartnerApplications();
   const partnerCleanup = setInterval(cleanupPartnerApplications, 60 * 60 * 1000);
   partnerCleanup.unref();
+  const stopWalletReminders = startWalletReminders();
 
   const { serve } = await import("@hono/node-server");
   const { serveStaticFiles } = await import("./lib/vite");
@@ -605,6 +607,7 @@ if (env.isProduction && !process.env.VERCEL) {
     force.unref();
     server.close();
     clearInterval(partnerCleanup);
+    stopWalletReminders();
     await closeDb().catch((error) => {
       console.error("[boot] error cerrando pool:", error?.message);
     });

@@ -1,6 +1,6 @@
 import { SupportLink } from "@/pages/Support";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   Bike,
   Check,
@@ -12,6 +12,7 @@ import {
   Save,
   Star,
   User,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -201,6 +202,7 @@ export default function DriverProfile() {
         </div>
       }
     >
+      <Link to="/driver/wallet" className="mx-3 mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-bold dark:border-white/10 dark:bg-[#1A1A1E]"><Wallet size={17} aria-hidden /> Billetera: retiros y pagos</Link>
       <div className="space-y-3 px-4 py-4">
         {/* Identidad */}
         <section className="flex items-center gap-3 rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] dark:border-white/10 dark:bg-[#15151A]">
