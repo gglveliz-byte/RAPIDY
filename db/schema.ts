@@ -493,7 +493,12 @@ export const walletDebtNotices = pgTable("wallet_debt_notices", {
   deadline: timestamp("deadline", { withTimezone: true }).notNull(),
   stage: varchar("stage", { length: 16 }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  providerMessageId: varchar("provider_message_id", { length: 486 }),
+  providerAcceptedAt: timestamp("provider_accepted_at", { withTimezone: true }),
+  providerStatus: varchar("provider_status", { length: 12 }),
+  providerStatusAt: timestamp("provider_status_at", { withTimezone: true }),
 }, t => [
+  uniqueIndex("wallet_debt_notice_provider_message").on(t.providerMessageId),
   uniqueIndex("wallet_debt_notice_once").on(t.driverId, t.deadline, t.stage),
   check("wallet_debt_notice_stage_check", sql`${t.stage} in ('soon', 'overdue', 'whatsapp_overdue')`),
 ]);

@@ -29,7 +29,10 @@ import { adminSettingsProcedures } from "./admin/settings-router";
 import { adminZonesProcedures } from "./admin/zones-router";
 import { adminWebPushProcedures } from "./admin/web-push-router";
 
+import { adminWaTemplatesRouter } from "./admin/wa-templates-router";
+
 export const adminRouter = createRouter({
+  waTemplates: adminWaTemplatesRouter,
   // Renovación transparente de sesión para administradores
   refresh: publicQuery.mutation(async ({ ctx }) => {
     const cookieHeader = ctx.req?.headers?.get?.("cookie") || "";

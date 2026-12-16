@@ -19,6 +19,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import AdminLayout from "@/components/AdminLayout";
+import AdminWhatsAppTemplates from "@/components/AdminWhatsAppTemplates";
 
 function guayaquilDateKey(value: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -252,6 +253,8 @@ export default function AdminSettings() {
                   <span className="font-semibold">Configuración guardada exitosamente</span>
                 </div>
               )}
+
+              <AdminWhatsAppTemplates />
 
               {/* App Settings */}
               <div className="bg-white dark:bg-[#1A1A1E] rounded-2xl card-shadow dark:shadow-none border border-zinc-100 dark:border-white/10 p-4 sm:p-5">

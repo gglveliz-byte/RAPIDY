@@ -1,3 +1,4 @@
+import { createWalletWhatsAppWebhook, recordWhatsAppAccepted } from "./lib/wallet-whatsapp-status";
 import { startWalletReminders } from "./lib/wallet-reminders";
 import { purgeClosedPartnerApplications } from "./partner-router";
 import { Hono } from "hono";
@@ -176,6 +177,8 @@ const MAX_BODY_BYTES =
     ? configuredBodyLimit
     : 20 * 1024 * 1024;
 app.use(bodyLimit({ maxSize: MAX_BODY_BYTES }));
+
+app.route("/api/webhooks/neuroapi/whatsapp", createWalletWhatsAppWebhook());
 
 // Liveness sin datos sensibles (no consulta DB ni expone versión/entorno).
 app.get("/api/health", (c) => {
@@ -586,7 +589,7 @@ if (env.isProduction && !process.env.VERCEL) {
   cleanupPartnerApplications();
   const partnerCleanup = setInterval(cleanupPartnerApplications, 60 * 60 * 1000);
   partnerCleanup.unref();
-  const stopWalletReminders = startWalletReminders();
+  const stopWalletReminders = startWalletReminders({ recordAccepted: recordWhatsAppAccepted });
 
   const { serve } = await import("@hono/node-server");
   const { serveStaticFiles } = await import("./lib/vite");

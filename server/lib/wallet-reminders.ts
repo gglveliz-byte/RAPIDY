@@ -5,9 +5,12 @@ import { walletDebtStatus, walletEnabled } from "./driver-wallet";
 import { sendPushNotification } from "./firebase";
 import { walletReminderStage } from "./wallet-reminder-stage";
 
-import { sendWalletWhatsApp, walletWhatsAppOptions, type WalletWhatsAppOptions } from "./wallet-whatsapp";
+import { sendWalletWhatsApp, walletWhatsAppOptions, listWalletWhatsAppTemplates, readWalletWhatsAppSelection, type WalletWhatsAppOptions } from "./wallet-whatsapp";
 
-export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp } = {}) {
+type RecordAccepted = (db: ReturnType<typeof getDb>, result: { driverId: number; deadline: Date; messageId: string }) => Promise<unknown>;
+export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp, listTemplates = listWalletWhatsAppTemplates,
+  recordAccepted }: { sendWhatsApp?: typeof sendWalletWhatsApp; listTemplates?: typeof listWalletWhatsAppTemplates;
+    recordAccepted?: RecordAccepted } = {}) {
   if (!walletEnabled()) return () => {};
   const push = process.env.RAPIDY_WALLET_PUSH_ENABLED === "true";
   let whatsApp: WalletWhatsAppOptions | null = null;
@@ -34,6 +37,18 @@ export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp } = {})
           WHERE r.driver_id = ${drivers.id} AND r.kind = 'debt_payment' AND r.status = 'confirmed'
         )`)).orderBy(asc(drivers.id)).limit(50);
       cursor = openDebtors.length < 50 ? 0 : openDebtors[openDebtors.length - 1].id;
+      const activeTemplate = async () => {
+        if (!whatsApp) return null;
+        try {
+          const selected = await readWalletWhatsAppSelection(db);
+          return selected && selected.sender === whatsApp.sender && (await listTemplates(whatsApp)).some(t => t.name === selected.name && t.language === selected.language)
+            ? selected : null;
+        } catch {
+          console.warn("[wallet] No se pudo verificar la plantilla de WhatsApp");
+          return null;
+        }
+      };
+      let validated: ReturnType<typeof activeTemplate> | undefined;
       for (const row of openDebtors) {
         if (stopped) break;
         const now = new Date();
@@ -41,8 +56,10 @@ export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp } = {})
         const stage = walletReminderStage(status, now);
         if (!stage || !status.debtDueAt) continue;
         const optedInPhone = whatsApp?.recipients.get(row.id);
-        if (whatsApp && optedInPhone && stage === "overdue" &&
-            (optedInPhone === row.phone || optedInPhone.slice(1) === row.phone)) {
+        const candidate = whatsApp && optedInPhone && stage === "overdue" &&
+            (optedInPhone === row.phone || optedInPhone.slice(1) === row.phone);
+        const selected = candidate ? await (validated ??= activeTemplate()) : null;
+        if (whatsApp && optedInPhone && selected && !stopped) {
           const deadline = new Date(status.debtDueAt);
           const [claimed] = await db.insert(walletDebtNotices).values({
             driverId: row.id, deadline, stage: "whatsapp_overdue",
@@ -50,10 +67,14 @@ export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp } = {})
           if (claimed && !stopped) {
             const [current] = await db.select({ phone: drivers.phone }).from(drivers).where(eq(drivers.id, row.id));
             const latest = await walletDebtStatus(db, row.id, new Date());
-            if (current?.phone === row.phone && latest.debtDueAt === status.debtDueAt &&
+            const currentTemplate = await readWalletWhatsAppSelection(db);
+            if (currentTemplate?.sender === whatsApp.sender && currentTemplate.name === selected.name && currentTemplate.language === selected.language &&
+                current?.phone === row.phone && latest.debtDueAt === status.debtDueAt &&
                 walletReminderStage(latest, new Date()) === "overdue" && !stopped) {
               try {
-                if (!await sendWhatsApp(whatsApp, optedInPhone)) console.warn("[wallet] NeuroAPI no aceptó un aviso WhatsApp");
+                const messageId = await sendWhatsApp({ ...whatsApp, ...selected }, optedInPhone);
+                if (!messageId) console.warn("[wallet] NeuroAPI no aceptó un aviso WhatsApp");
+                else if (recordAccepted) await recordAccepted(db, {driverId: row.id, deadline, messageId});
               } catch {
                 console.warn("[wallet] Resultado incierto de aviso WhatsApp; no se reintentará automáticamente");
               }
