@@ -31,8 +31,8 @@ async function seedAdmin() {
   try {
     const { seedAdminUser } = await import("./login-router");
     await seedAdminUser();
-  } catch (e) {
-    console.warn("[boot] seedAdmin failed:", e);
+  } catch {
+    console.warn("[boot] No se pudo verificar el usuario de arranque; revisar la configuración de admin.");
   }
 }
 

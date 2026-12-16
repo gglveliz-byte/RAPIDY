@@ -495,5 +495,5 @@ export const walletDebtNotices = pgTable("wallet_debt_notices", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [
   uniqueIndex("wallet_debt_notice_once").on(t.driverId, t.deadline, t.stage),
-  check("wallet_debt_notice_stage_check", sql`${t.stage} in ('soon', 'overdue')`),
+  check("wallet_debt_notice_stage_check", sql`${t.stage} in ('soon', 'overdue', 'whatsapp_overdue')`),
 ]);

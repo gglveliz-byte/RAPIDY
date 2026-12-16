@@ -2,8 +2,8 @@
 
 **Archivos de este frente:** `server/lib/firebase.ts`, `server/events.ts`,
 `src/hooks/usePushNotifications.ts`, este documento.
-**Alcance:** push nativo Android/iOS vía Capacitor + Firebase Admin. El push web
-(PWA) **no está implementado** (ver §8).
+**Alcance:** push nativo Android/iOS vía Capacitor + Firebase Admin. El push web del panel de administración requiere activar Web Push; no cubre las
+PWA de cliente, comercio y repartidor (ver §8).
 
 ---
 
@@ -160,18 +160,20 @@ recibir un push ajeno hasta que cierre sesión). Requiere cambios en
 
 ---
 
-## 8. Push web (PWA) — no implementado
+## 8. Push web del panel de administración
 
-Para soportarlo harían falta archivos/dependencias fuera de este frente:
+El service worker de RAPIDY también recibe Web Push del panel de administración.
+No usa Firebase en la web ni registra un segundo service worker. Configurar
+`WEB_PUSH_VAPID_SUBJECT`, `WEB_PUSH_VAPID_PUBLIC_KEY` y
+`WEB_PUSH_VAPID_PRIVATE_KEY` en el entorno autorizado y habilitar **Notificaciones**
+desde el panel en un navegador compatible. Conservar las claves entre despliegues;
+al rotarlas habrá que renovar suscripciones.
 
-1. `firebase` (SDK JS) en `package.json`.
-2. `src/lib/firebase-client.ts` con `initializeApp` + `getToken({ vapidKey })`.
-3. `public/firebase-messaging-sw.js` con `onBackgroundMessage`.
-4. `VITE_FIREBASE_*` y `VITE_FIREBASE_VAPID_KEY` (pública) en `.env`.
-5. Pedir `Notification.requestPermission()` solo tras un gesto del usuario.
-6. Gestionar tokens por navegador y su desregistro.
-
-Hasta entonces, el hook de Capacitor no actúa en web. El aviso de transferencias del admin depende del SSE de una página abierta; no prueba recepción con la pestaña cerrada ni cobertura de nuevos pedidos en efectivo.
+Crear pedidos ficticios en efectivo y transferencia para verificar recepción con
+el panel abierto, la pestaña cerrada y el navegador cerrado, por separado. La
+última prueba depende del sistema operativo y del navegador. Verificar el
+destino al tocar, la ausencia de detalles sensibles y el efecto de revocar
+permisos. Sin Web Push, el SSE sigue avisando cuando el panel está abierto.
 
 ---
 
@@ -179,6 +181,9 @@ Hasta entonces, el hook de Capacitor no actúa en web. El aviso de transferencia
 
 Precondiciones: build nativo con `google-services.json`/`GoogleService-Info.plist`,
 servidor con `FIREBASE_SERVICE_ACCOUNT_JSON`, usuario de prueba por rol.
+`capacitor.config.json` apunta a producción por defecto. Para el piloto, usar
+una copia con la URL HTTPS de staging y un proyecto Firebase separado; no cargar
+cuentas, pedidos ni credenciales de producción en esa prueba.
 
 1. **Android 13+**: instalar, iniciar sesión como cliente → aceptar permiso →
    confirmar fila con `fcm_token` no nulo (sin imprimirlo en logs).
@@ -236,7 +241,7 @@ src/hooks/usePushNotifications.ts` sin errores (quedan 3 warnings históricos de
    `UPDATE ... WHERE fcm_token = ?`).
 3. Soporte multi-dispositivo (tabla `device_tokens` con `user_id`, `role`,
    `token`, `platform`, `updated_at`).
-4. Push web (ver §8).
+4. Push web para las PWA que no son de administración (fuera del alcance actual).
 5. Validar los destinos y la recepción real del push nativo, en instalación nueva y actualización; falta abrir el pedido individual desde el aviso al comercio.
 6. Observabilidad centralizada para tasas de entrega/fallo.
 ### Android: canal sonoro versionado

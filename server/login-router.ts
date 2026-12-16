@@ -108,6 +108,9 @@ export async function seedAdminUser() {
     }
   }
 
+  // Las cuentas de demo no se crean ni se vinculan a comercios en producción.
+  if (env.isProduction || process.env.RAPIDY_LOCAL_DEMO_SEED !== "true") return;
+
   // 2. Merchant de prueba (comercio@test.com / comercio123)
   try {
     const merchantEmail = "comercio@test.com";

@@ -1,12 +1,21 @@
-import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { drivers, walletEntries, walletRequests, walletDebtNotices } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { walletDebtStatus, walletEnabled } from "./driver-wallet";
 import { sendPushNotification } from "./firebase";
 import { walletReminderStage } from "./wallet-reminder-stage";
 
-export function startWalletReminders() {
-  if (!walletEnabled() || process.env.RAPIDY_WALLET_PUSH_ENABLED !== "true") return () => {};
+import { sendWalletWhatsApp, walletWhatsAppOptions, type WalletWhatsAppOptions } from "./wallet-whatsapp";
+
+export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp } = {}) {
+  if (!walletEnabled()) return () => {};
+  const push = process.env.RAPIDY_WALLET_PUSH_ENABLED === "true";
+  let whatsApp: WalletWhatsAppOptions | null = null;
+  try { whatsApp = walletWhatsAppOptions(); } catch {
+    console.warn("[wallet] Cobranza WhatsApp desactivada: configuración inválida");
+  }
+  const whatsappIds = [...(whatsApp?.recipients.keys() ?? [])];
+  if (!push && !whatsappIds.length) return () => {};
   let cursor = 0;
   let running = false;
   let stopped = false;
@@ -15,8 +24,9 @@ export function startWalletReminders() {
     running = true;
     try {
       const db = getDb();
-      const openDebtors = await db.select({ id: drivers.id, token: drivers.fcmToken }).from(drivers)
-        .where(and(gt(drivers.id, cursor), isNotNull(drivers.fcmToken), sql`(
+      const openDebtors = await db.select({ id: drivers.id, token: drivers.fcmToken, phone: drivers.phone }).from(drivers)
+        .where(and(gt(drivers.id, cursor), or(push ? isNotNull(drivers.fcmToken) : undefined,
+          whatsappIds.length ? inArray(drivers.id, whatsappIds) : undefined), sql`(
           SELECT COALESCE(SUM(e.amount_cents), 0) FROM ${walletEntries} e
           WHERE e.driver_id = ${drivers.id} AND e.bucket = 'debt'
         ) > (
@@ -26,11 +36,31 @@ export function startWalletReminders() {
       cursor = openDebtors.length < 50 ? 0 : openDebtors[openDebtors.length - 1].id;
       for (const row of openDebtors) {
         if (stopped) break;
-        if (!row.token) continue;
         const now = new Date();
         const status = await walletDebtStatus(db, row.id, now);
         const stage = walletReminderStage(status, now);
         if (!stage || !status.debtDueAt) continue;
+        const optedInPhone = whatsApp?.recipients.get(row.id);
+        if (whatsApp && optedInPhone && stage === "overdue" &&
+            (optedInPhone === row.phone || optedInPhone.slice(1) === row.phone)) {
+          const deadline = new Date(status.debtDueAt);
+          const [claimed] = await db.insert(walletDebtNotices).values({
+            driverId: row.id, deadline, stage: "whatsapp_overdue",
+          }).onConflictDoNothing().returning({ driverId: walletDebtNotices.driverId });
+          if (claimed && !stopped) {
+            const [current] = await db.select({ phone: drivers.phone }).from(drivers).where(eq(drivers.id, row.id));
+            const latest = await walletDebtStatus(db, row.id, new Date());
+            if (current?.phone === row.phone && latest.debtDueAt === status.debtDueAt &&
+                walletReminderStage(latest, new Date()) === "overdue" && !stopped) {
+              try {
+                if (!await sendWhatsApp(whatsApp, optedInPhone)) console.warn("[wallet] NeuroAPI no aceptó un aviso WhatsApp");
+              } catch {
+                console.warn("[wallet] Resultado incierto de aviso WhatsApp; no se reintentará automáticamente");
+              }
+            }
+          }
+        }
+        if (!push || !row.token || stopped) continue;
         // Claim before provider call: replicas and restarts cannot repeat this deadline/stage.
         const [claimed] = await db.insert(walletDebtNotices).values({
           driverId: row.id, deadline: new Date(status.debtDueAt), stage,

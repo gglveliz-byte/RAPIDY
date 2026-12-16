@@ -1,6 +1,8 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
+import { startWalletReminders } from "./lib/wallet-reminders";
+import { sendWalletWhatsApp } from "./lib/wallet-whatsapp";
 import { walletRouter } from "./wallet-router";
 import { accrueDeliveryWallet, assertWalletCanAccept } from "./lib/driver-wallet";
 import { closeDb, getDb } from "./queries/connection";
@@ -18,12 +20,12 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     const db = getDb();
     await db.execute(sql`create table users (id integer primary key);
       create table orders (id bigint primary key);
-      create table drivers (id bigint primary key, name varchar not null);
+      create table drivers (id integer primary key, name varchar not null, phone varchar, fcm_token varchar);
       create table driver_earnings (order_id bigint, driver_id bigint, amount numeric, type text);
       create table app_settings (key text, value text);
       insert into users values (9), (11);
       insert into orders values (21), (22);
-      insert into drivers values (8, 'QA Rider'), (10,'Other');
+      insert into drivers values (8, 'QA Rider', '12025550123', null), (10,'Other','12025550124',null);
       insert into driver_earnings values (21,8,2.37,'delivery_fee'),(22,8,1.88,'delivery_fee');
       insert into app_settings values ('wallet_debt_threshold_cents','60'), ('wallet_debt_grace_hours','0'),
         ('wallet_debt_bank_details','Cuenta ficticia');`);
@@ -64,6 +66,28 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     await db.transaction(tx => accrueDeliveryWallet(tx, {id:22, paymentMethod:"cash", deliveryFee:"2.50"} as typeof orders.$inferSelect, 8, new Date()));
     await expect(rider.getMine()).resolves.toMatchObject({ debtCents:62, availableCents:37, ordersBlocked:true, withdrawalFrozen:true });
     await expect(db.transaction(tx => assertWalletCanAccept(tx, 8))).rejects.toMatchObject({ code:"PRECONDITION_FAILED" });
+    await db.execute(sql.raw(readFileSync("db/migrations/0018_wallet_whatsapp_notices.sql", "utf8")));
+    const fakeProvider = vi.fn(async () => Response.json({ success: true }));
+    const adapter: typeof sendWalletWhatsApp = (options, phone) => sendWalletWhatsApp(options, phone, fakeProvider);
+    const vars: Record<string, string> = {
+      RAPIDY_WALLET_WHATSAPP_ENABLED: "true",
+      RAPIDY_WALLET_WHATSAPP_API_KEY: "qa-key",
+      RAPIDY_WALLET_WHATSAPP_TEMPLATE: "recordatorio_qa",
+      RAPIDY_WALLET_WHATSAPP_LANGUAGE: "es",
+      RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID: "999",
+      RAPIDY_WALLET_WHATSAPP_OPT_INS: "8:+12025550123,10:+12025550124",
+      RAPIDY_WALLET_PUSH_ENABLED: "false",
+    };
+    for (const [key,value] of Object.entries(vars)) vi.stubEnv(key,value);
+    const stop1 = startWalletReminders({ sendWhatsApp: adapter });
+    const stop2 = startWalletReminders({ sendWhatsApp: adapter });
+    try {
+      await vi.waitFor(() => expect(fakeProvider).toHaveBeenCalledTimes(1));
+      expect(fakeProvider).toHaveBeenCalledWith(expect.stringContaining("/neuroapi/messaging/send"), expect.objectContaining({
+        method: "POST", body: JSON.stringify({ phone_number_id: "999", to: "12025550123", type: "template",
+          template: { name: "recordatorio_qa", language: { code: "es" } } }),
+      }));
+    } finally { stop1(); stop2(); vi.unstubAllEnvs(); }
     const payment = await rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof });
     await expect(rider.getMine()).resolves.toMatchObject({ debtCents:62, pendingDebtCents:62 });
     await admin.resolve({ id:payment.id, action:"confirm" });

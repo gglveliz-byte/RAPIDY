@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ChatRecorder } from "./ChatRecorder";
 import { Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { trpcCall, useSendChatMessage } from "@/hooks/useDeliveryData";
@@ -8,6 +9,13 @@ const mimeTypes = ["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio
 export function ChatAttach({ orderId, role }: { orderId: number; role: Role }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
+  const [preview, setPreview] = useState("");
+  useEffect(() => {
+    if (!file?.type.startsWith("audio/")) { setPreview(""); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const send = useSendChatMessage(orderId);
   const [sending, setSending] = useState(false);
   async function submit(selected: File) {
@@ -40,7 +48,9 @@ export function ChatAttach({ orderId, role }: { orderId: number; role: Role }) {
     <button type="button" disabled={sending} onClick={() => input.current?.click()} className="inline-flex items-center gap-1 min-h-8">
       <Paperclip size={14} /> Adjuntar foto o audio
     </button>
+    {!file && !sending && <ChatRecorder onRecord={setFile} />}
     {file && <>
+      {preview && <audio controls preload="none" src={preview} aria-label="Escuchar audio antes de enviar" className="w-full h-10" />}
       <span className="max-w-32 truncate">{file.name}</span>
       <button type="button" disabled={sending} onClick={() => void submit(file)} className="underline">{sending ? "Enviando…" : "Enviar archivo"}</button>
       <button type="button" disabled={sending} onClick={() => setFile(undefined)}>Quitar</button>
