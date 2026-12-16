@@ -44,10 +44,11 @@ Probar exclusivamente con datos ficticios fuera de producción.
    no crea cuentas demo y no modifica registros históricos. Con datos reales,
    verificar el respaldo antes de desplegar.
 7. Si la base tiene un journal canónico completo hasta 0013, el runner usa
-   ese journal. Para la instalación histórica sin journal completo, registra
+   ese journal. Para la instalación histórica sin journal completo o con hashes antiguos distintos, registra
    solo 0014 en adelante en `public.rapidy_release_migrations`. No ejecutar
    `db:migrate`, `db:push` ni crear entradas históricas en esa instalación
-   sin reconciliar primero el esquema y ambos historiales.
+   sin reconciliar primero el esquema y ambos historiales. Los conflictos sobre
+   migraciones 0014+ siguen siendo bloqueantes; no se reparan automáticamente.
 8. Verificar el log `[release-schema] listo` y los flujos existentes, no solo
    HTTP 200. Activar por separado y solo después de validar reglas y piloto.
 

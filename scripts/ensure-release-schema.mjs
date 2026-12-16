@@ -39,22 +39,29 @@ try {
   const readLog = async (table) => (await client.query(
     `SELECT hash, created_at FROM ${table} ORDER BY created_at`
   )).rows;
-  const assertPrefix = (rows, expected) => check(
-    rows.length <= expected.length && rows.every((row, i) =>
-      row.hash === expected[i].hash && Number(row.created_at) === expected[i].when),
-    "RAPIDY_MIGRATION_HISTORY_MISMATCH"
-  );
+  const isPrefix = (rows, expected) => rows.length <= expected.length &&
+    rows.every((row, i) => row.hash === expected[i].hash && Number(row.created_at) === expected[i].when);
+  const assertPrefix = (rows, expected) => check(isPrefix(rows, expected),
+    "RAPIDY_MIGRATION_HISTORY_MISMATCH");
   const canonical = logs.canonical ? await readLog(canonicalLog) : [];
-  assertPrefix(canonical, plan);
-  check(!(logs.release && canonical.length > firstRelease),
-    "RAPIDY_DUPLICATE_MIGRATION_HISTORY");
+  const useCanonical = canonical.length >= firstRelease && isPrefix(canonical, plan);
+  const recordsRelease = canonical.some(row => Number(row.created_at) >= plan[firstRelease].when ||
+    plan.slice(firstRelease).some(migration => migration.hash === row.hash));
+  // Don't bypass disagreement on this release, even in a legacy database.
+  check(!recordsRelease || (useCanonical && !logs.release), "RAPIDY_MIGRATION_HISTORY_MISMATCH");
 
   let target = canonicalLog;
   let pending = plan.slice(canonical.length);
-  if (logs.release || canonical.length < firstRelease) {
+  if (logs.release || !useCanonical) {
     target = releaseLog;
     // The existing Docker deploy brought some older tables up to date by
-    // schema checks, not by filling the Drizzle journal. Don't forge entries.
+    // schema checks. Older hashes can differ; do not rewrite or replay them.
+    // Resolve the required baseline, and let the original SQL strictly check
+    // existing object collisions, reference types and constraints.
+    await client.query(`SELECT orders.id, chat_messages.id, customers.id, drivers.id,
+      users.id, commerces.id, partner_applications.id, partner_documents.application_id
+      FROM orders, chat_messages, customers, drivers, users, commerces,
+      partner_applications, partner_documents LIMIT 0`);
     await client.query(`CREATE TABLE IF NOT EXISTS ${releaseLog} (
       created_at bigint PRIMARY KEY, hash text NOT NULL
     )`);
