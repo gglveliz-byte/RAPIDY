@@ -1,7 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminWebPushSubscriptions as subscriptions } from "@db/admin-web-push-schema";
+import { adminWebPushSubscriptions as subscriptions } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { adminQuery } from "../middleware";
 import { getAdminPushKeys, isWebPushEndpoint } from "../lib/admin-web-push";

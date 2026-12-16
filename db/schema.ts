@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   pgEnum,
@@ -11,6 +12,7 @@ import {
   boolean,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["user", "admin", "merchant"]);
@@ -402,3 +404,19 @@ export const supportTickets = pgTable("support_tickets", {
   index("support_requester_idx").on(table.role, table.requesterId, table.id),
   index("support_queue_idx").on(table.resolvedAt, table.id),
 ]);
+
+export const adminWebPushSubscriptions = pgTable("admin_web_push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionVersion: integer("session_version").notNull(),
+  auth: text("auth").notNull(),
+  p256dh: text("p256dh").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const chatMedia = pgTable("chat_media", {
+  messageId: integer("message_id").primaryKey().references(() => chatMessages.id, { onDelete: "cascade" }),
+  driverId: bigint("driver_id", { mode: "number" }).notNull(),
+  mime: varchar("mime", { length: 16 }).notNull(),
+  base64: text("base64").notNull(),
+}, t => [check("chat_media_payload_limit", sql`length(${t.base64}) <= 4194304`)]);

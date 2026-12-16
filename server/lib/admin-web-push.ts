@@ -1,7 +1,7 @@
 import { sendNotification } from "web-push";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { users } from "@db/schema";
-import { adminWebPushSubscriptions as subscriptions } from "@db/admin-web-push-schema";
+import { adminWebPushSubscriptions as subscriptions } from "@db/schema";
 import { getDb } from "../queries/connection";
 
 const vendorPaths = new Map([
