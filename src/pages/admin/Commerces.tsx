@@ -40,6 +40,15 @@ async function readImageAsCompressedDataURL(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+function CommerceImage({ src, iconClass }: { src?: string; iconClass: string }) {
+  const [failed, setFailed] = useState(false);
+  return src && !failed ? (
+    <img src={src} alt="" className="w-full h-full object-cover" onError={() => setFailed(true)} />
+  ) : (
+    <Store className={iconClass} />
+  );
+}
+
 export default function AdminCommerces() {
   const navigate = useNavigate();
   const [commerceList, setCommerceList] = useState<any[]>([]);
@@ -101,7 +110,7 @@ export default function AdminCommerces() {
     setDeleting(true);
     try {
       await trpcMutate("admin.deleteCommerce", { id: confirmingDelete.id });
-      setCommerceList(commerceList.map(c => c.id === confirmingDelete.id
+      setCommerceList(current => current.map(c => c.id === confirmingDelete.id
         ? { ...c, status: "inactive", isOpen: "closed" }
         : c));
       toast.success("Comercio desactivado. El historial se conserva.");
@@ -125,7 +134,7 @@ export default function AdminCommerces() {
         return;
       }
       const updated = await trpcMutate<any>("admin.updateCommerce", { id, status: next });
-      setCommerceList(commerceList.map(c => c.id === id ? { ...c, ...updated } : c));
+      setCommerceList(current => current.map(c => c.id === id ? { ...c, ...updated } : c));
       toast.success(next === "active" ? "Comercio activado." : "Comercio suspendido.");
     } catch (err: any) {
       toast.error(err?.message || "No se pudo cambiar el estado.");
@@ -198,7 +207,7 @@ export default function AdminCommerces() {
       if (payload.categoryId) payload.categoryId = Number(payload.categoryId);
       else delete payload.categoryId;
       const updated = await trpcMutate<any>("admin.updateCommerce", payload);
-      setCommerceList(commerceList.map(c => c.id === editing.id ? { ...c, ...updated } : c));
+      setCommerceList(current => current.map(c => c.id === editing.id ? { ...c, ...updated } : c));
       setShowForm(false);
       toast.success("Comercio actualizado.");
     } catch (err: any) {
@@ -313,11 +322,7 @@ export default function AdminCommerces() {
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-3">
                               <div className="w-9 h-9 bg-zinc-100 dark:bg-white/10 rounded-lg flex items-center justify-center overflow-hidden flex-shrink-0">
-                                {c.logo ? (
-                                  <img src={c.logo} alt="" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).parentElement!.innerHTML = '<svg class="w-4 h-4 text-zinc-500 dark:text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' }} />
-                                ) : (
-                                  <Store className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-                                )}
+                                <CommerceImage key={c.logo} src={c.logo} iconClass="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
                               </div>
                               <div>
                                 <p className="font-medium text-zinc-900 dark:text-zinc-100 leading-tight">{c.name}</p>
@@ -374,11 +379,7 @@ export default function AdminCommerces() {
                         <div className="flex justify-between items-start">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 bg-zinc-100 dark:bg-white/10 rounded-lg flex items-center justify-center overflow-hidden flex-shrink-0">
-                              {c.logo ? (
-                                <img src={c.logo} alt="" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).parentElement!.innerHTML = '<svg class="w-4 h-4 text-zinc-500 dark:text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' }} />
-                              ) : (
-                                <Store className="w-5 h-5 text-zinc-500 dark:text-zinc-400" />
-                              )}
+                              <CommerceImage key={c.logo} src={c.logo} iconClass="w-5 h-5 text-zinc-500 dark:text-zinc-400" />
                             </div>
                             <div>
                               <p className="font-medium text-zinc-900 dark:text-zinc-100 leading-tight">{c.name}</p>
@@ -658,7 +659,7 @@ export default function AdminCommerces() {
                   <div className="flex gap-2.5 items-center">
                     {editForm.logo ? (
                       <div className="w-14 h-14 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#16161B] shadow-xs">
-                        <img src={editForm.logo} alt="logo" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />
+                        <CommerceImage key={editForm.logo} src={editForm.logo} iconClass="m-3 w-7 h-7 text-zinc-400" />
                       </div>
                     ) : (
                       <div className="w-14 h-14 rounded-xl bg-zinc-200 dark:bg-white/10 flex items-center justify-center shrink-0 text-zinc-400 dark:text-zinc-500">
@@ -672,7 +673,8 @@ export default function AdminCommerces() {
                         const f = e.target.files?.[0];
                         if (!f) return;
                         try {
-                          setEditForm({...editForm, logo: await readImageAsCompressedDataURL(f)});
+                          const image = await readImageAsCompressedDataURL(f);
+                          setEditForm(current => ({ ...current, logo: image }));
                         } catch (error: any) {
                           toast.error(error?.message || "No se pudo procesar la imagen.");
                         }
@@ -685,7 +687,7 @@ export default function AdminCommerces() {
                   <div className="flex gap-2.5 items-center">
                     {editForm.coverImage ? (
                       <div className="w-14 h-14 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#16161B] shadow-xs">
-                        <img src={editForm.coverImage} alt="cover" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />
+                        <CommerceImage key={editForm.coverImage} src={editForm.coverImage} iconClass="m-3 w-7 h-7 text-zinc-400" />
                       </div>
                     ) : (
                       <div className="w-14 h-14 rounded-xl bg-zinc-200 dark:bg-white/10 flex items-center justify-center shrink-0 text-zinc-400 dark:text-zinc-500">
@@ -699,7 +701,8 @@ export default function AdminCommerces() {
                         const f = e.target.files?.[0];
                         if (!f) return;
                         try {
-                          setEditForm({...editForm, coverImage: await readImageAsCompressedDataURL(f)});
+                          const image = await readImageAsCompressedDataURL(f);
+                          setEditForm(current => ({ ...current, coverImage: image }));
                         } catch (error: any) {
                           toast.error(error?.message || "No se pudo procesar la imagen.");
                         }

@@ -43,6 +43,7 @@ export default function DriverChat() {
   const utils = trpc.useUtils();
   const { connected } = useOrderEvents(chatOrderId || undefined, utils);
   const [text, setText] = useState("");
+  const sendingRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,19 +62,22 @@ export default function DriverChat() {
     }
   }, [chatOrderId, driverSession, lastMessageId]);
 
-  const handleSend = async (msg: string) => {
+  const handleSend = async (msg: string, fromInput = false) => {
     const message = msg.trim();
-    if (!message || !driverSession || !chatOrderId || sendChat.isPending) return;
+    if (!message || !driverSession || !Number.isSafeInteger(chatOrderId) || chatOrderId < 1 || sendingRef.current) return;
+    sendingRef.current = true;
     try {
       await sendChat.mutateAsync({
         orderId: chatOrderId,
         message,
         as: "driver",
       });
-      setText("");
+      if (fromInput) setText((current) => current === msg ? "" : current);
       refresh();
     } catch (err: any) {
       toast.error(err?.message || "No pudimos enviar el mensaje.");
+    } finally {
+      sendingRef.current = false;
     }
   };
 
@@ -86,7 +90,7 @@ export default function DriverChat() {
       <div className="bg-gradient-to-r from-brand to-brand-strong px-4 pt-safe pb-3 flex items-center gap-3 border-b border-white/15 dark:border-white/10 shadow-lg dark:shadow-none z-10 shrink-0">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(Number.isSafeInteger(chatOrderId) && chatOrderId > 0 ? `/driver/order/${chatOrderId}` : "/driver", { replace: true })}
           aria-label="Volver"
           className="touch-target w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-white active:scale-90 transition-all shrink-0"
         >
@@ -176,10 +180,10 @@ export default function DriverChat() {
           </div>
         ))}
 
-        {!loading && (!messages || messages.length === 0) && (
+        {!loading && !error && (!messages || messages.length === 0) && (
           <div className="flex justify-center mt-8 px-4">
             <span className="max-w-xs text-center bg-white/90 dark:bg-[#1A1A1E] text-zinc-600 dark:text-zinc-300 text-xs px-4 py-2.5 rounded-xl border border-zinc-200/70 dark:border-white/10 shadow-sm dark:shadow-none">
-              Los mensajes están cifrados. Escribí el primero.
+              Todavía no hay mensajes. Escribe el primero.
             </span>
           </div>
         )}
@@ -209,7 +213,7 @@ export default function DriverChat() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              handleSend(text);
+              handleSend(text, true);
             }
           }}
           maxLength={2000}
@@ -219,7 +223,7 @@ export default function DriverChat() {
         />
         <button
           type="button"
-          onClick={() => handleSend(text)}
+          onClick={() => handleSend(text, true)}
           disabled={sendChat.isPending || !text.trim()}
           aria-label="Enviar mensaje"
           className="w-11 h-11 bg-brand rounded-full flex items-center justify-center text-zinc-950 hover:brightness-110 disabled:opacity-40 transition-all flex-shrink-0 shadow-sm dark:shadow-none"

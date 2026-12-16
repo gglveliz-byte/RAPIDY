@@ -17,6 +17,7 @@ interface AuthCacheEntry {
 const TTL_MS = 30_000;
 let cached: AuthCacheEntry | null = null;
 let inFlight: Promise<CachedCustomer | null> | null = null;
+let generation = 0;
 
 /**
  * Verificación de sesión de cliente compartida.
@@ -31,7 +32,8 @@ export async function checkCustomerAuth(force = false): Promise<CachedCustomer |
   if (inFlight) return inFlight;
 
   const serialized = superjson.serialize({});
-  inFlight = fetch(
+  const revision = generation;
+  const request = fetch(
     `/api/trpc/customer.checkAuth?input=${encodeURIComponent(JSON.stringify(serialized))}`,
     { method: "GET", credentials: "include" },
   )
@@ -40,31 +42,35 @@ export async function checkCustomerAuth(force = false): Promise<CachedCustomer |
       return response.json();
     })
     .then((data) => {
+      if (revision !== generation) return cached?.customer ?? null;
       const deserialized = superjson.deserialize<{ customer: CachedCustomer | null } | undefined>(
         data?.result?.data,
       );
-      return deserialized?.customer ?? null;
+      const customer = deserialized?.customer ?? null;
+      cached = { customer, at: Date.now() };
+      return customer;
     })
     .catch((error) => {
-      // Si ya había una sesión confirmada, un fallo transitorio no debe
-      // convertirla en “sin sesión”. Sin caché, el guard muestra reintento.
-      if (cached?.customer) return cached.customer;
+      if (revision !== generation) return cached?.customer ?? null;
+      // No renovar la vigencia de la caché con respuestas fallidas.
       throw error;
     })
     .finally(() => {
-      inFlight = null;
+      if (inFlight === request) inFlight = null;
     });
 
-  const customer = await inFlight;
-  cached = { customer, at: Date.now() };
-  return customer;
+  inFlight = request;
+  return request;
 }
 
 export function invalidateCustomerAuthCache() {
+  generation++;
   cached = null;
   inFlight = null;
 }
 
 export function primeCustomerAuthCache(customer: CachedCustomer | null) {
+  generation++;
+  inFlight = null;
   cached = { customer, at: Date.now() };
 }

@@ -13,7 +13,8 @@ import AdminLayout from "@/components/AdminLayout";
 export default function AdminDrivers() {
   const navigate = useNavigate();
   const utils = trpc.useUtils();
-  const { data: driverListData, isLoading: loading } = trpc.driver.list.useQuery();
+  const driverListQuery = trpc.driver.list.useQuery();
+  const { data: driverListData, isLoading: loading } = driverListQuery;
   const driverList = driverListData || [];
   
   const [search, setSearch] = useState("");
@@ -113,6 +114,13 @@ export default function AdminDrivers() {
         <div className="lg:h-full lg:flex lg:flex-col max-w-6xl mx-auto">
           {loading ? (
             <div role="status" aria-live="polite" className="text-center py-12 text-zinc-500 dark:text-zinc-400 text-sm">Cargando...</div>
+          ) : driverListQuery.isError && !driverListData ? (
+            <div role="alert" className="py-12 text-center text-sm text-zinc-600 dark:text-zinc-300">
+              <p>No se pudieron cargar los repartidores.</p>
+              <button type="button" onClick={() => void driverListQuery.refetch()} disabled={driverListQuery.isFetching} className="mt-3 min-h-11 px-4 rounded-lg bg-brand text-zinc-950 font-semibold">
+                {driverListQuery.isFetching ? "Reintentando…" : "Reintentar"}
+              </button>
+            </div>
           ) : (
             <>
               {/* Status Cards */}
