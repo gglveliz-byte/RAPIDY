@@ -62,8 +62,8 @@ function formatHours(raw: string | null | undefined): string {
 export default function CommerceDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: commerce, loading: loadingCommerce } = useCommerce(Number(id));
-  const { data: allProducts, loading: loadingProducts } = useProductsByCommerce(Number(id));
+  const { data: commerce, loading: loadingCommerce, error: commerceError, refresh: reloadCommerce } = useCommerce(Number(id));
+  const { data: allProducts, loading: loadingProducts, error: productsError, refresh: reloadProducts } = useProductsByCommerce(Number(id));
   const { addItem, updateQuantity, items } = useCart();
 
   const commerceItemsCount = items.filter(
@@ -152,7 +152,12 @@ export default function CommerceDetail() {
         <div className="w-16 h-16 rounded-3xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 mb-3">
           <Store className="w-8 h-8 stroke-[1.5]" />
         </div>
-        <p className="text-base font-bold text-zinc-800 dark:text-zinc-100">Comercio no encontrado</p>
+        <p className="text-base font-bold text-zinc-800 dark:text-zinc-100">{commerceError ? "No pudimos cargar el comercio" : "Comercio no encontrado"}</p>
+        {commerceError && (
+          <button type="button" onClick={() => void reloadCommerce()} className="mt-4 px-6 py-2.5 border border-brand text-brand font-bold text-xs rounded-xl">
+            Reintentar
+          </button>
+        )}
         <button
           onClick={() => navigate("/home")}
           className="mt-4 px-6 py-2.5 bg-brand text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
@@ -259,7 +264,14 @@ export default function CommerceDetail() {
             ))}
           </div>
         ) : (
-          Object.entries(groupedProducts).map(([category, catItems]) => (
+          productsError && allProducts.length === 0 ? (
+            <div className="py-8 text-center" role="alert">
+              <p className="text-sm font-bold">No pudimos cargar el catálogo</p>
+              <button type="button" onClick={() => void reloadProducts()} className="mt-3 px-4 py-2 bg-brand text-white rounded-xl text-xs font-bold">
+                Reintentar
+              </button>
+            </div>
+          ) : Object.entries(groupedProducts).map(([category, catItems]) => (
             <div key={category}>
               <h2 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-2.5 px-1">
                 {category}

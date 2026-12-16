@@ -1,3 +1,4 @@
+import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -465,12 +466,12 @@ export const customerRouter = createRouter({
   }),
 
   registerDeviceToken: customerQuery
-    .input(z.object({ token: z.string().min(10).max(4096) }))
+    .input(z.object({ token: z.string().min(10).max(4096), alertChannelV2: z.boolean().default(false) }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       await db
         .update(customers)
-        .set({ fcmToken: input.token })
+        .set({ fcmToken: storePushToken(input.token, input.alertChannelV2) })
         .where(eq(customers.id, ctx.customer!.id));
       return { success: true };
     }),

@@ -15,7 +15,7 @@
  */
 
 const CACHE_ROOT = 'rapidy-';
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const CACHE_NAME = `${CACHE_ROOT}static-${CACHE_VERSION}`;
 const MAX_CACHE_ENTRIES = 120;
 
@@ -160,4 +160,30 @@ self.addEventListener('fetch', (event) => {
         })
     )
   );
+});
+self.addEventListener('push', event => {
+  let data;
+  try { data = event.data?.json(); } catch { return; }
+  if (!data || !['new_transfer', 'new_cash_order'].includes(data.type)) return;
+  const body = data.type === 'new_transfer'
+    ? 'Hay una transferencia para revisar en Pedidos.'
+    : 'Hay un pedido nuevo para revisar.';
+  event.waitUntil(self.registration.showNotification('RAPIDY · Pedidos', {
+    body,
+    icon: '/icon-192.png',
+    badge: '/favicon-64.png',
+    tag: /^rapidy-admin-order-\d+$/.test(data.tag) ? data.tag : 'rapidy-admin-order',
+    silent: false,
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = new URL('/admin/orders', self.location.origin).href;
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const match = clients.find(client => client.url === target);
+    if (match) return match.focus();
+    return self.clients.openWindow(target);
+  })());
 });

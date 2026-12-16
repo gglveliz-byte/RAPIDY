@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useMemo, useState } from "react";
 import { Bike, CalendarDays, DollarSign, Loader2, TrendingUp, Wallet } from "lucide-react";
 import { trpc } from "@/providers/trpc";
@@ -103,6 +104,7 @@ export default function DriverEarnings() {
 
   return (
     <DriverLayout title="Ganancias" subtitle="Resumen de tus entregas">
+      <Link to="/driver/wallet" className="mx-3 mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-bold dark:border-white/10 dark:bg-[#1A1A1E]"><Wallet size={17} aria-hidden /> Billetera: retiros y pagos</Link>
       <div className="space-y-3 px-4 py-4">
         {/* Total del período */}
         <section className="relative overflow-hidden rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] dark:border-white/10 dark:bg-[#15151A]">

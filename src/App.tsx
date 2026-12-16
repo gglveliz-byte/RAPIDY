@@ -1,3 +1,4 @@
+import Support, { AdminSupport } from "@/pages/Support";
 import { Routes, Route, Navigate, useParams } from 'react-router'
 import { lazy, Suspense, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -26,6 +27,7 @@ const Chat = lazy(() => import('./pages/customer/Chat'))
 const DriverHome = lazy(() => import('./pages/driver/DriverHome'))
 const DriverOrder = lazy(() => import('./pages/driver/DriverOrder'))
 const DriverEarnings = lazy(() => import('./pages/driver/DriverEarnings'))
+const DriverWallet = lazy(() => import('./pages/driver/DriverWallet'))
 const DriverProfile = lazy(() => import('./pages/driver/DriverProfile'))
 const DriverChat = lazy(() => import('./pages/driver/DriverChat'))
 const DriverHistory = lazy(() => import('./pages/driver/DriverHistory'))
@@ -44,6 +46,9 @@ const AdminDrivers = lazy(() => import('./pages/admin/Drivers'))
 const AdminOrders = lazy(() => import('./pages/admin/Orders'))
 const AdminProducts = lazy(() => import('./pages/admin/Products'))
 const AdminSettings = lazy(() => import('./pages/admin/Settings'))
+const AdminServiceZones = lazy(() => import('./pages/admin/ServiceZones'))
+const AdminWallet = lazy(() => import('./pages/admin/Wallet'))
+const AdminCampaigns = lazy(() => import('./pages/admin/DeliveryCampaigns'))
 
 // Auth & Legal
 const Login = lazy(() => import('./pages/Login'))
@@ -117,11 +122,17 @@ function AnimatedRoutes() {
         <Route path="/chat/:orderId" element={<SessionGuard role="customer"><PageTransition><Chat /></PageTransition></SessionGuard>} />
         <Route path="/profile" element={<SessionGuard role="customer"><PageTransition><CustomerProfile /></PageTransition></SessionGuard>} />
 
+        <Route path="/profile/soporte" element={<SessionGuard role="customer"><Support role="customer" /></SessionGuard>} />
+        <Route path="/driver/profile/soporte" element={<SessionGuard role="driver"><Support role="driver" /></SessionGuard>} />
+        <Route path="/commerce/profile/soporte" element={<SessionGuard role="merchant"><Support role="merchant" /></SessionGuard>} />
+        <Route path="/admin/soporte" element={<SessionGuard role="admin"><AdminSupport /></SessionGuard>} />
+
         {/* Driver App Routes */}
         <Route path="/driver" element={<SessionGuard role="driver"><DriverHome /></SessionGuard>} />
         <Route path="/driver/order" element={<Navigate to="/driver" replace />} />
         <Route path="/driver/order/:id" element={<SessionGuard role="driver"><DriverOrder /></SessionGuard>} />
         <Route path="/driver/earnings" element={<SessionGuard role="driver"><DriverEarnings /></SessionGuard>} />
+        <Route path="/driver/wallet" element={<SessionGuard role="driver"><DriverWallet /></SessionGuard>} />
         <Route path="/driver/profile" element={<SessionGuard role="driver"><DriverProfile /></SessionGuard>} />
         <Route path="/driver/chat/:orderId" element={<SessionGuard role="driver"><DriverChat /></SessionGuard>} />
         <Route path="/driver/history" element={<SessionGuard role="driver"><DriverHistory /></SessionGuard>} />
@@ -141,6 +152,9 @@ function AnimatedRoutes() {
         <Route path="/admin/products" element={<SessionGuard role="admin"><AdminProducts /></SessionGuard>} />
         <Route path="/admin/solicitudes" element={<SessionGuard role="admin"><AdminPartnerApplications /></SessionGuard>} />
         <Route path="/admin/settings" element={<SessionGuard role="admin"><AdminSettings /></SessionGuard>} />
+        <Route path="/admin/wallet" element={<SessionGuard role="admin"><AdminWallet /></SessionGuard>} />
+        <Route path="/admin/campanas" element={<SessionGuard role="admin"><AdminCampaigns /></SessionGuard>} />
+        <Route path="/admin/service-zones" element={<SessionGuard role="admin"><AdminServiceZones /></SessionGuard>} />
 
         {/* Auth & Legal */}
         <Route path="/login" element={<PageTransition><Login /></PageTransition>} />

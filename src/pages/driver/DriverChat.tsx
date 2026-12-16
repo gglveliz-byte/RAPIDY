@@ -1,3 +1,4 @@
+import { ChatAttach, ChatMedia } from "@/components/OrderChatMedia";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { ArrowLeft, Send, Check, CheckCheck, Loader2 } from "lucide-react";
@@ -43,6 +44,7 @@ export default function DriverChat() {
   const utils = trpc.useUtils();
   const { connected } = useOrderEvents(chatOrderId || undefined, utils);
   const [text, setText] = useState("");
+  const sendingRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,19 +63,22 @@ export default function DriverChat() {
     }
   }, [chatOrderId, driverSession, lastMessageId]);
 
-  const handleSend = async (msg: string) => {
+  const handleSend = async (msg: string, fromInput = false) => {
     const message = msg.trim();
-    if (!message || !driverSession || !chatOrderId || sendChat.isPending) return;
+    if (!message || !driverSession || !Number.isSafeInteger(chatOrderId) || chatOrderId < 1 || sendingRef.current) return;
+    sendingRef.current = true;
     try {
       await sendChat.mutateAsync({
         orderId: chatOrderId,
         message,
         as: "driver",
       });
-      setText("");
+      if (fromInput) setText((current) => current === msg ? "" : current);
       refresh();
     } catch (err: any) {
       toast.error(err?.message || "No pudimos enviar el mensaje.");
+    } finally {
+      sendingRef.current = false;
     }
   };
 
@@ -86,7 +91,7 @@ export default function DriverChat() {
       <div className="bg-gradient-to-r from-brand to-brand-strong px-4 pt-safe pb-3 flex items-center gap-3 border-b border-white/15 dark:border-white/10 shadow-lg dark:shadow-none z-10 shrink-0">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(Number.isSafeInteger(chatOrderId) && chatOrderId > 0 ? `/driver/order/${chatOrderId}` : "/driver", { replace: true })}
           aria-label="Volver"
           className="touch-target w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-white active:scale-90 transition-all shrink-0"
         >
@@ -155,6 +160,7 @@ export default function DriverChat() {
                     ? "bg-brand-strong text-white dark:bg-brand dark:text-zinc-950 rounded-tl-xl rounded-tr-sm rounded-bl-xl rounded-br-xl shadow-sm dark:shadow-none"
                     : "bg-white text-zinc-900 dark:bg-[#1E1E24] dark:text-zinc-100 border border-zinc-200/80 dark:border-white/10 rounded-tl-sm rounded-tr-xl rounded-bl-xl rounded-br-xl shadow-sm dark:shadow-none"}`}
                   >
+                    {msg.attachmentMime && <ChatMedia orderId={chatOrderId} messageId={msg.id} mime={msg.attachmentMime} role="driver" />}
                     <p className="text-sm leading-snug whitespace-pre-wrap break-words">{msg.message}</p>
                     <div className={`flex items-center gap-0.5 mt-0.5 ${isMine(msg) ? "justify-end" : "justify-start"}`}>
                       <span className={`text-[10px] ${isMine(msg) ? "text-white/75 dark:text-zinc-900/70" : "text-zinc-500 dark:text-zinc-400"}`}>
@@ -176,10 +182,10 @@ export default function DriverChat() {
           </div>
         ))}
 
-        {!loading && (!messages || messages.length === 0) && (
+        {!loading && !error && (!messages || messages.length === 0) && (
           <div className="flex justify-center mt-8 px-4">
             <span className="max-w-xs text-center bg-white/90 dark:bg-[#1A1A1E] text-zinc-600 dark:text-zinc-300 text-xs px-4 py-2.5 rounded-xl border border-zinc-200/70 dark:border-white/10 shadow-sm dark:shadow-none">
-              Los mensajes están cifrados. Escribí el primero.
+              Todavía no hay mensajes. Escribe el primero.
             </span>
           </div>
         )}
@@ -201,6 +207,7 @@ export default function DriverChat() {
       </div>
 
       {/* Input */}
+      <ChatAttach key={chatOrderId} orderId={chatOrderId} role="driver" />
       <div className="bg-white dark:bg-[#111115] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2 border-t border-zinc-200/80 dark:border-white/10 shrink-0">
         <input
           type="text"
@@ -209,7 +216,7 @@ export default function DriverChat() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              handleSend(text);
+              handleSend(text, true);
             }
           }}
           maxLength={2000}
@@ -219,7 +226,7 @@ export default function DriverChat() {
         />
         <button
           type="button"
-          onClick={() => handleSend(text)}
+          onClick={() => handleSend(text, true)}
           disabled={sendChat.isPending || !text.trim()}
           aria-label="Enviar mensaje"
           className="w-11 h-11 bg-brand rounded-full flex items-center justify-center text-zinc-950 hover:brightness-110 disabled:opacity-40 transition-all flex-shrink-0 shadow-sm dark:shadow-none"

@@ -166,6 +166,12 @@ if (isProduction) {
   requireInProduction("DATABASE_URL", databaseUrl);
   requireInProduction("ADMIN_EMAIL", adminEmail);
   requireInProduction("ADMIN_PASSWORD", adminPassword);
+  if (read("RAPIDY_WALLET_ENABLED") === "true") {
+    const walletDataKey = read("RAPIDY_WALLET_DATA_KEY");
+    if (!/^[a-fA-F0-9]{64}$/.test(walletDataKey) || new Set(walletDataKey).size < 8 || walletDataKey === appSecret) {
+      problems.push("RAPIDY_WALLET_DATA_KEY debe ser una clave estable e independiente de 32 bytes en hexadecimal");
+    }
+  }
 
   if (appSecret) {
     if (appSecret.length < 32) {

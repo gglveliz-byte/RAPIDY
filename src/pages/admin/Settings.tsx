@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   ArrowLeft,
   Settings,
@@ -19,6 +19,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import AdminLayout from "@/components/AdminLayout";
+import AdminWhatsAppTemplates from "@/components/AdminWhatsAppTemplates";
 
 function guayaquilDateKey(value: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -37,9 +38,12 @@ export default function AdminSettings() {
   const [dateTo, setDateTo] = useState("");
   const [settings, setSettings] = useState({
     deliveryFee: "2.50",
+    deliveryPricingMode: "fixed",
+    deliveryRatePerKm: "1.00",
     minOrderAmount: "5.00",
     appName: "RAPIDY",
-    supportPhone: "555-HELP",
+    supportPhone: "",
+    supportEmail: "",
     bankTransferInfo: "",
   });
   const [hasLoadedSettings, setHasLoadedSettings] = useState(false);
@@ -54,9 +58,12 @@ export default function AdminSettings() {
     settingsQuery.data.forEach((row: any) => { map[row.key] = row.value ?? ""; });
     setSettings({
       deliveryFee: map.delivery_fee || "2.50",
+      deliveryPricingMode: map.delivery_pricing_mode === "road_km" ? "road_km" : "fixed",
+      deliveryRatePerKm: map.delivery_rate_per_km || "1.00",
       minOrderAmount: map.min_order_amount || "5.00",
       appName: map.app_name || "RAPIDY",
-      supportPhone: map.support_phone || "555-HELP",
+      supportPhone: map.support_phone || "",
+      supportEmail: map.support_email || "",
       bankTransferInfo: map.bank_transfer_info || "",
     });
     setHasLoadedSettings(true);
@@ -82,18 +89,26 @@ export default function AdminSettings() {
       return;
     }
 
+    const ratePerKm = Number(settings.deliveryRatePerKm);
+    if (!Number.isFinite(ratePerKm) || ratePerKm < 0.01 || ratePerKm > 1000) {
+      toast.error("La tarifa por kilómetro debe estar entre $0,01 y $1.000.");
+      return;
+    }
     setSaving(true);
     try {
       await trpcMutate("admin.updateSettingsBulk", {
         settings: [
           { key: "app_name", value: appName },
           { key: "support_phone", value: settings.supportPhone.trim() },
+          { key: "support_email", value: settings.supportEmail.trim() },
           { key: "delivery_fee", value: Number(settings.deliveryFee).toFixed(2) },
+          { key: "delivery_pricing_mode", value: settings.deliveryPricingMode },
+          { key: "delivery_rate_per_km", value: ratePerKm.toFixed(2) },
           { key: "min_order_amount", value: Number(settings.minOrderAmount).toFixed(2) },
           { key: "bank_transfer_info", value: settings.bankTransferInfo.trim() },
         ],
       });
-      await utils.admin.settings.invalidate();
+      await Promise.all([utils.admin.settings.invalidate(), utils.settings.getPublic.invalidate()]);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
       toast.success("Configuración guardada.");
@@ -187,6 +202,7 @@ export default function AdminSettings() {
 
   return (
     <AdminLayout>
+      <div className="mx-auto max-w-5xl px-4 pt-4"><Link to="/admin/soporte" className="inline-flex min-h-11 items-center underline">Solicitudes de soporte</Link></div>
       <div className="flex flex-1 flex-col min-h-full bg-[#F7F7FA] dark:bg-[#0A0A0D]">
         <header className="bg-white dark:bg-[#111115] border-b border-zinc-100 dark:border-white/10 px-3 lg:px-4 pt-safe-top pb-2 lg:py-4">
           <div className="flex items-center justify-between gap-2">
@@ -238,6 +254,8 @@ export default function AdminSettings() {
                 </div>
               )}
 
+              <AdminWhatsAppTemplates />
+
               {/* App Settings */}
               <div className="bg-white dark:bg-[#1A1A1E] rounded-2xl card-shadow dark:shadow-none border border-zinc-100 dark:border-white/10 p-4 sm:p-5">
                 <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 mb-1 flex items-center gap-2">
@@ -268,6 +286,12 @@ export default function AdminSettings() {
                       className="w-full h-11 px-4 bg-white dark:bg-[#16161B] border border-zinc-200 dark:border-white/10 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition-colors"
                     />
                   </div>
+                  <label className="block text-sm font-medium">
+                    Correo público de soporte
+                    <input type="email" maxLength={200} className="mt-1 w-full rounded-lg border bg-transparent px-3 py-2"
+                      value={settings.supportEmail} onChange={(e) => setSettings({ ...settings, supportEmail: e.target.value })} />
+                  </label>
+
                 </div>
               </div>
 
@@ -281,6 +305,18 @@ export default function AdminSettings() {
                   Establece las reglas de dinero globales: cuánto cuesta el envío base por defecto y el pedido mínimo permitido. Las comisiones se configuran individualmente en cada comercio.
                 </p>
                 <div className="space-y-3.5 sm:space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold" htmlFor="settings-delivery-mode">Tipo de tarifa de envío</label>
+                    <select id="settings-delivery-mode" value={settings.deliveryPricingMode} onChange={(e) => setSettings({ ...settings, deliveryPricingMode: e.target.value })} className="w-full h-11 px-3 bg-white dark:bg-[#16161B] border rounded-xl text-sm">
+                      <option value="fixed">Precio fijo</option>
+                      <option value="road_km">Kilómetros por calle</option>
+                    </select>
+                  </div>
+                  {settings.deliveryPricingMode === "road_km" && <div>
+                    <label className="block text-xs font-bold" htmlFor="settings-delivery-km">Tarifa por kilómetro ($)</label>
+                    <input id="settings-delivery-km" type="number" inputMode="decimal" min={0.01} max={1000} step="0.01" value={settings.deliveryRatePerKm} onChange={(e) => setSettings({ ...settings, deliveryRatePerKm: e.target.value })} className="w-full h-11 px-3 bg-white dark:bg-[#16161B] border rounded-xl text-sm" />
+                    <p className="mt-1 text-xs text-zinc-500">Se cobra la ruta de las recogidas al punto que el cliente marca. No incluye el trayecto inicial del repartidor.</p>
+                  </div>}
                   <div>
                     <label htmlFor="settings-delivery-fee" className="text-[10px] uppercase font-bold text-zinc-500 dark:text-zinc-400 mb-1 block">Costo de envío base ($)</label>
                     <input
@@ -432,6 +468,11 @@ export default function AdminSettings() {
             </>
           )}
         </div>
+      </div>
+      <div className="mx-auto mb-8 flex max-w-5xl flex-wrap gap-2 px-4">
+        <Link to="/admin/wallet" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Billetera de repartidores</Link>
+        <Link to="/admin/campanas" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Campañas</Link>
+        <Link to="/admin/service-zones" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Sectores y clima</Link>
       </div>
     </AdminLayout>
   );

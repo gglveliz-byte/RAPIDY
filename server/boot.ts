@@ -1,3 +1,5 @@
+import { createWalletWhatsAppWebhook, recordWhatsAppAccepted } from "./lib/wallet-whatsapp-status";
+import { startWalletReminders } from "./lib/wallet-reminders";
 import { purgeClosedPartnerApplications } from "./partner-router";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -30,8 +32,8 @@ async function seedAdmin() {
   try {
     const { seedAdminUser } = await import("./login-router");
     await seedAdminUser();
-  } catch (e) {
-    console.warn("[boot] seedAdmin failed:", e);
+  } catch {
+    console.warn("[boot] No se pudo verificar el usuario de arranque; revisar la configuración de admin.");
   }
 }
 
@@ -48,6 +50,7 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://images.unsplash.com https://plus.unsplash.com https://picsum.photos https://fastly.picsum.photos https://upload.wikimedia.org https://unpkg.com https://*.supabase.co",
   "font-src 'self' data: https://fonts.gstatic.com",
+  "media-src 'self' blob:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -174,6 +177,8 @@ const MAX_BODY_BYTES =
     ? configuredBodyLimit
     : 20 * 1024 * 1024;
 app.use(bodyLimit({ maxSize: MAX_BODY_BYTES }));
+
+app.route("/api/webhooks/neuroapi/whatsapp", createWalletWhatsAppWebhook());
 
 // Liveness sin datos sensibles (no consulta DB ni expone versión/entorno).
 app.get("/api/health", (c) => {
@@ -584,6 +589,7 @@ if (env.isProduction && !process.env.VERCEL) {
   cleanupPartnerApplications();
   const partnerCleanup = setInterval(cleanupPartnerApplications, 60 * 60 * 1000);
   partnerCleanup.unref();
+  const stopWalletReminders = startWalletReminders({ recordAccepted: recordWhatsAppAccepted });
 
   const { serve } = await import("@hono/node-server");
   const { serveStaticFiles } = await import("./lib/vite");
@@ -604,6 +610,7 @@ if (env.isProduction && !process.env.VERCEL) {
     force.unref();
     server.close();
     clearInterval(partnerCleanup);
+    stopWalletReminders();
     await closeDb().catch((error) => {
       console.error("[boot] error cerrando pool:", error?.message);
     });

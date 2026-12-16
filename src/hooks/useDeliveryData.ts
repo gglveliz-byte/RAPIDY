@@ -350,14 +350,14 @@ export function useCreateOrder() {
   });
 }
 
-export function useOrderQuote(items: Array<{ productId: number; quantity: number }>) {
+export function useOrderQuote(items: Array<{ productId: number; quantity: number }>, deliveryLocation?: { lat: number; lng: number }) {
   const payload = items.map((item) => ({
     productId: item.productId,
     quantity: item.quantity,
   }));
   const query = useQuery({
-    queryKey: ["order.quote", JSON.stringify(payload)],
-    queryFn: () => trpcCall<any>("order.quote", { items: payload }),
+    queryKey: ["order.quote", JSON.stringify(payload), deliveryLocation],
+    queryFn: () => trpcCall<any>("order.quote", { items: payload, deliveryLocation }),
     enabled: payload.length > 0,
     staleTime: 15_000,
   });
@@ -365,6 +365,7 @@ export function useOrderQuote(items: Array<{ productId: number; quantity: number
     data: query.data ?? null,
     loading: query.isFetching,
     error: query.error as Error | null,
+    refetch: query.refetch,
   };
 }
 

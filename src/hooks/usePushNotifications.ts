@@ -1,4 +1,7 @@
+import { ANDROID_ALERT_CHANNEL } from "@contracts/pushChannel";
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { pushDestination } from '@contracts/pushDestination';
 import type {
   ActionPerformed,
   PushNotificationSchema,
@@ -25,6 +28,7 @@ export function usePushNotifications(
   role?: PushRole,
   enabled: boolean = true
 ) {
+  const navigate = useNavigate();
   useEffect(() => {
     // Solo registrar en dispositivos nativos (Android/iOS) y cuando la sesión
     // esté validada. En web/PWA no se pide permiso: el push web no está
@@ -47,7 +51,12 @@ export function usePushNotifications(
             // Nunca imprimir el token completo.
             console.log('[Push] Token FCM recibido; guardando en backend');
             try {
-              await trpcMutate(REGISTER_ENDPOINT[role], { token: token.value });
+              const channelList = Capacitor.getPlatform() === 'android'
+                ? await PushNotifications.listChannels().catch(() => null)
+                : null;
+              if (cancelled) return;
+              const alertChannelV2 = channelList?.channels.some(({ id }) => id === ANDROID_ALERT_CHANNEL) ?? false;
+              await trpcMutate(REGISTER_ENDPOINT[role], { token: token.value, alertChannelV2 });
               console.log(`[Push] Token registrado para rol: ${role}`);
             } catch {
               console.warn('[Push] No se pudo guardar el token en el backend');
@@ -91,8 +100,10 @@ export function usePushNotifications(
 
         const actionHandle = await PushNotifications.addListener(
           'pushNotificationActionPerformed',
-          (_action: ActionPerformed) => {
-            // La navegación por deep link queda pendiente; no loguear payload.
+          (action: ActionPerformed) => {
+            if (cancelled) return;
+            const destination = pushDestination(role, action.notification.data);
+            if (destination) navigate(destination);
           },
         );
         if (cancelled) {
@@ -111,7 +122,6 @@ export function usePushNotifications(
             description: 'Canal principal para alertas de pedidos y chat',
             importance: 5,
             visibility: 1,
-            sound: 'default',
             vibration: true,
           }).catch(() => {
             console.warn('[Push] No se pudo crear el canal de Android');
@@ -145,5 +155,5 @@ export function usePushNotifications(
         handle.remove().catch(() => {});
       }
     };
-  }, [role, enabled]);
+  }, [role, enabled, navigate]);
 }

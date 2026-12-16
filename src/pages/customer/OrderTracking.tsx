@@ -1,3 +1,4 @@
+import { point } from "@contracts/driverRoute";
 /**
  * @archivo src/pages/customer/OrderTracking.tsx
  * @modulo 02-customer-orders (Rastreo de Pedidos y Mapa en Tiempo Real)
@@ -7,7 +8,7 @@
  *   detalles de compra en USD y acceso directo al chat con el repartidor.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router";
 import { ArrowLeft, AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -43,7 +44,9 @@ export default function OrderTracking() {
   const { connected } = useOrderEvents(validId ? orderId : undefined, orderUtils);
 
   const [driverPos, setDriverPos] = useState<GeoCoords | null>(null);
-  const { coords: deliveryCoords, loading: geoLoading } = useGeocode(order?.deliveryAddress);
+  const pin = point(order?.deliveryLat ?? null, order?.deliveryLng ?? null);
+  const { coords: fallbackCoords, loading: geoLoading } = useGeocode(pin ? undefined : order?.deliveryAddress);
+  const deliveryCoords = useMemo(() => pin ? { lat: pin[0], lng: pin[1] } : fallbackCoords, [pin?.[0], pin?.[1], fallbackCoords]);
   const [followDriver, setFollowDriver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const updateReceipt = useUpdatePaymentReceipt();

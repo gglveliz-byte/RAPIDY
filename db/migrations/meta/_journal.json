@@ -99,6 +99,48 @@
       "when": 1796921892428,
       "tag": "0013_partner_document_review",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797443337413,
+      "tag": "0014_support_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797443436026,
+      "tag": "0015_admin_web_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797443499389,
+      "tag": "0016_chat_media_and_delivery_point",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797444108031,
+      "tag": "0017_wallet_and_incentives",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797455000000,
+      "tag": "0018_wallet_whatsapp_notices",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797455959172,
+      "tag": "0019_wallet_whatsapp_status",
+      "breakpoints": true
     }
   ]
 }

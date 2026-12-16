@@ -1,3 +1,4 @@
+import { resolvePushToken } from "../../contracts/pushChannel";
 import { initializeApp, cert, getApps, applicationDefault } from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
 
@@ -158,16 +159,17 @@ export async function sendPushNotification(
   }
 
   try {
+    const target = resolvePushToken(token);
     const messageId = await getMessaging().send({
       notification: { title, body },
       data: toDataPayload(data),
-      token,
+      token: target.token,
       android: {
         priority: "high",
         ttl: 60 * 60 * 1000,
         notification: {
-          sound: "default",
-          channelId: "default_channel",
+          sound: target.sound,
+          channelId: target.channelId,
         },
       },
       apns: {

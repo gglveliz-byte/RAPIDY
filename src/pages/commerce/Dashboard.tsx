@@ -9,6 +9,7 @@
 
 import { useNavigate } from "react-router";
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   ArrowRight,
   ChevronRight,
@@ -106,12 +107,13 @@ export default function CommerceDashboard() {
     commerceId,
     loading: commerceLoading,
     error: commerceError,
+    refresh: refreshMerchant,
   } = useMerchantCommerceId();
-  const { data: products = [] } = useProductsByCommerce(commerceId || 0);
-  const { data: stats } = useCommerceStats(commerceId || 0);
-  const { data: commerce, loading: commerceDataLoading, error: commerceDataError } =
+  const { data: products = [], loading: productsLoading, error: productsError, refresh: refreshProducts } = useProductsByCommerce(commerceId || 0);
+  const { data: stats, loading: statsLoading, error: statsError, refresh: refreshStats } = useCommerceStats(commerceId || 0);
+  const { data: commerce, loading: commerceDataLoading, error: commerceDataError, refresh: refreshCommerce } =
     useCommerce(commerceId || 0);
-  const { data: orders = [] } = useCommerceOrders(commerceId || 0);
+  const { data: orders = [], loading: ordersLoading, error: ordersError, refresh: refreshOrders } = useCommerceOrders(commerceId || 0);
   const toggleCommerceStatus = useToggleCommerceStatus(commerceId || 0);
   const [togglingStatus, setTogglingStatus] = useState(false);
 
@@ -171,13 +173,13 @@ export default function CommerceDashboard() {
     try {
       await toggleCommerceStatus.mutateAsync();
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "No se pudo cambiar el estado del local.");
     } finally {
       setTogglingStatus(false);
     }
   };
 
-  if (commerceLoading || commerceDataLoading) {
+  if (commerceLoading || commerceDataLoading || productsLoading || statsLoading || ordersLoading) {
     return (
       <CommerceLayout>
         <div className="flex min-h-[50vh] items-center justify-center">
@@ -187,17 +189,31 @@ export default function CommerceDashboard() {
     );
   }
 
-  if (commerceError || commerceDataError) {
+  const loadError = commerceError || commerceDataError || productsError || statsError || ordersError;
+  if (loadError) {
     return (
       <CommerceLayout>
         <div className="flex min-h-[50vh] flex-col items-center justify-center p-6 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-500 dark:bg-red-950/40">
             <Store className="h-6 w-6" />
           </div>
-          <h2 className="text-sm font-bold text-zinc-800 dark:text-white">No se pudo cargar tu comercio</h2>
+          <h2 className="text-sm font-bold text-zinc-800 dark:text-white">No se pudo cargar el resumen del comercio</h2>
           <p className="mt-1 max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
-            {(commerceError || commerceDataError)?.message || "Revisa tu conexión e inténtalo de nuevo."}
+            {loadError.message || "Revisa tu conexión e inténtalo de nuevo."}
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (commerceError) void refreshMerchant();
+              if (commerceDataError) void refreshCommerce();
+              if (productsError) void refreshProducts();
+              if (statsError) void refreshStats();
+              if (ordersError) void refreshOrders();
+            }}
+            className="mt-4 min-h-11 rounded-xl bg-brand px-4 text-sm font-bold text-zinc-950"
+          >
+            Reintentar
+          </button>
         </div>
       </CommerceLayout>
     );

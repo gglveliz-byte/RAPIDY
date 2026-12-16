@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { and, desc, eq, gte, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gte, lt, ne, count } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, participantQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { chatMessages } from "@db/schema";
+import { chatMediaSchema, checkChatMedia } from "./lib/chat-media";
+import { orders, chatMessages, chatMedia } from "@db/schema";
 import { emit } from "./events";
 import { assertOrderAccess, resolveViewerForRole } from "./lib/order-access";
 import type { ViewerRole } from "@contracts/orderStatus";
@@ -60,6 +61,7 @@ export const chatRouter = createRouter({
       z.object({
         orderId: z.number().int().positive(),
         message: z.string().trim().min(1, "El mensaje no puede estar vacío").max(2000),
+        attachment: chatMediaSchema.optional(),
         /** Opcional: permite elegir entre roles propios (p. ej. driver que también es cliente). */
         as: z.enum(["customer", "driver", "merchant"]).optional(),
       }),
@@ -112,18 +114,40 @@ export const chatRouter = createRouter({
         });
       }
 
+      const attachment = input.attachment;
+      if (attachment) {
+        if ((viewer.role !== "customer" && viewer.role !== "driver") || !order.driverId)
+          throw new TRPCError({ code: "FORBIDDEN", message: "Los archivos se comparten solo con el repartidor asignado." });
+        checkChatMedia(attachment);
+      }
       const senderReadColumn = readColumnForViewer(viewer.role);
-      const inserted = await db
+      const inserted = await db.transaction(async tx => {
+        if (attachment) {
+          const [locked] = await tx.select({ driverId: orders.driverId }).from(orders)
+            .where(eq(orders.id, order.id)).for("update");
+          if (!locked?.driverId || locked.driverId !== order.driverId)
+            throw new TRPCError({ code: "CONFLICT", message: "El repartidor asignado cambió." });
+          const [total] = await tx.select({ n: count() }).from(chatMedia)
+            .innerJoin(chatMessages, eq(chatMedia.messageId, chatMessages.id))
+            .where(eq(chatMessages.orderId, order.id));
+          if (total.n >= 20) throw new TRPCError({ code: "BAD_REQUEST", message: "El chat permite hasta 20 archivos por pedido." });
+        }
+        const rows = await tx
         .insert(chatMessages)
         .values({
           orderId: input.orderId,
           senderType: senderTypeForViewer(viewer.role),
           senderId: viewer.id,
           senderName: viewer.name,
-          message: input.message,
+          message: attachment ? (attachment.mime.startsWith("image/") ? "Foto adjunta" : "Audio adjunto") : input.message,
           [senderReadColumn]: "yes",
         })
         .returning();
+        if (attachment && order.driverId) await tx.insert(chatMedia).values({
+          messageId: rows[0].id, driverId: order.driverId, ...attachment,
+        });
+        return rows;
+      });
 
       emit(`order:${input.orderId}`, {
         type: "chat_message",
@@ -151,8 +175,8 @@ export const chatRouter = createRouter({
         : access.viewer;
       const db = getDb();
       const rows = await db
-        .select()
-        .from(chatMessages)
+        .select({ message: chatMessages, mime: chatMedia.mime, driverId: chatMedia.driverId })
+        .from(chatMessages).leftJoin(chatMedia, eq(chatMedia.messageId, chatMessages.id))
         .where(
           input.before
             ? and(eq(chatMessages.orderId, input.orderId), lt(chatMessages.id, input.before))
@@ -160,10 +184,28 @@ export const chatRouter = createRouter({
         )
         .orderBy(desc(chatMessages.id))
         .limit(input.limit);
-      return rows.reverse().map((row) => ({
-        ...row,
-        isRead: isReadForViewer(row, viewer.role) ? "yes" : "no",
-      }));
+      return rows.reverse().flatMap(({ message, mime, driverId }) => {
+        const mayRead = viewer.role === "customer" ||
+          (viewer.role === "driver" && viewer.id === driverId);
+        if (mime && !mayRead) return [];
+        return [{ ...message, attachmentMime: mime,
+          isRead: viewer.role === "admin" ? message.isRead : isReadForViewer(message, viewer.role) ? "yes" : "no" }];
+      });
+    }),
+
+  getAttachment: participantQuery
+    .input(z.object({ orderId: z.number().int().positive(), messageId: z.number().int().positive(), as: z.enum(["customer", "driver"]) }))
+    .query(async ({ input, ctx }) => {
+      const access = await assertOrderAccess(ctx, input.orderId);
+      const viewer = await resolveViewerForRole(ctx, access.order, access.items, input.as);
+      if (!viewer) throw new TRPCError({ code: "FORBIDDEN" });
+      const [attachment] = await getDb().select({ mime: chatMedia.mime, base64: chatMedia.base64 })
+        .from(chatMedia).innerJoin(chatMessages, eq(chatMedia.messageId, chatMessages.id))
+        .where(and(eq(chatMessages.orderId, input.orderId), eq(chatMedia.messageId, input.messageId),
+          viewer.role === "driver" ? eq(chatMedia.driverId, viewer.id) : undefined));
+      if (!attachment) throw new TRPCError({ code: "NOT_FOUND" });
+      ctx.resHeaders?.set("Cache-Control", "no-store");
+      return attachment;
     }),
 
   markAsRead: participantQuery

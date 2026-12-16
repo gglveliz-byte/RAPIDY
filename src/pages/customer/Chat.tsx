@@ -1,3 +1,4 @@
+import { ChatAttach, ChatMedia } from "@/components/OrderChatMedia";
 /**
  * @archivo src/pages/customer/Chat.tsx
  * @modulo 02-customer-chat (Chat en Vivo del Pedido)
@@ -59,37 +60,37 @@ function groupMessagesByDate(messages: any[]) {
 
 export default function Chat() {
   const { orderId } = useParams<{ orderId: string }>();
-  const chatOrderId = Number(orderId);
-  const navigate = useNavigate();
   const { customer } = useCustomerSession();
+  const chatOrderId = Number(orderId);
+  return <CustomerOrderChat key={`${customer?.id ?? "guest"}:${chatOrderId}`} chatOrderId={chatOrderId} customer={customer} />;
+}
+
+function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; customer: ReturnType<typeof useCustomerSession>["customer"] }) {
+  const navigate = useNavigate();
+  const orderId = chatOrderId;
   const { data: messages, loading, error, refresh } = useChatMessages(chatOrderId, "customer");
   const sendChat = useSendChatMessage(chatOrderId);
   const utils = trpc.useUtils();
   const { connected } = useOrderEvents(chatOrderId || undefined, utils);
 
-  const [text, setText] = useState("");
+  const draftKey = customer && Number.isSafeInteger(chatOrderId) && chatOrderId > 0
+    ? `rapidy:chat-draft:${customer.id}:${chatOrderId}` : null;
+  const [text, setText] = useState(() => {
+    try { return draftKey ? localStorage.getItem(draftKey) ?? "" : ""; } catch { return ""; }
+  });
   const [optimistic, setOptimistic] = useState<OptimisticMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previousCountRef = useRef(0);
 
   const allMessages = [...messages, ...optimistic];
 
-  // Borrador persistente por pedido.
   useEffect(() => {
-    if (!chatOrderId) return;
+    if (!draftKey) return;
     try {
-      const saved = localStorage.getItem(`rapidy:chat-draft:${chatOrderId}`);
-      if (saved) setText(saved);
-    } catch { /* sin acción */ }
-  }, [chatOrderId]);
-
-  useEffect(() => {
-    if (!chatOrderId) return;
-    try {
-      if (text) localStorage.setItem(`rapidy:chat-draft:${chatOrderId}`, text);
-      else localStorage.removeItem(`rapidy:chat-draft:${chatOrderId}`);
-    } catch { /* sin acción */ }
-  }, [text, chatOrderId]);
+      if (text) localStorage.setItem(draftKey, text);
+      else localStorage.removeItem(draftKey);
+    } catch { /* almacenamiento no disponible */ }
+  }, [text, draftKey]);
 
   // Scroll al último mensaje solo si el usuario está cerca del final.
   useEffect(() => {
@@ -159,7 +160,7 @@ export default function Chat() {
     <div className="mobile-container h-screen h-[100dvh] flex flex-col bg-surface dark:bg-[#0E0E12] text-zinc-900 dark:text-zinc-100 select-none notranslate">
       <header className="bg-ink dark:bg-ink/95 px-4 pt-safe pb-3 flex items-center gap-3 border-b border-white/10 dark:border-white/10 shadow-lg text-white shrink-0 z-20">
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(draftKey ? `/order/${chatOrderId}` : "/home", { replace: true })}
           className="w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-white active:scale-90 transition-all cursor-pointer shrink-0"
           aria-label="Volver"
         >
@@ -246,6 +247,7 @@ export default function Chat() {
                           : "bg-white dark:bg-[#1E1E24] text-zinc-900 dark:text-white border border-zinc-200/80 dark:border-white/10 rounded-2xl rounded-tl-xs"
                       } ${failed ? "ring-2 ring-rose-400/60" : ""}`}
                     >
+                    {msg.attachmentMime && <ChatMedia orderId={chatOrderId} messageId={msg.id} mime={msg.attachmentMime} role="customer" />}
                       <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words font-medium">
                         {msg.message}
                       </p>
@@ -318,6 +320,7 @@ export default function Chat() {
         ))}
       </div>
 
+      <ChatAttach key={chatOrderId} orderId={chatOrderId} role="customer" />
       <div className="bg-white dark:bg-ink/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2 border-t border-zinc-200/80 dark:border-white/10 shrink-0 shadow-lg">
         <input
           type="text"

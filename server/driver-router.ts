@@ -1,3 +1,5 @@
+import { assertWalletCanAccept } from "./lib/driver-wallet";
+import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery, driverQuery, adminQuery } from "./middleware";
@@ -20,7 +22,7 @@ export const driverRouter = createRouter({
   })).mutation(async ({ input, ctx }) => {
     const db = getDb();
     const [order] = await db.select({
-      status: orders.status, deliveryAddress: orders.deliveryAddress, pickedUpCommerceIds: orders.pickedUpCommerceIds,
+      status: orders.status, deliveryAddress: orders.deliveryAddress, deliveryLat: orders.deliveryLat, deliveryLng: orders.deliveryLng, pickedUpCommerceIds: orders.pickedUpCommerceIds,
     }).from(orders).where(and(eq(orders.id, input.orderId), eq(orders.driverId, ctx.driver.id)));
     if (!order) throw new TRPCError({ code: "FORBIDDEN" });
     const rows = await db.select({
@@ -380,6 +382,7 @@ export const driverRouter = createRouter({
         if (!order) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
         }
+        await assertWalletCanAccept(tx, driverId);
         if (order.driverId) {
           throw new TRPCError({ code: "CONFLICT", message: "Otro repartidor tomó este pedido." });
         }
@@ -630,11 +633,11 @@ export const driverRouter = createRouter({
   }),
 
   registerDeviceToken: driverQuery
-    .input(z.object({ token: z.string() }))
+    .input(z.object({ token: z.string().min(10).max(4096), alertChannelV2: z.boolean().default(false) }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       if (!ctx.driver?.id) return { success: false };
-      await db.update(drivers).set({ fcmToken: input.token }).where(eq(drivers.id, ctx.driver.id));
+      await db.update(drivers).set({ fcmToken: storePushToken(input.token, input.alertChannelV2) }).where(eq(drivers.id, ctx.driver.id));
       return { success: true };
     }),
 });

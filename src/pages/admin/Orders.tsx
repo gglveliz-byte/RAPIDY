@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -119,7 +119,7 @@ function SettlementPanel({
             {Number(order.driverOwed || 0).toFixed(2)}
           </span>
         </div>
-        <button
+        {order.walletManaged ? <Link className="shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold" to="/admin/wallet">Ver billetera</Link> : <button
           disabled={loadingKey === `${order.id}:driver`}
           onClick={() => onToggleDriver(order.id)}
           className={`min-h-11 px-2.5 text-[11px] font-semibold rounded-lg transition-colors disabled:opacity-50 shrink-0 ${
@@ -133,7 +133,7 @@ function SettlementPanel({
             : order.driverSettled
               ? "Saldado"
               : "Pendiente"}
-        </button>
+        </button>}
       </div>
     </div>
   );
@@ -160,6 +160,13 @@ export default function AdminOrders() {
   const ordersQuery = trpc.admin.orders.useQuery({ limit: 100, offset: page * 100 });
   const orders = ordersQuery.data ?? [];
   const loading = ordersQuery.isLoading;
+  const loadFailed = ordersQuery.isError && !ordersQuery.data;
+  const retryOrders = (
+    <div role="alert" className="space-y-2 text-center">
+      <p>No pudimos cargar los pedidos. Revisa tu conexión.</p>
+      <button type="button" className="rounded-lg border px-4 py-2 font-semibold" onClick={() => { void ordersQuery.refetch(); }}>Reintentar</button>
+    </div>
+  );
   const { data: orderDetails, isLoading: detailsLoading, isError: detailsError } = trpc.admin.orderDetail.useQuery(
     { id: selectedOrderId! },
     { enabled: !!selectedOrderId }
@@ -294,7 +301,9 @@ export default function AdminOrders() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
-                  {loading ? (
+                  {loadFailed ? (
+                    <tr><td colSpan={9} className="p-6">{retryOrders}</td></tr>
+                  ) : loading ? (
                     <tr>
                       <td colSpan={9} className="px-4 py-8 text-center text-zinc-500 dark:text-zinc-400 text-sm">
                         Cargando pedidos...
@@ -351,7 +360,9 @@ export default function AdminOrders() {
 
             {/* Mobile Card View */}
             <div className="lg:hidden flex flex-col gap-3 pb-4">
-              {loading ? (
+              {loadFailed ? (
+                <div className="p-4">{retryOrders}</div>
+              ) : loading ? (
                 <div className="p-4 text-center text-zinc-500 dark:text-zinc-400 text-sm">Cargando pedidos...</div>
               ) : filtered.length === 0 ? (
                 <div className="p-4 text-center text-zinc-500 dark:text-zinc-400 text-sm">No hay pedidos</div>

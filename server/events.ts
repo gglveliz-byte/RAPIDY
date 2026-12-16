@@ -1,3 +1,4 @@
+import { sendAdminOrderPush } from "./lib/admin-web-push";
 import { getDb } from "./queries/connection";
 import { users, drivers, customers, commerces, orders } from "@db/schema";
 import { and, eq } from "drizzle-orm";
@@ -69,6 +70,9 @@ async function clearInvalidToken(
 }
 
 export function emit(channel: string, data: any) {
+  if (channel === "admin:dashboard" && (data.type === "new_transfer" || data.type === "new_cash_order") && Number.isSafeInteger(data.orderId) && data.orderId > 0 && shouldPush(`admin-web:${data.type}:${data.orderId}:${!!data.isResubmit}`)) {
+    void sendAdminOrderPush(data.type, data.orderId).catch(() => console.warn("[Admin Web Push] Dispatch failed"));
+  }
   // 1. Send the SSE event to connected clients
   const channelListeners = listeners.get(channel);
   if (channelListeners) {
@@ -140,7 +144,20 @@ async function handlePushNotification(channel: string, data: any) {
     const orderId = parseInt(channel.split(":")[1]);
     const orderRows = await db.select().from(orders).where(eq(orders.id, orderId));
     if (orderRows.length === 0) return;
-    const customerRows = await db.select().from(customers).where(eq(customers.id, orderRows[0].customerId));
+    const order = orderRows[0];
+    const notificationData = { ...data, orderId };
+    // In the order chat, customer messages need to reach the assigned driver
+    // even if the driver's chat screen is not open.
+    if (data.type === "chat_message" && data.senderType === "customer") {
+      if (!order.driverId || !data.messageId) return;
+      const [driver] = await db.select().from(drivers).where(eq(drivers.id, order.driverId));
+      const token = driver?.fcmToken;
+      if (!token || !shouldPush(`driver:${driver.id}:chat:${data.messageId}`, 5_000)) return;
+      const result = await sendPushNotification(token, "Nuevo mensaje", `El cliente escribió sobre el pedido #${orderId}.`, notificationData);
+      if (result.status === "invalid-token") await clearInvalidToken("driver", driver.id, token);
+      return;
+    }
+    const customerRows = await db.select().from(customers).where(eq(customers.id, order.customerId));
     const customer = customerRows[0];
     const token = customer?.fcmToken;
     if (!customer || customer.deletedAt || !token) return;
@@ -152,7 +169,7 @@ async function handlePushNotification(channel: string, data: any) {
         token,
         "Actualización de tu pedido",
         `Pedido #${orderId}: ${meta.shortLabel}. ${meta.description}`,
-        data,
+        notificationData,
       );
       if (result.status === "invalid-token") {
         await clearInvalidToken("customer", customer.id, token);
@@ -161,13 +178,13 @@ async function handlePushNotification(channel: string, data: any) {
     }
 
     if (data.type === "chat_message") {
-      if (data.senderType === "customer") return;
+      if (!data.messageId || (data.senderType !== "driver" && data.senderType !== "commerce")) return;
       if (!shouldPush(`order:${orderId}:chat:${data.messageId}`, 5_000)) return;
       const result = await sendPushNotification(
         token,
         "Nuevo mensaje",
         `Tienes un mensaje sobre el pedido #${orderId}.`,
-        data,
+        notificationData,
       );
       if (result.status === "invalid-token") {
         await clearInvalidToken("customer", customer.id, token);
@@ -181,7 +198,7 @@ async function handlePushNotification(channel: string, data: any) {
         token,
         "Pedido listo",
         "El comercio terminó de preparar tu pedido.",
-        data,
+        notificationData,
       );
       if (result.status === "invalid-token") {
         await clearInvalidToken("customer", customer.id, token);

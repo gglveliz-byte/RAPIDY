@@ -1,3 +1,4 @@
+import { playOrderAlert } from "@/lib/orderAlert";
 /**
  * @archivo src/components/CommerceLayout.tsx
  * @modulo 03-commerce-panel (Layout Maestro del Panel de Negocio)
@@ -64,26 +65,7 @@ export default function CommerceLayout({ children }: { children: ReactNode }) {
   const isSelling = commerce?.status === "active" && commerce?.isOpen === "open";
 
   const notifyCommerceNewOrder = useCallback((data?: any) => {
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === "suspended") ctx.resume().catch(() => {});
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.setValueAtTime(659.25, now + 0.15);
-        osc.frequency.setValueAtTime(783.99, now + 0.3);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.6);
-      }
-    } catch {}
+    playOrderAlert();
 
     try {
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {

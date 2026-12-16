@@ -2,8 +2,8 @@
 
 **Archivos de este frente:** `server/lib/firebase.ts`, `server/events.ts`,
 `src/hooks/usePushNotifications.ts`, este documento.
-**Alcance:** push nativo Android/iOS vía Capacitor + Firebase Admin. El push web
-(PWA) **no está implementado** (ver §8).
+**Alcance:** push nativo Android/iOS vía Capacitor + Firebase Admin. El push web del panel de administración requiere activar Web Push; no cubre las
+PWA de cliente, comercio y repartidor (ver §8).
 
 ---
 
@@ -145,7 +145,7 @@ recibir un push ajeno hasta que cierre sesión). Requiere cambios en
 - El token se envía a `customer.registerDeviceToken`,
   `driver.registerDeviceToken` o `commerce.registerDeviceToken` según el rol.
 - Al desmontar se eliminan solo los listeners propios.
-- En primer plano muestra un toast; el tap aún no navega al pedido (pendiente).
+- En primer plano muestra un toast. El toque en una notificación nativa abre la ruta del rol: seguimiento/chat del cliente, pedido/chat del repartidor o lista de pedidos del comercio. Validar estos destinos en el dispositivo; el comercio no va al pedido individual.
 
 ---
 
@@ -160,32 +160,40 @@ recibir un push ajeno hasta que cierre sesión). Requiere cambios en
 
 ---
 
-## 8. Push web (PWA) — no implementado
+## 8. Push web del panel de administración
 
-Para soportarlo harían falta archivos/dependencias fuera de este frente:
+El service worker de RAPIDY también recibe Web Push del panel de administración.
+No usa Firebase en la web ni registra un segundo service worker. Configurar
+`WEB_PUSH_VAPID_SUBJECT`, `WEB_PUSH_VAPID_PUBLIC_KEY` y
+`WEB_PUSH_VAPID_PRIVATE_KEY` en el entorno autorizado y habilitar **Notificaciones**
+desde el panel en un navegador compatible. Conservar las claves entre despliegues;
+al rotarlas habrá que renovar suscripciones.
 
-1. `firebase` (SDK JS) en `package.json`.
-2. `src/lib/firebase-client.ts` con `initializeApp` + `getToken({ vapidKey })`.
-3. `public/firebase-messaging-sw.js` con `onBackgroundMessage`.
-4. `VITE_FIREBASE_*` y `VITE_FIREBASE_VAPID_KEY` (pública) en `.env`.
-5. Pedir `Notification.requestPermission()` solo tras un gesto del usuario.
-6. Gestionar tokens por navegador y su desregistro.
-
-Hasta entonces, el hook es un no-op en web: la app funciona igual y no se pide
-permiso innecesariamente.
+Crear pedidos ficticios en efectivo y transferencia para verificar recepción con
+el panel abierto, la pestaña cerrada y el navegador cerrado, por separado. La
+última prueba depende del sistema operativo y del navegador. Verificar el
+destino al tocar, la ausencia de detalles sensibles y el efecto de revocar
+permisos. Sin Web Push, el SSE sigue avisando cuando el panel está abierto.
 
 ---
 
-## 9. Pruebas en dispositivo
+## 9. Pruebas en dispositivo (pendientes de ejecución física)
 
 Precondiciones: build nativo con `google-services.json`/`GoogleService-Info.plist`,
 servidor con `FIREBASE_SERVICE_ACCOUNT_JSON`, usuario de prueba por rol.
+`capacitor.config.json` apunta a producción por defecto. Para el piloto, usar
+una copia con la URL HTTPS de staging y un proyecto Firebase separado; no cargar
+cuentas, pedidos ni credenciales de producción en esa prueba.
 
 1. **Android 13+**: instalar, iniciar sesión como cliente → aceptar permiso →
    confirmar fila con `fcm_token` no nulo (sin imprimirlo en logs).
 2. **Background**: minimizar la app; crear pedido/chat desde otro rol → llega la
    notificación con sonido del canal.
-3. **App cerrada**: forzar stop; repetir → llega igual (FCM, no SSE).
+3. **Pantalla bloqueada y salida desde Recientes**: probarlas por separado con
+   permiso habilitado. Verificar recepción, sonido y destino al tocar; no
+   confundir ninguna con **Ajustes → Forzar detención**. Con detención forzada
+   no se espera entrega hasta que el usuario reabra la app; después, probar
+   con un nuevo evento. [Estado detenido de Android](https://developer.android.com/about/versions/15/behavior-changes-all#stopped-state).
 4. **Primer plano**: evento con app abierta → toast, sin duplicar.
 5. **Repartidor**: `new_available` y `order_assigned`; **Comercio**: `new_order`.
 6. **Logout**: cliente/repartidor → `fcm_token` queda `NULL`; comercio → idem vía
@@ -233,6 +241,43 @@ src/hooks/usePushNotifications.ts` sin errores (quedan 3 warnings históricos de
    `UPDATE ... WHERE fcm_token = ?`).
 3. Soporte multi-dispositivo (tabla `device_tokens` con `user_id`, `role`,
    `token`, `platform`, `updated_at`).
-4. Push web (ver §8).
-5. Deep link al tocar la notificación (`pushNotificationActionPerformed`).
+4. Push web para las PWA que no son de administración (fuera del alcance actual).
+5. Validar los destinos y la recepción real del push nativo, en instalación nueva y actualización; falta abrir el pedido individual desde el aviso al comercio.
 6. Observabilidad centralizada para tasas de entrega/fallo.
+### Android: canal sonoro versionado
+
+La APK nueva crea `rapidy_alerts_v2` con un sonido original incluido y
+vibración. La web embebida solo anuncia esta capacidad al registrar el
+token si Android confirma que el canal existe. Las APK anteriores y los
+tokens aún no renovados siguen usando `default_channel`; abrir la APK
+nueva con la sesión iniciada refresca el registro. La configuración de
+sonido, permiso, volumen y No molestar sigue bajo control de Android.
+
+El token conserva la capacidad en la misma columna, y Firebase recibe
+solo el token original. Para revertir el comportamiento, mantener la
+decodificación de registros ya actualizados al volver a enviar por el
+canal anterior; no revertir a un backend sin decodificador mientras
+existan registros v2. El canal nativo y Web Push de Admin se configuran por separado.
+
+El aviso de chat notifica al destinatario cliente/repartidor asignado,
+sin texto del mensaje en la pantalla bloqueada.
+## Web Push de Administradores (opt-in)
+
+1. Aplica la migración aditiva `0015_admin_web_push` antes de habilitar VAPID.
+2. Genera el par de claves VAPID una sola vez (`npx web-push generate-vapid-keys`) y
+   guarda `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` y
+   `WEB_PUSH_VAPID_SUBJECT` (`mailto:` de soporte real) en el servidor.
+3. En HTTPS, entra como Admin y toca **Activar avisos web**. Cierra la pestaña,
+   sin cerrar sesión, y crea en QA un pedido en efectivo y una transferencia;
+   vuelve a subir el comprobante de la transferencia cuando el flujo lo permita.
+   El aviso debe aparecer sin datos de cliente y llevar a **Pedidos** al tocarlo.
+4. Repite tras **Desactivar avisos web** y tras cerrar sesión: no deben aparecer
+   avisos nuevos. La suscripción caduca a los 30 días y puede reactivarse
+   desde el panel. En navegadores sin soporte la opción no aparece.
+5. Conserva las claves entre despliegues; si rotas el par, desactiva/activa para
+   suscribir el navegador con la nueva clave.
+
+No se puede controlar el volumen del aviso Web Push: depende del navegador y del
+sistema operativo. Cerrar la pestaña no equivale a terminar el navegador ni a
+revocar permisos. Las alertas de esta sección no dependen del WebView Android.
+El worker conserva su política previa de caché de estáticos.

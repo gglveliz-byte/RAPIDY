@@ -1,0 +1,5 @@
+# Estados de entrega WhatsApp de RAPIDY
+- Aplicar la migración 0019 antes del despliegue. Registrar **solo en el entorno aprobado** la URL HTTPS `/api/webhooks/neuroapi/whatsapp`, asignada 1:1 al remitente de RAPIDY en NeuroAPI.
+- Guardar en `RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET` un secreto aleatorio de al menos 32 caracteres y configurar el mismo en NeuroAPI. Usa el remitente `RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID`. No reutilizar una clave de mensajería/OTP como secreto HMAC.
+- Se registran solo los estados asociados al ID que NeuroAPI devolvió al aceptar un aviso de vencimiento. Aceptado/enviado no equivale a entregado. No se guarda ni atiende el contenido entrante. Los estados desconocidos no crean registros. Un callback que llegue antes de registrar el ID solo se reflejará si NeuroAPI vuelve a notificarlo.
+- Verificar con consentimiento de un destinatario de prueba y con un número aislado antes de activar. Sin secreto no se procesa ningún webhook. Referencia: [NeuroAPI Cloud](https://neurochat.com.ec/neuroapi#cloud).
