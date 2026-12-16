@@ -145,7 +145,7 @@ recibir un push ajeno hasta que cierre sesión). Requiere cambios en
 - El token se envía a `customer.registerDeviceToken`,
   `driver.registerDeviceToken` o `commerce.registerDeviceToken` según el rol.
 - Al desmontar se eliminan solo los listeners propios.
-- En primer plano muestra un toast; el tap aún no navega al pedido (pendiente).
+- En primer plano muestra un toast. El toque en una notificación nativa abre la ruta del rol: seguimiento/chat del cliente, pedido/chat del repartidor o lista de pedidos del comercio. Validar estos destinos en el dispositivo; el comercio no va al pedido individual.
 
 ---
 
@@ -171,12 +171,11 @@ Para soportarlo harían falta archivos/dependencias fuera de este frente:
 5. Pedir `Notification.requestPermission()` solo tras un gesto del usuario.
 6. Gestionar tokens por navegador y su desregistro.
 
-Hasta entonces, el hook es un no-op en web: la app funciona igual y no se pide
-permiso innecesariamente.
+Hasta entonces, el hook de Capacitor no actúa en web. El aviso de transferencias del admin depende del SSE de una página abierta; no prueba recepción con la pestaña cerrada ni cobertura de nuevos pedidos en efectivo.
 
 ---
 
-## 9. Pruebas en dispositivo
+## 9. Pruebas en dispositivo (pendientes de ejecución física)
 
 Precondiciones: build nativo con `google-services.json`/`GoogleService-Info.plist`,
 servidor con `FIREBASE_SERVICE_ACCOUNT_JSON`, usuario de prueba por rol.
@@ -185,7 +184,11 @@ servidor con `FIREBASE_SERVICE_ACCOUNT_JSON`, usuario de prueba por rol.
    confirmar fila con `fcm_token` no nulo (sin imprimirlo en logs).
 2. **Background**: minimizar la app; crear pedido/chat desde otro rol → llega la
    notificación con sonido del canal.
-3. **App cerrada**: forzar stop; repetir → llega igual (FCM, no SSE).
+3. **Pantalla bloqueada y salida desde Recientes**: probarlas por separado con
+   permiso habilitado. Verificar recepción, sonido y destino al tocar; no
+   confundir ninguna con **Ajustes → Forzar detención**. Con detención forzada
+   no se espera entrega hasta que el usuario reabra la app; después, probar
+   con un nuevo evento. [Estado detenido de Android](https://developer.android.com/about/versions/15/behavior-changes-all#stopped-state).
 4. **Primer plano**: evento con app abierta → toast, sin duplicar.
 5. **Repartidor**: `new_available` y `order_assigned`; **Comercio**: `new_order`.
 6. **Logout**: cliente/repartidor → `fcm_token` queda `NULL`; comercio → idem vía
@@ -234,5 +237,5 @@ src/hooks/usePushNotifications.ts` sin errores (quedan 3 warnings históricos de
 3. Soporte multi-dispositivo (tabla `device_tokens` con `user_id`, `role`,
    `token`, `platform`, `updated_at`).
 4. Push web (ver §8).
-5. Deep link al tocar la notificación (`pushNotificationActionPerformed`).
+5. Validar los destinos y la recepción real del push nativo, en instalación nueva y actualización; falta abrir el pedido individual desde el aviso al comercio.
 6. Observabilidad centralizada para tasas de entrega/fallo.
