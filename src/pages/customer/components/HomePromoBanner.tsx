@@ -4,27 +4,16 @@
  * @proposito
  *   Banner interactivo de alto impacto visual para el inicio de Rapidy con
  *   compatibilidad para Modo Oscuro (Dark Velvet #0E0E12) y Modo Claro.
- *   Clasifica y rota dinámicamente en tiempo real los productos más pedidos (TOP 1, 2, 3, 4...)
- *   conforme a las órdenes registradas en PostgreSQL. Presenta insignias de ranking (TOP #1 MÁS PEDIDO),
- *   animaciones fluidas con framer-motion, fotos del platillo, precio y botón de compra directa.
+ *   Clasifica y rota dinámicamente los productos más pedidos (TOP 1, 2, 3, 4...)
+ *   conforme a las órdenes registradas en PostgreSQL.
  *
  * @resumen_contenido
  *   - Componente `HomePromoBanner`: Carrusel rotativo con temporizador automático,
- *     insignia de ranking reactivo, selector de indicadores y enlace directo al comercio
- *     con acento Flame Orange oficial y bordes sutiles dark:border-white/10.
+ *     pausa al interactuar, insignia de ranking reactivo y enlace al comercio.
  *
  * @dependencias_internas
  *   - `useTopOrderedProducts` (@/hooks/useDeliveryData)
  *   - `safeImage` (@/lib/imageUtils)
- *
- * @dependencias_externas
- *   - `react` (`useState`, `useEffect`)
- *   - `react-router` (`useNavigate`)
- *   - `framer-motion` (`motion`, `AnimatePresence`)
- *   - `lucide-react` (`Zap`, `ArrowRight`, `Flame`)
- *
- * @tablas_bd_o_redis
- *   - PostgreSQL (Neon): `order_items`, `products`, `commerces`
  */
 
 import { useState, useEffect } from "react";
@@ -34,63 +23,58 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useTopOrderedProducts } from "@/hooks/useDeliveryData";
 import { safeImage } from "@/lib/imageUtils";
 
-// Lista de respaldo en caso de que aún no existan órdenes registradas
-const fallbackProducts = [
-  {
-    id: 2,
-    commerceId: 1,
-    name: "Hamburguesa completa",
-    price: "6.50",
-    image: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&h=350&fit=crop&auto=format",
-    commerceName: "La Esquina del Sabor",
-  },
-  {
-    id: 1,
-    commerceId: 1,
-    name: "Milanesa con papas fritas",
-    price: "7.50",
-    image: "https://upload.wikimedia.org/wikipedia/commons/9/96/Milanesa_napolitana_con_papas_fritas_rodajas_de_tomate_y_or%C3%A9gano.jpg",
-    commerceName: "La Esquina del Sabor",
-  },
-  {
-    id: 7,
-    commerceId: 2,
-    name: "Medialunas de manteca x6",
-    price: "2.50",
-    image: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=400&h=350&fit=crop&auto=format",
-    commerceName: "Panadería El Horno",
-  },
-  {
-    id: 5,
-    commerceId: 2,
-    name: "Docena de facturas surtidas",
-    price: "4.50",
-    image: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=400&h=350&fit=crop&auto=format",
-    commerceName: "Panadería El Horno",
-  },
-];
+interface TopProduct {
+  id: number;
+  commerceId?: number;
+  name: string;
+  price: string | number;
+  image?: string | null;
+  commerceName?: string;
+}
 
 export function HomePromoBanner() {
   const navigate = useNavigate();
-  const { data: topProductsData } = useTopOrderedProducts();
+  const { data: topProductsData, loading } = useTopOrderedProducts();
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
 
-  const topList = topProductsData.length > 0 ? topProductsData : fallbackProducts;
+  const topList: TopProduct[] = topProductsData;
+  const topCount = topList.length;
 
-  // Rotación automática cada 3.8 segundos
+  // Rotación automática cada 3.8 segundos (pausable y respeta reduced-motion)
   useEffect(() => {
-    if (topList.length <= 1) return;
+    if (topCount <= 1 || paused) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
     const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % topList.length);
+      setCurrentIndex((prev) => (prev + 1) % topCount);
     }, 3800);
     return () => clearInterval(timer);
-  }, [topList.length]);
+  }, [topCount, paused]);
 
-  const currentProduct = topList[currentIndex] || topList[0];
-  const rankNumber = currentIndex + 1;
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-label="Cargando productos destacados"
+        className="relative h-44 w-full overflow-hidden rounded-3xl border border-transparent bg-gradient-to-r from-[#FFA000] via-[#FF8500] to-[#FF5E00] p-5 opacity-70 shadow-[0_12px_36px_rgba(255,106,0,0.35)] dark:border-white/10"
+      >
+        <div className="h-4 w-24 animate-pulse rounded-full bg-white/30" />
+        <div className="mt-3 h-7 w-40 animate-pulse rounded-lg bg-white/30" />
+        <div className="mt-2 h-4 w-32 animate-pulse rounded-lg bg-white/25" />
+        <div className="mt-4 h-8 w-36 animate-pulse rounded-xl bg-white/25" />
+      </div>
+    );
+  }
 
-  const handleActionClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  if (topCount === 0) return null;
+
+  const safeIndex = ((currentIndex % topCount) + topCount) % topCount;
+  const currentProduct = topList[safeIndex];
+  const rankNumber = safeIndex + 1;
+
+  const handleActionClick = () => {
     if (currentProduct?.commerceId) {
       navigate(`/store/${currentProduct.commerceId}`);
     } else {
@@ -101,6 +85,10 @@ export function HomePromoBanner() {
   return (
     <div
       onClick={handleActionClick}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       className="relative w-full overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFA000] via-[#FF8500] to-[#FF5E00] shadow-[0_12px_36px_rgba(255,106,0,0.35)] dark:shadow-[0_12px_36px_rgba(255,106,0,0.25)] border border-transparent dark:border-white/10 p-5 sm:p-6 text-white cursor-pointer select-none group"
     >
       {/* Luces y destellos dinámicos de fondo */}
@@ -111,7 +99,7 @@ export function HomePromoBanner() {
         {/* Lado Izquierdo: Copy + Acción + Datos del Producto Actual */}
         <div className="flex-1 max-w-[210px] sm:max-w-[260px]">
           <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/20 backdrop-blur-md text-[10px] font-black tracking-wide uppercase mb-2">
-            <Zap className="w-3 h-3 text-yellow-300 fill-yellow-300 animate-pulse" />
+            <Zap className="w-3 h-3 text-yellow-300 fill-yellow-300 animate-pulse motion-reduce:animate-none" />
             <span>Rapidy Express</span>
           </div>
 
@@ -198,7 +186,7 @@ export function HomePromoBanner() {
               setCurrentIndex(idx);
             }}
             className={`transition-all duration-300 rounded-full cursor-pointer ${
-              currentIndex === idx
+              safeIndex === idx
                 ? "w-6 h-1.5 bg-white shadow-sm"
                 : "w-1.5 h-1.5 bg-white/40 hover:bg-white/70"
             }`}

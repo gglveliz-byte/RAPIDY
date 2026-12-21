@@ -208,8 +208,8 @@ export async function geocodeAddress(
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
   const coords: GeoCoords = { lat, lng };
-  writeCache(cacheKey, coords);
-  return coords;
+  writeCache(cacheKey, { ...coords });
+  return { ...coords };
 }
 
 /**

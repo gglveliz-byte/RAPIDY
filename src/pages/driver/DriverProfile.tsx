@@ -20,6 +20,7 @@ import { trpc, queryClient } from "@/providers/trpc";
 import { trpcMutate, useDriverSession } from "@/hooks/useDeliveryData";
 import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
 import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 
 export default function DriverProfile() {
   const navigate = useNavigate();
@@ -107,6 +108,10 @@ export default function DriverProfile() {
     queryClient.clear();
     navigate("/login");
   };
+
+  if (!driverId) {
+    return <DriverSessionMissing title="Perfil" />;
+  }
 
   if (isLoading) {
     return (

@@ -44,7 +44,12 @@ function seal(value: string, scope: string) {
   return [iv, cipher.getAuthTag(), bytes].map(b => b.toString("base64url")).join(".");
 }
 function unseal(value: string, scope: string) {
-  const [iv, tag, body] = value.split(".").map(v => Buffer.from(v, "base64url"));
+  const parts = value.split(".");
+  if (parts.length !== 3 || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) {
+    throw new Error("Dato cifrado inválido");
+  }
+  const [iv, tag, body] = parts.map(v => Buffer.from(v, "base64url"));
+  if (iv.length !== 12 || tag.length !== 16) throw new Error("Dato cifrado inválido");
   const cipher = createDecipheriv("aes-256-gcm", key(), iv);
   cipher.setAAD(Buffer.from(scope));
   cipher.setAuthTag(tag);
@@ -64,13 +69,16 @@ async function request(driverId: number, kind: "withdrawal" | "debt_payment",
   requireWallet();
   return getDb().transaction(async tx => {
     await lockWallet(tx, driverId);
-    const [previous] = await tx.select(selectRequest).from(walletRequests).where(and(eq(walletRequests.driverId, driverId), eq(walletRequests.idempotencyKey, input.idempotencyKey)));
+    const [previous] = await tx.select({ ...selectRequest, proofEncrypted: walletRequests.proofEncrypted })
+      .from(walletRequests).where(and(eq(walletRequests.driverId, driverId), eq(walletRequests.idempotencyKey, input.idempotencyKey)));
     if (previous) {
+      const { proofEncrypted, ...stored } = previous;
       if (previous.kind !== kind || previous.amountCents !== input.amountCents ||
-        (kind === "debt_payment" && previous.reference !== input.reference)) {
+        (kind === "debt_payment" && (previous.reference !== input.reference ||
+          (proofEncrypted ? unseal(proofEncrypted, `proof:${previous.id}`) : null) !== input.proof))) {
         throw new TRPCError({ code: "CONFLICT", message: "La solicitud ya existe con otros datos." });
       }
-      return previous;
+      return stored;
     }
     const id = randomUUID(), balance = await walletBalance(tx, driverId);
     let bankSnapshot: string | undefined;
@@ -166,15 +174,15 @@ export const walletRouter = createRouter({
           await lockWallet(tx, first.driverId);
           const [row] = await tx.select().from(walletRequests).where(filter).for("update");
           if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+          if (row.kind === "withdrawal" && row.claimedBy !== null && row.claimedBy !== ctx.admin.id) {
+            throw new TRPCError({ code: "CONFLICT", message: "Solo el administrador que tomó el retiro puede resolverlo." });
+          }
           const status = input.action === "reject" ? "rejected" : "confirmed";
           if (row.status === status) {
             const [current] = await tx.select(selectRequest).from(walletRequests).where(filter);
             return current;
           }
           if (row.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "La solicitud ya fue resuelta." });
-          if (row.kind === "withdrawal" && row.claimedBy !== null && row.claimedBy !== ctx.admin.id) {
-            throw new TRPCError({ code: "CONFLICT", message: "Solo el administrador que tomó el retiro puede resolverlo." });
-          }
           if (row.kind === "withdrawal" && status === "confirmed" && row.claimedBy !== ctx.admin.id) {
             throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Toma el retiro antes de registrar la transferencia." });
           }

@@ -28,11 +28,7 @@ export default function SessionGuard({ role, children }: { role: GuardRole; chil
   const navigate = useNavigate()
   const { isAuthenticated, login } = useCustomerSession()
   const [checking, setChecking] = useState(() => {
-    if (role === "customer") {
-      const hasStoredCustomer =
-        typeof window !== "undefined" && Boolean(localStorage.getItem("customer_session"))
-      return !(isAuthenticated && hasStoredCustomer)
-    }
+    if (role === "customer") return !isAuthenticated
     return true
   })
   const [verifyError, setVerifyError] = useState<Error | null>(null)
@@ -72,7 +68,7 @@ export default function SessionGuard({ role, children }: { role: GuardRole; chil
   useEffect(() => {
     if (role === "customer") {
       let cancelled = false
-      if (isAuthenticated && localStorage.getItem("customer_session")) {
+      if (isAuthenticated) {
         setChecking(false)
       }
 

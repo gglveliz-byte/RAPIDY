@@ -24,8 +24,9 @@ export function walletWhatsAppOptions(env = process.env) {
   if (!connection) throw new Error("Invalid WhatsApp reminder config");
   const recipients = new Map<number, string>();
   const phones = new Set<string>();
-  for (const record of (env.RAPIDY_WALLET_WHATSAPP_OPT_INS ?? "").split(",").filter(Boolean)) {
-    const [id, phone, extra] = record.trim().split(":");
+  const records = (env.RAPIDY_WALLET_WHATSAPP_OPT_INS ?? "").split(",").map(value => value.trim()).filter(Boolean);
+  for (const record of records) {
+    const [id, phone, extra] = record.split(":");
     if (extra !== undefined || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)) ||
         !e164.test(phone ?? "") || recipients.has(Number(id)) || phones.has(phone)) {
       throw new Error("Invalid WhatsApp opt-ins");
@@ -52,7 +53,7 @@ export async function readWalletWhatsAppSelection(db: ReturnType<typeof getDb>) 
 const providerTemplate = walletWhatsAppSelection.extend({
   status: z.literal("APPROVED"),
   category: z.literal("UTILITY"),
-  components: z.array(z.object({ type: z.string(), text: z.string() })),
+  components: z.array(z.object({ type: z.string().max(32), text: z.string().max(4096) })).max(20),
 });
 const listResponse = z.object({ success: z.literal(true),
   data: z.object({ templates: z.array(z.unknown()).max(500) }),
@@ -82,14 +83,15 @@ export async function listWalletWhatsAppTemplates(options: Connection, send = fe
 }
 
 const accepted = z.object({ success: z.literal(true), data: z.object({
-  message_id: z.string().regex(/^wamid\.[\w+\/=.-]{1,480}$/),
+  message_id: z.string().regex(/^wamid\.[\w+/=.-]{1,480}$/),
 }) });
 
 export async function sendWalletWhatsApp(options: Connection & Selection, phone: string, send = fetch): Promise<string | null> {
-  if (!e164.test(phone)) return null;
+  if (!e164.test(phone) || !/^\d+$/.test(options.sender) || !options.apiKey.trim() ||
+      !walletWhatsAppSelection.safeParse({ name: options.name, language: options.language }).success) return null;
   const response = await send(base + "/send", {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
-    headers: { "x-api-key": options.apiKey, "Content-Type": "application/json" },
+    headers: { "x-api-key": options.apiKey.trim(), "Content-Type": "application/json" },
     body: JSON.stringify({ from_phone_number_id: options.sender, to: phone.slice(1), type: "template",
       template: { name: options.name, language: { code: options.language } } }),
   });

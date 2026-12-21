@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -29,23 +29,30 @@ export default function AdminProducts() {
   const [loadingAll, setLoadingAll] = useState(false);
   const [errorAll, setErrorAll] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [busyProductId, setBusyProductId] = useState<number | null>(null);
+  const loadedAllRef = useRef(false);
 
-  const loadAllProducts = () => {
+  const loadAllProducts = useCallback(() => {
     setLoadingAll(true);
     setErrorAll(null);
     trpcCall<any[]>("admin.listProducts")
       .then(setAllProducts)
       .catch((e: any) => setErrorAll(e?.message || "No se pudieron cargar los productos"))
-      .finally(() => setLoadingAll(false));
-  };
+      .finally(() => {
+        loadedAllRef.current = true;
+        setLoadingAll(false);
+      });
+  }, []);
 
   useEffect(() => {
-    if (activeTab === "all" && allProducts.length === 0) {
+    if (activeTab === "all" && !loadedAllRef.current && !loadingAll) {
       loadAllProducts();
     }
-  }, [activeTab]);
+  }, [activeTab, loadingAll, loadAllProducts]);
 
   const toggleAvailability = async (product: any) => {
+    if (busyProductId !== null) return;
+    setBusyProductId(product.id);
     try {
       const result = await trpcMutate<{ adminPaused: boolean; isAvailable: string }>(
         "admin.toggleProductAvailability",
@@ -59,13 +66,17 @@ export default function AdminProducts() {
         ),
       );
       toast.success(result.adminPaused ? "Producto pausado." : "Producto reactivado.");
-      topProductsQuery.refetch();
+      void topProductsQuery.refetch();
     } catch (error: any) {
       toast.error(error?.message || "No se pudo moderar el producto.");
+    } finally {
+      setBusyProductId(null);
     }
   };
 
   const toggleFeatured = async (product: any) => {
+    if (busyProductId !== null) return;
+    setBusyProductId(product.id);
     try {
       const result = await trpcMutate<{ isFeatured: string }>(
         "admin.toggleProductFeatured",
@@ -77,23 +88,29 @@ export default function AdminProducts() {
         ),
       );
       toast.success(result.isFeatured === "yes" ? "Producto destacado." : "Destacado retirado.");
-      topProductsQuery.refetch();
+      void topProductsQuery.refetch();
     } catch (error: any) {
       toast.error(error?.message || "No se pudo cambiar el destacado.");
+    } finally {
+      setBusyProductId(null);
     }
   };
 
   const deleteProduct = async (product: any) => {
+    if (busyProductId !== null) return;
     if (!confirm(`¿Eliminar "${product.name}"? Solo se permite si nunca tuvo ventas.`)) {
       return;
     }
+    setBusyProductId(product.id);
     try {
       await trpcMutate("admin.deleteProduct", { id: product.id });
       setAllProducts((current) => current.filter((item) => item.id !== product.id));
       toast.success("Producto eliminado.");
-      topProductsQuery.refetch();
+      void topProductsQuery.refetch();
     } catch (error: any) {
       toast.error(error?.message || "No se pudo eliminar el producto.");
+    } finally {
+      setBusyProductId(null);
     }
   };
 
@@ -151,6 +168,17 @@ export default function AdminProducts() {
               <div className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col gap-2 lg:gap-3">
                 {topProductsQuery.isLoading ? (
                   <div className="text-center py-10 text-zinc-500 dark:text-zinc-400 text-sm">Cargando productos top...</div>
+                ) : topProductsQuery.isError && !topProductsQuery.data ? (
+                  <div role="alert" className="rounded-xl border border-red-200 bg-white p-6 text-center text-sm dark:border-red-900/50 dark:bg-[#1A1A1E]">
+                    <p className="font-medium text-red-600 dark:text-red-400">No se pudieron cargar los productos más vendidos.</p>
+                    <button
+                      type="button"
+                      onClick={() => void topProductsQuery.refetch()}
+                      className="mt-3 min-h-11 rounded-xl bg-brand px-4 text-xs font-semibold text-zinc-950"
+                    >
+                      Reintentar
+                    </button>
+                  </div>
                 ) : (
                   <>
                     <div className="grid grid-cols-3 gap-2 lg:gap-4 lg:shrink-0">
@@ -206,6 +234,13 @@ export default function AdminProducts() {
                             <td className="px-4 py-3 font-medium text-brand-strong dark:text-brand">${Number(p.revenue || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                           </tr>
                         ))}
+                        {topProducts.length === 0 && (
+                          <tr>
+                            <td colSpan={6} className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                              Sin datos
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -338,9 +373,10 @@ export default function AdminProducts() {
                               <td className="px-4 py-3">
                                 <button
                                   type="button"
-                                  onClick={() => toggleFeatured(p)}
+                                  disabled={busyProductId === p.id}
+                                  onClick={() => void toggleFeatured(p)}
                                   aria-label={p.isFeatured === "yes" ? `Quitar destacado a ${p.name}` : `Destacar ${p.name}`}
-                                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg hover:bg-amber-50 dark:hover:bg-amber-500/10"
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:opacity-50"
                                   title={p.isFeatured === "yes" ? "Quitar destacado" : "Destacar"}
                                 >
                                   {p.isFeatured === "yes" ? (
@@ -354,8 +390,9 @@ export default function AdminProducts() {
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => toggleAvailability(p)}
-                                    className="min-h-11 px-2.5 inline-flex items-center gap-1 text-[11px] font-semibold rounded-lg bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/15"
+                                    disabled={busyProductId === p.id}
+                                    onClick={() => void toggleAvailability(p)}
+                                    className="min-h-11 px-2.5 inline-flex items-center gap-1 text-[11px] font-semibold rounded-lg bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/15 disabled:opacity-50"
                                     title={p.adminPaused ? "Reactivar" : "Pausar"}
                                   >
                                     {p.adminPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
@@ -363,9 +400,10 @@ export default function AdminProducts() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => deleteProduct(p)}
+                                    disabled={busyProductId === p.id}
+                                    onClick={() => void deleteProduct(p)}
                                     aria-label={`Eliminar ${p.name}`}
-                                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20"
+                                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20 disabled:opacity-50"
                                     title="Eliminar"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />

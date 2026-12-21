@@ -18,8 +18,10 @@ export function ChatAttach({ orderId, role }: { orderId: number; role: Role }) {
   }, [file]);
   const send = useSendChatMessage(orderId);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   async function submit(selected: File) {
-    if (sending || !Number.isSafeInteger(orderId) || orderId < 1) return;
+    if (sending || sendingRef.current || !Number.isSafeInteger(orderId) || orderId < 1) return;
+    sendingRef.current = true;
     setSending(true);
     try {
       const data = await new Promise<string>((resolve, reject) => {
@@ -32,7 +34,7 @@ export function ChatAttach({ orderId, role }: { orderId: number; role: Role }) {
       setFile(undefined);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo enviar el archivo.");
-    } finally { setSending(false); }
+    } finally { sendingRef.current = false; setSending(false); }
   }
   return <div className="shrink-0 px-3 py-1 flex items-center gap-2 flex-wrap border-t text-xs">
     <input ref={input} type="file" accept={mimeTypes.join(",")} hidden onChange={e => {
@@ -61,9 +63,11 @@ export function ChatAttach({ orderId, role }: { orderId: number; role: Role }) {
 export function ChatMedia({ orderId, messageId, mime, role }: { orderId: number; messageId: number; mime: string; role: Role }) {
   const [source, setSource] = useState("");
   const [loading, setLoading] = useState(false);
+  const loadingRef = useRef(false);
   useEffect(() => () => { if (source) URL.revokeObjectURL(source); }, [source]);
   async function reveal() {
-    if (loading) return;
+    if (loading || loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     try {
       const data = await trpcCall<{mime: string; base64: string}>("chat.getAttachment", { orderId, messageId, as: role });
@@ -71,7 +75,7 @@ export function ChatMedia({ orderId, messageId, mime, role }: { orderId: number;
       setSource(URL.createObjectURL(new Blob([Uint8Array.from(atob(data.base64), char => char.charCodeAt(0))], { type: data.mime })));
     } catch {
       toast.error("No se pudo abrir el archivo. Reintenta.");
-    } finally { setLoading(false); }
+    } finally { loadingRef.current = false; setLoading(false); }
   }
   return source
     ? mime.startsWith("image/") ? <img src={source} alt="Foto adjunta" className="max-w-full max-h-56 rounded-md" /> :

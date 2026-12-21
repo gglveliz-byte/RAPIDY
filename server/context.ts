@@ -9,7 +9,7 @@ import {
 import {
   verifyDriverTokenPayload,
   verifyDriverRefreshTokenPayload,
-  refreshDriverAccessToken,
+  setDriverCookies,
 } from "./driver-auth";
 import {
   verifyMerchantTokenPayload,
@@ -19,19 +19,7 @@ import {
 import { getDb } from "./queries/connection";
 import { customers, users, drivers } from "@db/schema";
 import { eq, and } from "drizzle-orm";
-import { getSessionCookieOptions } from "./lib/cookies";
 import * as cookie from "cookie";
-
-function serializeCookie(name: string, value: string, opts: Record<string, string | number | boolean | Date>): string {
-  let str = `${encodeURIComponent(name)}=${encodeURIComponent(value)}`;
-  if (opts.maxAge) str += `; Max-Age=${opts.maxAge}`;
-  if (opts.path) str += `; Path=${opts.path}`;
-  if (opts.httpOnly) str += "; HttpOnly";
-  if (opts.secure) str += "; Secure";
-  if (opts.sameSite) str += `; SameSite=${opts.sameSite}`;
-  if (opts.expires) str += `; Expires=${(opts.expires as Date).toUTCString()}`;
-  return str;
-}
 
 export type TrpcContext = {
   req: Request;
@@ -46,7 +34,7 @@ async function getCustomerFromCookie(headers: Headers, resHeaders: Headers): Pro
   const cookies = cookie.parse(headers.get("cookie") || "");
   const token = cookies["quickgo_token"];
   const refreshToken = cookies["refresh_token"];
-  
+
   let customerId: number | null = null;
   let expectedSessionVersion: number | null = null;
   let refreshedFromCookie = false;
@@ -64,21 +52,24 @@ async function getCustomerFromCookie(headers: Headers, resHeaders: Headers): Pro
     refreshedFromCookie = Boolean(customerId);
   }
 
-  if (!customerId) return null;
+  if (!customerId || expectedSessionVersion === null) return null;
 
   const db = getDb();
   const result = await db.select().from(customers).where(eq(customers.id, customerId));
   const customer = result[0];
   if (!customer || customer.deletedAt) return null;
-  if (
-    expectedSessionVersion !== null &&
-    (customer.sessionVersion ?? 0) !== expectedSessionVersion
-  ) {
+  if ((customer.sessionVersion ?? 0) !== expectedSessionVersion) {
     return null;
   }
   // Solo se reemiten cookies después de validar rol y sessionVersion.
   if (refreshedFromCookie) {
-    await setCustomerCookies(resHeaders, headers, customer.id);
+    const session = await setCustomerCookies(
+      resHeaders,
+      headers,
+      customer.id,
+      expectedSessionVersion,
+    );
+    if (!session) return null;
   }
   return customer;
 }
@@ -105,20 +96,18 @@ async function getAdminFromCookie(headers: Headers, resHeaders?: Headers): Promi
     refreshedFromCookie = Boolean(adminId);
   }
 
-  if (!adminId) return null;
+  if (!adminId || expectedSessionVersion === null) return null;
 
   const db = getDb();
   const result = await db.select().from(users).where(eq(users.id, adminId));
   const user = result[0];
   if (!user || user.role !== "admin") return null;
-  if (
-    expectedSessionVersion !== null &&
-    (user.sessionVersion ?? 0) !== expectedSessionVersion
-  ) {
+  if ((user.sessionVersion ?? 0) !== expectedSessionVersion) {
     return null;
   }
   if (refreshedFromCookie && resHeaders) {
-    await setAdminCookie(resHeaders, headers, user.id);
+    const session = await setAdminCookie(resHeaders, headers, user.id, expectedSessionVersion);
+    if (!session) return null;
   }
   return user;
 }
@@ -130,6 +119,7 @@ async function getDriverFromCookie(headers: Headers, resHeaders: Headers): Promi
 
   let driverId: number | null = null;
   let expectedSessionVersion: number | null = null;
+  let refreshedFromCookie = false;
 
   if (token) {
     const payload = await verifyDriverTokenPayload(token);
@@ -137,31 +127,26 @@ async function getDriverFromCookie(headers: Headers, resHeaders: Headers): Promi
     expectedSessionVersion = payload?.sessionVersion ?? null;
   }
 
-  // If access token expired, try refresh token and set new cookies
+  // If access token expired, try refresh token and set new cookies after validation.
   if (!driverId && refreshToken) {
     const payload = await verifyDriverRefreshTokenPayload(refreshToken);
     driverId = payload?.driverId ?? null;
     expectedSessionVersion = payload?.sessionVersion ?? null;
-    if (driverId) {
-      const tokens = await refreshDriverAccessToken(refreshToken);
-      if (!tokens) return null;
-      const cookieOpts = getSessionCookieOptions(headers);
-      resHeaders.append("Set-Cookie", serializeCookie("quickgo_driver_token", tokens.access, { ...cookieOpts, maxAge: 24 * 60 * 60, path: "/", httpOnly: true }));
-      resHeaders.append("Set-Cookie", serializeCookie("quickgo_driver_refresh", tokens.refresh, { ...cookieOpts, maxAge: 30 * 24 * 60 * 60, path: "/", httpOnly: true }));
-    }
+    refreshedFromCookie = Boolean(driverId);
   }
 
-  if (!driverId) return null;
+  if (!driverId || expectedSessionVersion === null) return null;
 
   const db = getDb();
   const result = await db.select().from(drivers).where(eq(drivers.id, driverId));
   const driver = result[0];
   if (!driver) return null;
-  if (
-    expectedSessionVersion !== null &&
-    (driver.sessionVersion ?? 0) !== expectedSessionVersion
-  ) {
+  if ((driver.sessionVersion ?? 0) !== expectedSessionVersion) {
     return null;
+  }
+  if (refreshedFromCookie) {
+    const session = await setDriverCookies(resHeaders, headers, driver.id, expectedSessionVersion);
+    if (!session) return null;
   }
   return driver;
 }
@@ -188,20 +173,18 @@ async function getMerchantFromCookie(headers: Headers, resHeaders: Headers): Pro
     refreshedFromCookie = Boolean(userId);
   }
 
-  if (!userId) return null;
+  if (!userId || expectedSessionVersion === null) return null;
 
   const db = getDb();
   const result = await db.select().from(users).where(and(eq(users.id, userId), eq(users.role, "merchant")));
   const user = result[0];
   if (!user) return null;
-  if (
-    expectedSessionVersion !== null &&
-    (user.sessionVersion ?? 0) !== expectedSessionVersion
-  ) {
+  if ((user.sessionVersion ?? 0) !== expectedSessionVersion) {
     return null;
   }
   if (refreshedFromCookie) {
-    await setMerchantCookie(resHeaders, headers, user.id);
+    const session = await setMerchantCookie(resHeaders, headers, user.id, expectedSessionVersion);
+    if (!session) return null;
   }
   return user;
 }

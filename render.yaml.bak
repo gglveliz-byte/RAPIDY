@@ -1,27 +1,26 @@
 services:
   - type: web
-    name: quickgo
+    name: rapidy
     runtime: image
-    repo: https://github.com/tu-usuario/tu-repo
+    repo: https://github.com/tu-usuario/rapidy
     plan: starter
     dockerfilePath: ./Dockerfile
     envVars:
       - key: NODE_ENV
         value: production
       - key: APP_ID
-        value: quickgo-app
+        value: rapidy-app
       - key: APP_SECRET
-        value: CHANGE_ME_generate_a_unique_secret_at_least_32_chars
         sync: false
       - key: DATABASE_URL
         sync: false
       - key: OWNER_UNION_ID
         value: admin-prod
       - key: ADMIN_EMAIL
-        value: admin@quickgo.com
+        value: admin@rapidy.com
       - key: ADMIN_PASSWORD
         sync: false
       - key: ADMIN_NAME
-        value: Admin
+        value: Admin Rapidy
       - key: PORT
         value: "3000"

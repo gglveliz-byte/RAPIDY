@@ -101,6 +101,7 @@ export default function ProductModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!form.name.trim() || !form.price.trim()) {
       setFormError("El nombre y el precio son obligatorios.");
       return;
@@ -115,6 +116,7 @@ export default function ProductModal({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     try {
       const base64 = await fileToCompressedDataUrl(file, {
@@ -152,7 +154,8 @@ export default function ProductModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors flex-shrink-0 active:scale-95"
+            disabled={saving}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors flex-shrink-0 active:scale-95 disabled:opacity-50"
             aria-label="Cerrar modal"
           >
             <X className="w-4 h-4" />
@@ -164,12 +167,14 @@ export default function ProductModal({
           
           {/* Nombre del Producto */}
           <div>
-            <label className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
+            <label htmlFor="product-name" className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
               Nombre del Producto <span className="text-red-500">*</span>
             </label>
             <input
+              id="product-name"
               type="text"
               required
+              maxLength={200}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="Ej: Hamburguesa Doble Queso"
@@ -180,15 +185,17 @@ export default function ProductModal({
           {/* Grilla de Precio y Categoría */}
           <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2.5 min-[360px]:gap-3">
             <div>
-              <label className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
+              <label htmlFor="product-price" className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
                 Precio ($ USD) <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-400 font-bold">$</span>
                 <input
+                  id="product-price"
                   type="number"
                   step="0.01"
                   min="0"
+                  max="99999999.99"
                   required
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
@@ -199,11 +206,13 @@ export default function ProductModal({
             </div>
 
             <div>
-              <label className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
+              <label htmlFor="product-category" className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
                 Categoría
               </label>
               <input
+                id="product-category"
                 type="text"
+                maxLength={100}
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                 placeholder="Ej: Principales"
@@ -214,9 +223,9 @@ export default function ProductModal({
 
           {/* Selector de Tipo de Cobro en Chips Interactivos */}
           <div>
-            <label className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
+            <span className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
               Tipo de Venta / Unidad
-            </label>
+            </span>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -247,11 +256,13 @@ export default function ProductModal({
 
           {/* Descripción */}
           <div>
-            <label className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
+            <label htmlFor="product-description" className="block text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider mb-1">
               Descripción del Producto
             </label>
             <textarea
+              id="product-description"
               rows={2}
+              maxLength={2000}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder="Ingredientes, acompañamientos o detalles..."
@@ -262,9 +273,9 @@ export default function ProductModal({
           {/* Previsualizador de Fotografía y Selector */}
           <div className="border border-slate-200/90 dark:border-white/10 rounded-2xl p-3 bg-slate-50/60 dark:bg-zinc-900/60">
             <div className="flex items-center justify-between mb-2.5">
-              <label className="text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider">
+              <span className="text-[10px] min-[360px]:text-xs font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wider">
                 Foto del Producto
-              </label>
+              </span>
               <div className="flex rounded-xl bg-slate-200/80 dark:bg-white/10 p-0.5 text-[10px]">
                 <button
                   type="button"
@@ -323,6 +334,7 @@ export default function ProductModal({
                 ) : (
                   <input
                     type="url"
+                    aria-label="URL de la foto del producto"
                     value={form.image}
                     onChange={(e) => setForm({ ...form, image: e.target.value })}
                     placeholder="https://ejemplo.com/foto.jpg"
@@ -345,14 +357,17 @@ export default function ProductModal({
           {/* Conmutadores: Stock Disponible y Destacado */}
           <div className="space-y-2 pt-0.5">
             {/* Conmutador de Disponibilidad */}
-            <div
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.isAvailable === "yes"}
               onClick={() =>
                 setForm({
                   ...form,
                   isAvailable: form.isAvailable === "yes" ? "no" : "yes",
                 })
               }
-              className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer select-none transition-colors"
+              className="flex w-full items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer select-none transition-colors text-left"
             >
               <div>
                 <div className="text-xs font-bold text-slate-700 dark:text-zinc-200">Stock Disponible</div>
@@ -369,17 +384,20 @@ export default function ProductModal({
                   }`}
                 />
               </div>
-            </div>
+            </button>
 
             {/* Conmutador de Destacado */}
-            <div
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.isFeatured === "yes"}
               onClick={() =>
                 setForm({
                   ...form,
                   isFeatured: form.isFeatured === "yes" ? "no" : "yes",
                 })
               }
-              className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer select-none transition-colors"
+              className="flex w-full items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer select-none transition-colors text-left"
             >
               <div className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -399,7 +417,7 @@ export default function ProductModal({
                   }`}
                 />
               </div>
-            </div>
+            </button>
           </div>
 
           {imageError && (

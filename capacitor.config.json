@@ -2,9 +2,7 @@
   "appId": "com.rapidy.app",
   "appName": "Rapidy",
   "webDir": "dist/public",
-  "bundledWebRuntime": false,
   "server": {
-    "url": "https://rapidy.onrender.com",
-    "cleartext": true
+    "url": "https://rapidy.onrender.com"
   }
 }

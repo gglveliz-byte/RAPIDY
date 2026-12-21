@@ -24,12 +24,10 @@ dist-ssr
 *.sw?
 # Environment variables
 .env
-.env.local
-.env.*.local
-.env.production
-.env.staging
-.env.development
+.env.*
+!.env.example
 backups/
+test-flow-screenshots/
 # Database
 *.db
 *.sqlite

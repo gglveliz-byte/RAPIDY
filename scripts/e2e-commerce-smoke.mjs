@@ -1,8 +1,12 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import pg from "pg";
 import { chromium } from "playwright-core";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+const ORIGIN = new URL(BASE_URL).origin;
+const REQUEST_TIMEOUT_MS = 20_000;
 const CHROME =
   process.env.CHROME_PATH ||
   `${process.env.LOCALAPPDATA}\\ms-playwright\\chromium-1248\\chrome-win64\\chrome.exe`;
@@ -13,9 +17,6 @@ const results = [];
 function record(name, ok, detail = "") {
   results.push({ name, ok, detail });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
-}
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
 }
 
 function jarFrom(response, jar = new Map()) {
@@ -38,9 +39,11 @@ async function apiPost(path, input, jar) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      Origin: ORIGIN,
       ...(jar ? { cookie: cookieHeader(jar) } : {}),
     },
     body: JSON.stringify({ json: input }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   const text = await response.text();
@@ -58,6 +61,7 @@ async function apiGet(path, input, jar) {
   )}`;
   const response = await fetch(url, {
     headers: jar ? { cookie: cookieHeader(jar) } : {},
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   const text = await response.text();
@@ -110,6 +114,8 @@ async function cleanupOrder(pool, orderId) {
 }
 
 async function main() {
+  assertLocalTargets({ baseUrl: BASE_URL });
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para e2e-commerce-smoke.");
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });

@@ -15,6 +15,7 @@
  */
 
 import { eq } from "drizzle-orm";
+import * as cookie from "cookie";
 import { createRouter, publicQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { users } from "@db/schema";
@@ -35,11 +36,11 @@ export const adminRouter = createRouter({
   waTemplates: adminWaTemplatesRouter,
   // Renovación transparente de sesión para administradores
   refresh: publicQuery.mutation(async ({ ctx }) => {
-    const cookieHeader = ctx.req?.headers?.get?.("cookie") || "";
-    const tokenMatch = cookieHeader.match(/quickgo_admin_refresh=([^;]+)/);
-    if (!tokenMatch) return { success: false, admin: null };
+    const cookies = cookie.parse(ctx.req?.headers?.get?.("cookie") || "");
+    const refreshToken = cookies["quickgo_admin_refresh"];
+    if (!refreshToken) return { success: false, admin: null };
 
-    const payload = await verifyAdminRefreshTokenPayload(tokenMatch[1]);
+    const payload = await verifyAdminRefreshTokenPayload(refreshToken);
     if (!payload) return { success: false, admin: null };
 
     const db = getDb();
@@ -48,14 +49,17 @@ export const adminRouter = createRouter({
     if (!admin || admin.role !== "admin") {
       return { success: false, admin: null };
     }
-    if (
-      payload.sessionVersion !== null &&
-      (admin.sessionVersion ?? 0) !== payload.sessionVersion
-    ) {
+    if ((admin.sessionVersion ?? 0) !== payload.sessionVersion) {
       return { success: false, admin: null };
     }
 
-    await setAdminCookie(ctx.resHeaders, ctx.req.headers, admin.id);
+    const session = await setAdminCookie(
+      ctx.resHeaders,
+      ctx.req.headers,
+      admin.id,
+      payload.sessionVersion,
+    );
+    if (!session) return { success: false, admin: null };
     return {
       success: true,
       admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role },

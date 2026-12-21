@@ -18,7 +18,9 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+const ORIGIN = new URL(BASE_URL).origin;
+const REQUEST_TIMEOUT_MS = 20_000;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -94,10 +96,12 @@ async function request(path, input, jar, method) {
     headers: {
       "Content-Type": "application/json",
       ...(jar?.size ? { cookie: cookieHeader(jar) } : {}),
+      ...(method === "POST" ? { Origin: ORIGIN } : {}),
     },
     ...(method === "POST"
       ? { body: JSON.stringify({ json: input ?? {} }) }
       : {}),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   const text = await response.text();
@@ -117,7 +121,10 @@ async function get(path, input, jar) {
     `${BASE_URL}/api/trpc/${path}?input=${encodeURIComponent(
       JSON.stringify({ json: input ?? {} })
     )}`,
-    { headers: jar?.size ? { cookie: cookieHeader(jar) } : {} }
+    {
+      headers: jar?.size ? { cookie: cookieHeader(jar) } : {},
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }
   );
   jarFrom(response, jar);
   const text = await response.text();

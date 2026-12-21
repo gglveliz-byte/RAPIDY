@@ -7,11 +7,6 @@ import { usePWAInstall } from "@/hooks/usePWAInstall";
 const IOS_HINT_DELAY_MS = 5000;
 
 export function PWAInstallBanner() {
-  // En apps nativas (Play Store / App Store vía Capacitor), suprimir permanentemente el banner PWA
-  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
-    return null;
-  }
-
   const {
     canInstall,
     isInstalled,
@@ -22,6 +17,8 @@ export function PWAInstallBanner() {
   } = usePWAInstall();
   const [showIosHint, setShowIosHint] = useState(false);
   const location = useLocation();
+  const isNative =
+    typeof window !== "undefined" && Capacitor.isNativePlatform();
 
   const isDownloadPage =
     location.pathname === "/descargar" ||
@@ -41,11 +38,15 @@ export function PWAInstallBanner() {
   // iOS no dispara beforeinstallprompt: mostramos instrucciones tras un
   // pequeño delay para no interrumpir la primera interacción.
   useEffect(() => {
-    if (!isIos || isInstalled || isDismissed) return;
+    if (isNative || !isIos || isInstalled || isDismissed) return;
 
     const timer = window.setTimeout(() => setShowIosHint(true), IOS_HINT_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [isIos, isInstalled, isDismissed]);
+  }, [isNative, isIos, isInstalled, isDismissed]);
+
+  // En apps nativas (Play Store / App Store vía Capacitor), suprimir
+  // permanentemente el banner PWA después de ejecutar los hooks.
+  if (isNative) return null;
 
   const isIosFallback = isIos && !canInstall;
   const visible =
@@ -100,6 +101,7 @@ export function PWAInstallBanner() {
             </p>
             <div className="flex gap-2">
               <button
+                type="button"
                 onClick={handlePrimary}
                 className={`flex-1 h-9 ${
                   isBackoffice
@@ -111,6 +113,7 @@ export function PWAInstallBanner() {
               </button>
               {!isIosFallback && (
                 <button
+                  type="button"
                   onClick={dismiss}
                   className="h-9 px-3 border border-gray-300 dark:border-zinc-700 text-gray-700 dark:text-zinc-300 text-sm font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors"
                 >
@@ -120,6 +123,7 @@ export function PWAInstallBanner() {
             </div>
           </div>
           <button
+            type="button"
             onClick={dismiss}
             aria-label="Cerrar aviso de instalación"
             className="text-gray-400 hover:text-gray-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors"

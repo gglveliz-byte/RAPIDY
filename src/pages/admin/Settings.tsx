@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   ArrowLeft,
@@ -48,9 +48,14 @@ export default function AdminSettings() {
   });
   const [hasLoadedSettings, setHasLoadedSettings] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsQuery = trpc.admin.settings.useQuery();
   const getReports = useGetAdminReports();
   const utils = trpc.useUtils();
+
+  useEffect(() => () => {
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!settingsQuery.data) return;
@@ -70,6 +75,7 @@ export default function AdminSettings() {
   }, [settingsQuery.data]);
 
   const handleSave = async () => {
+    if (saving) return;
     const appName = settings.appName.trim();
     const deliveryFee = Number(settings.deliveryFee);
     const minOrderAmount = Number(settings.minOrderAmount);
@@ -110,7 +116,8 @@ export default function AdminSettings() {
       });
       await Promise.all([utils.admin.settings.invalidate(), utils.settings.getPublic.invalidate()]);
       setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
       toast.success("Configuración guardada.");
     } catch (err: any) {
       toast.error(err?.message || "No se pudo guardar la configuración.");
@@ -120,6 +127,7 @@ export default function AdminSettings() {
   };
 
   const handleExport = async (type: string, format: "pdf" | "excel") => {
+    if (exporting) return;
     if (dateFrom && dateTo && dateFrom > dateTo) {
       toast.error("La fecha inicial no puede ser posterior a la final.");
       return;

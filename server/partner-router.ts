@@ -11,6 +11,7 @@ import { adminQuery, createRouter, publicQuery } from "./middleware";
 import { emit } from "./events";
 import { encryptPartnerDocument, readPartnerDocument } from "./lib/partner-documents";
 import { isPartnerPoint } from "@contracts/partner-location";
+import { getClientIp } from "./lib/client-ip";
 
 const textField = (min: number, max: number) => z.string().trim().min(min).max(max);
 const applicant = z.object({
@@ -63,8 +64,7 @@ export const partnerRouter = createRouter({
     const phone = normalizePhone(input.phone);
     const email = input.kind === "merchant" ? input.email.toLowerCase() : null;
     const identityDigest = digest("partner-identity", email ?? phone);
-    const source = ctx.req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim().slice(0, 100)
-      || ctx.req.headers.get("x-real-ip")?.trim().slice(0, 100) || "unknown";
+    const source = getClientIp(ctx.req) ?? "unknown";
     const networkDigest = digest("partner-network", source);
     const db = getDb();
     try {

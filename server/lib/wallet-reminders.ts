@@ -37,18 +37,23 @@ export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp, listTe
           WHERE r.driver_id = ${drivers.id} AND r.kind = 'debt_payment' AND r.status = 'confirmed'
         )`)).orderBy(asc(drivers.id)).limit(50);
       cursor = openDebtors.length < 50 ? 0 : openDebtors[openDebtors.length - 1].id;
-      const activeTemplate = async () => {
-        if (!whatsApp) return null;
-        try {
-          const selected = await readWalletWhatsAppSelection(db);
-          return selected && selected.sender === whatsApp.sender && (await listTemplates(whatsApp)).some(t => t.name === selected.name && t.language === selected.language)
-            ? selected : null;
-        } catch {
-          console.warn("[wallet] No se pudo verificar la plantilla de WhatsApp");
-          return null;
-        }
+      type SelectedTemplate = NonNullable<Awaited<ReturnType<typeof readWalletWhatsAppSelection>>>;
+      let templateCheck: Promise<SelectedTemplate | null> | null = null;
+      const activeTemplate = (): Promise<SelectedTemplate | null> => {
+        if (!whatsApp) return Promise.resolve(null);
+        templateCheck ??= (async () => {
+          try {
+            const selected = await readWalletWhatsAppSelection(db);
+            return selected && selected.sender === whatsApp.sender &&
+              (await listTemplates(whatsApp)).some(t => t.name === selected.name && t.language === selected.language)
+              ? selected : null;
+          } catch {
+            console.warn("[wallet] No se pudo verificar la plantilla de WhatsApp");
+            return null;
+          }
+        })();
+        return templateCheck;
       };
-      let validated: ReturnType<typeof activeTemplate> | undefined;
       for (const row of openDebtors) {
         if (stopped) break;
         const now = new Date();
@@ -58,7 +63,7 @@ export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp, listTe
         const optedInPhone = whatsApp?.recipients.get(row.id);
         const candidate = whatsApp && optedInPhone && stage === "overdue" &&
             (optedInPhone === row.phone || optedInPhone.slice(1) === row.phone);
-        const selected = candidate ? await (validated ??= activeTemplate()) : null;
+        const selected = candidate ? await activeTemplate() : null;
         if (whatsApp && optedInPhone && selected && !stopped) {
           const deadline = new Date(status.debtDueAt);
           const [claimed] = await db.insert(walletDebtNotices).values({
@@ -87,9 +92,13 @@ export function startWalletReminders({ sendWhatsApp = sendWalletWhatsApp, listTe
           driverId: row.id, deadline: new Date(status.debtDueAt), stage,
         }).onConflictDoNothing().returning({ driverId: walletDebtNotices.driverId });
         if (!claimed || stopped) continue;
-        // Recheck token at dispatch so a signed-out device won't receive private wallet alerts.
+        // Recheck debt and token at dispatch: the driver may have paid or signed out
+        // while a previous provider call was in flight.
+        const pushNow = new Date();
+        const latest = await walletDebtStatus(db, row.id, pushNow);
+        if (walletReminderStage(latest, pushNow) !== stage) continue;
         const [current] = await db.select({ token: drivers.fcmToken }).from(drivers).where(eq(drivers.id, row.id));
-        if (current?.token !== row.token) continue;
+        if (current?.token !== row.token || stopped) continue;
         try {
           const result = await sendPushNotification(row.token,
             stage === "overdue" ? "Revisa tu billetera" : "Recordatorio de billetera",

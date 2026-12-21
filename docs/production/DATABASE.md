@@ -4,6 +4,16 @@
 migraciones, la aplicación en producción, backup/rollback, verificación de
 índices y FKs, pool de conexiones y la prohibición de seeds.
 
+> **Actualización auditoría 2026-12-21:** el repo tiene **20 migraciones**
+> (`0000_dear_shooting_star` … `0019_wallet_whatsapp_status`), 19 snapshots
+> (`0005_drivers_commission_rate` sigue siendo manual sin snapshot y `0006`
+> mantiene `prevId` → `0004`) y `db:migrate-check` termina con 0 errores / 3
+> warnings (snapshot 0005, enum de 0008 apto solo PG≥18, 19/20 snapshots). Las
+> referencias a "12 migraciones/0011" más abajo son históricas de noviembre 2026.
+> `server/queries/connection.ts` ahora configura pool/timeouts con
+> `DB_POOL_MAX`, `DB_IDLE_TIMEOUT_MS`, `DB_CONNECT_TIMEOUT_MS`,
+> `DB_STATEMENT_TIMEOUT_MS`.
+
 **Estado verificado (2026-11-13):**
 
 - 12 migraciones registradas: `0000_dear_shooting_star` … `0011_icy_satana`.

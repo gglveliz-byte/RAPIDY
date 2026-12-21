@@ -240,7 +240,7 @@ const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 };
 
 const ROLE_ALLOWED: Record<ViewerRole, OrderStatus[]> = {
-  customer: ["cancelled", "pending_payment"],
+  customer: ["cancelled"],
   driver: ["picked_up", "on_the_way", "delivered"],
   merchant: ["accepted", "preparing", "cancelled"],
   admin: [...ORDER_STATUSES],
@@ -253,6 +253,7 @@ export function canTransition(
 ): boolean {
   if (!from || !(from in TRANSITIONS)) return false;
   if (!ROLE_ALLOWED[role].includes(to)) return false;
+  if (role === "customer" && to === "cancelled" && !customerCanCancel(from)) return false;
   return TRANSITIONS[from as OrderStatus].includes(to);
 }
 

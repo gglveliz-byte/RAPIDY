@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router";
 import {
   ShoppingBag, Store, Users, Truck,
@@ -16,6 +16,35 @@ type Period = "day" | "week" | "month" | "year";
 
 type SaleData = { date: string; sales: number; orders: number };
 type EarningData = { date: string; commission: number; deliveryNet: number };
+type DashboardKpi = {
+  totalOrders: number;
+  activeCommerces: number;
+  totalCommerces: number;
+  onlineDrivers: number;
+  busyDrivers?: number;
+  totalCustomers: number;
+  totalRevenue: string | number;
+  totalCommission: string | number;
+};
+type CategoryRank = { id: number; name: string; sales: number };
+type CommerceRank = { id: number; name: string; orders: number; revenue: number };
+type CommerceCommissionRow = {
+  commerceId: number;
+  name: string;
+  commissionRate: string | number;
+  commissionEarned: string | number;
+};
+type DriverEarningRow = {
+  driverId: number;
+  name: string;
+  total: string | number;
+  adminCommission: string | number;
+};
+type AdminDeliveryEarnings = {
+  totalDeliveryFees: string | number;
+  totalDriverPayouts: string | number;
+  adminNet: string | number;
+};
 
 const BRAND = "#FF6A00";
 const CARD_CLASS =
@@ -37,76 +66,102 @@ const tooltipItemStyle = { color: "hsl(var(--popover-foreground))" };
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
-  const [kpi, setKpi] = useState<any>(null);
+  const [kpi, setKpi] = useState<DashboardKpi | null>(null);
   const [salesData, setSalesData] = useState<SaleData[]>([]);
   const [earningsData, setEarningsData] = useState<EarningData[]>([]);
   const [period, setPeriod] = useState<Period>("month");
   const [growthPercent, setGrowthPercent] = useState<number | null>(null);
   const [growthWindowDays, setGrowthWindowDays] = useState<number | null>(null);
-  const [topCategories, setTopCategories] = useState<any[]>([]);
-  const [topCommerces, setTopCommerces] = useState<any[]>([]);
-  const [commerceCommissions, setCommerceCommissions] = useState<any[]>([]);
-  const [driverEarnings, setDriverEarnings] = useState<any[]>([]);
-  const [adminDeliveryEarnings, setAdminDeliveryEarnings] = useState<any>(null);
+  const [topCategories, setTopCategories] = useState<CategoryRank[]>([]);
+  const [topCommerces, setTopCommerces] = useState<CommerceRank[]>([]);
+  const [commerceCommissions, setCommerceCommissions] = useState<CommerceCommissionRow[]>([]);
+  const [driverEarnings, setDriverEarnings] = useState<DriverEarningRow[]>([]);
+  const [adminDeliveryEarnings, setAdminDeliveryEarnings] = useState<AdminDeliveryEarnings | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
-  const [lastUpdate, setLastUpdate] = useState<number>(0);
+  const [lastUpdate, setLastUpdate] = useState<number>(() => Date.now());
   const [secondsAgo, setSecondsAgo] = useState(0);
+  const periodRef = useRef<Period>(period);
+  const chartsRequestRef = useRef(0);
+  const summaryRequestRef = useRef(0);
+  const initialPeriodRef = useRef(true);
 
   const loadCharts = useCallback(async (p: Period) => {
+    const requestId = ++chartsRequestRef.current;
     try {
       const [sales, earnings, growth] = await Promise.all([
         trpcCall<SaleData[]>("admin.salesByPeriod", { period: p }),
         trpcCall<EarningData[]>("admin.earningsByPeriod", { period: p }),
         trpcCall<{ growthPercent: number | null; windowDays: number }>("admin.salesGrowth", { period: p }),
       ]);
+      if (requestId !== chartsRequestRef.current) return;
       setSalesData(sales || []);
       setEarningsData(earnings || []);
       setGrowthPercent(growth?.growthPercent ?? null);
       setGrowthWindowDays(growth?.windowDays ?? null);
     } catch (error) {
+      if (requestId !== chartsRequestRef.current) return;
       console.warn("Error al cargar los gráficos:", error);
       setGrowthPercent(null);
       setGrowthWindowDays(null);
     }
   }, []);
 
-  const loadAll = useCallback(async () => {
+  const loadSummary = useCallback(async () => {
+    const requestId = ++summaryRequestRef.current;
+    const results = await Promise.all([
+      trpcCall<DashboardKpi>("admin.dashboard").then((data) => ({ ok: true as const, data })).catch((error) => ({ ok: false as const, error })),
+      trpcCall<CategoryRank[]>("admin.categoryRanking").then((data) => ({ ok: true as const, data })).catch((error) => ({ ok: false as const, error })),
+      trpcCall<CommerceRank[]>("admin.topCommerces", { limit: 5 }).then((data) => ({ ok: true as const, data })).catch((error) => ({ ok: false as const, error })),
+      trpcCall<CommerceCommissionRow[]>("admin.commerceCommissions").then((data) => ({ ok: true as const, data })).catch((error) => ({ ok: false as const, error })),
+      trpcCall<DriverEarningRow[]>("admin.driverEarningsBreakdown").then((data) => ({ ok: true as const, data })).catch((error) => ({ ok: false as const, error })),
+      trpcCall<AdminDeliveryEarnings>("admin.adminDeliveryEarnings").then((data) => ({ ok: true as const, data })).catch((error) => ({ ok: false as const, error })),
+    ]);
+    if (requestId !== summaryRequestRef.current) return;
+    const [dashboard, categories, commerces, commissions, drivers, delivery] = results;
+    if (dashboard.ok) setKpi(dashboard.data);
+    else {
+      console.error(dashboard.error);
+      setLoadError(true);
+    }
+    if (categories.ok) setTopCategories(categories.data);
+    if (commerces.ok) setTopCommerces(commerces.data);
+    if (commissions.ok) setCommerceCommissions(commissions.data);
+    if (drivers.ok) setDriverEarnings(drivers.data);
+    if (delivery.ok) setAdminDeliveryEarnings(delivery.data);
+  }, []);
+
+  const refreshAll = useCallback(async () => {
     setRefreshing(true);
     setLoadError(false);
-    await Promise.all([
-      trpcCall<any>("admin.dashboard")
-        .then(setKpi)
-        .catch((error) => {
-          console.error(error);
-          setLoadError(true);
-        }),
-      trpcCall<any[]>("admin.categoryRanking").then(setTopCategories).catch(console.error),
-      trpcCall<any[]>("admin.topCommerces", { limit: 5 }).then(setTopCommerces).catch(console.error),
-      trpcCall<any[]>("admin.commerceCommissions").then(setCommerceCommissions).catch(console.error),
-      trpcCall<any[]>("admin.driverEarningsBreakdown").then(setDriverEarnings).catch(console.error),
-      trpcCall<any>("admin.adminDeliveryEarnings").then(setAdminDeliveryEarnings).catch(console.error),
-    ]);
-    await loadCharts(period);
+    await Promise.all([loadSummary(), loadCharts(periodRef.current)]);
     setRefreshing(false);
     setLastUpdate(Date.now());
     setSecondsAgo(0);
-  }, [loadCharts, period]);
+  }, [loadSummary, loadCharts]);
 
-  const { connected } = useAdminSSE(loadAll);
+  const { connected } = useAdminSSE(refreshAll);
 
-  useEffect(() => { loadAll(); }, [loadAll]);
+  useEffect(() => {
+    periodRef.current = period;
+  }, [period]);
+
+  useEffect(() => {
+    if (initialPeriodRef.current) {
+      initialPeriodRef.current = false;
+      return;
+    }
+    void loadCharts(period);
+  }, [period, loadCharts]);
+
+  useEffect(() => { void refreshAll(); }, [refreshAll]);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setSecondsAgo(Math.floor((Date.now() - lastUpdate) / 1000));
+      setSecondsAgo(Math.max(0, Math.floor((Date.now() - lastUpdate) / 1000)));
     }, 1000);
     return () => clearInterval(timer);
   }, [lastUpdate]);
-
-  useEffect(() => {
-    loadCharts(period);
-  }, [period, loadCharts]);
 
   const handleLogout = async () => {
     await trpcMutate("login.logout", { scope: "admin" }).catch(() => {});
@@ -136,7 +191,7 @@ export default function AdminDashboard() {
           </div>
           <button
             type="button"
-            onClick={loadAll}
+            onClick={() => void refreshAll()}
             disabled={refreshing}
             aria-label="Recargar datos"
             className="min-h-[44px] min-w-11 flex items-center gap-1.5 text-xs text-brand-strong dark:text-brand font-semibold bg-brand/5 hover:bg-brand/10 px-2.5 sm:px-3 py-1.5 rounded-xl border border-brand/20 dark:border-brand/30 transition-colors disabled:opacity-50 active:scale-95 shadow-2xs"
@@ -170,7 +225,7 @@ export default function AdminDashboard() {
               <p className="text-xs text-zinc-500 dark:text-zinc-400">Revisa la conexión e inténtalo de nuevo.</p>
               <button
                 type="button"
-                onClick={loadAll}
+                onClick={() => void refreshAll()}
                 disabled={refreshing}
                 className="min-h-[44px] px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-strong text-zinc-950 text-sm font-semibold transition-colors disabled:opacity-50 active:scale-95"
               >
@@ -191,7 +246,7 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 lg:gap-3">
                 <KpiCard icon={ShoppingBag} label="Pedidos totales" value={String(kpi.totalOrders)} color="bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400" />
                 <KpiCard icon={Store} label="Comercios" value={`${kpi.activeCommerces}/${kpi.totalCommerces}`} color="bg-brand/10 text-brand-strong dark:bg-brand/15 dark:text-brand" />
-                <KpiCard icon={Truck} label="Repartidores (Activos)" value={String(kpi.onlineDrivers)} color="bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400" />
+                <KpiCard icon={Truck} label="Repartidores (Activos)" value={String(Number(kpi.onlineDrivers || 0) + Number(kpi.busyDrivers || 0))} color="bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400" />
                 <KpiCard icon={Users} label="Clientes" value={String(kpi.totalCustomers)} color="bg-purple-100 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400" />
               </div>
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import crypto from "node:crypto";
+import * as cookie from "cookie";
 import { createRouter, publicQuery, customerQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { accountDeletionRequests, customers, otpVerifications } from "@db/schema";
@@ -23,6 +24,7 @@ import {
 } from "./lib/otp";
 import { safeCustomer } from "./lib/order-access";
 import { env } from "./lib/env";
+import { getClientIp } from "./lib/client-ip";
 
 const PHONE_WINDOW_MS = 10 * 60_000;
 const PHONE_MAX_PER_WINDOW = 3;
@@ -30,9 +32,7 @@ const IP_WINDOW_MS = 60 * 60_000;
 const IP_MAX_PER_WINDOW = 20;
 
 function clientIp(req: Request): string | null {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || null;
-  return req.headers.get("x-real-ip");
+  return getClientIp(req);
 }
 
 function phoneVariants(phone: string): string[] {
@@ -41,8 +41,11 @@ function phoneVariants(phone: string): string[] {
   return [...variants];
 }
 
-async function findCustomerByPhone(phone: string) {
-  const db = getDb();
+type OtpTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+type QueryExecutor = OtpTx | ReturnType<typeof getDb>;
+
+async function findCustomerByPhone(phone: string, executor?: QueryExecutor) {
+  const db = executor ?? getDb();
   const variants = phoneVariants(phone);
   const rows = await db
     .select()
@@ -61,8 +64,7 @@ async function findCustomerByPhone(phone: string) {
   return rows[0] ?? null;
 }
 
-async function enforceOtpRateLimit(phone: string, ip: string | null) {
-  const db = getDb();
+async function enforceOtpRateLimit(phone: string, ip: string | null, db: QueryExecutor) {
   const now = Date.now();
 
   const phoneRows = await db
@@ -126,28 +128,44 @@ export const customerRouter = createRouter({
     .mutation(async ({ input, ctx }) => {
       const phone = normalizePhone(input.phone);
       const ip = clientIp(ctx.req);
-
-      await enforceOtpRateLimit(phone, ip);
-
       const db = getDb();
-      let result: Awaited<ReturnType<typeof sendOtp>>;
 
+      // Reserva el intento de forma atómica antes de llamar al proveedor:
+      // peticiones concurrentes del mismo teléfono/IP no pueden saltarse el
+      // límite de 3/10 min ni el cooldown de 45 s.
+      const reserved = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"otp-phone:" + phone}))`);
+        if (ip) {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"otp-ip:" + ip}))`);
+        }
+        await enforceOtpRateLimit(phone, ip, tx);
+        const [row] = await tx
+          .insert(otpVerifications)
+          .values({
+            phone,
+            otpId: null,
+            codeHash: null,
+            provider: "neurochat",
+            purpose: input.purpose,
+            status: "pending",
+            ip,
+            expiresAt: new Date(Date.now() + env.otpExpiryMinutes * 60_000),
+          })
+          .returning({ id: otpVerifications.id });
+        return row;
+      });
+
+      let result: Awaited<ReturnType<typeof sendOtp>>;
       try {
         result = await sendOtp(phone);
       } catch (error) {
         // El intento fallido también cuenta para el rate limit: evita martillar al
         // proveedor cuando está caído. La fila es auditoría; no se loggea PII.
         try {
-          await db.insert(otpVerifications).values({
-            phone,
-            otpId: null,
-            codeHash: null,
-            provider: "neurochat",
-            purpose: input.purpose,
-            status: "send_failed",
-            ip,
-            expiresAt: new Date(Date.now() + env.otpExpiryMinutes * 60_000),
-          });
+          await db
+            .update(otpVerifications)
+            .set({ status: "send_failed" })
+            .where(eq(otpVerifications.id, reserved.id));
         } catch {
           console.warn("[OTP] no se pudo registrar el intento fallido de envío");
         }
@@ -155,17 +173,20 @@ export const customerRouter = createRouter({
       }
 
       const codeHash = result.devCode ? await hashOtpCode(result.devCode) : null;
-
-      await db.insert(otpVerifications).values({
-        phone,
-        otpId: result.otpId,
-        codeHash,
-        provider: result.provider,
-        purpose: input.purpose,
-        status: "pending",
-        ip,
-        expiresAt: result.expiresAt,
-      });
+      await db
+        .update(otpVerifications)
+        .set({
+          otpId: result.otpId,
+          codeHash,
+          provider: result.provider,
+          expiresAt: result.expiresAt,
+        })
+        .where(
+          and(
+            eq(otpVerifications.id, reserved.id),
+            eq(otpVerifications.status, "pending"),
+          ),
+        );
 
       return {
         success: true,
@@ -224,10 +245,6 @@ export const customerRouter = createRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "El código expiró. Pide uno nuevo." });
       }
       if (record.attempts >= 3) {
-        await db
-          .update(otpVerifications)
-          .set({ status: "failed" })
-          .where(eq(otpVerifications.id, record.id));
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
           message: "Superaste los 3 intentos. Pide un código nuevo.",
@@ -260,10 +277,6 @@ export const customerRouter = createRouter({
             message: "El código no existe o ya fue utilizado. Pide uno nuevo.",
           });
         }
-        await db
-          .update(otpVerifications)
-          .set({ status: "failed" })
-          .where(eq(otpVerifications.id, record.id));
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
           message: "Superaste los 3 intentos. Pide un código nuevo.",
@@ -277,9 +290,26 @@ export const customerRouter = createRouter({
         valid = await compareOtpCode(input.code, record.codeHash);
         providerStatus = valid ? "verified" : "pending";
       } else {
-        const provider = await verifyOtpWithProvider(input.otpId, input.code);
-        valid = provider.valid;
-        providerStatus = provider.status;
+        try {
+          const provider = await verifyOtpWithProvider(input.otpId, input.code);
+          valid = provider.valid;
+          providerStatus = provider.status;
+        } catch (error) {
+          // Si el proveedor falla (timeout/red/respuesta inválida), el código
+          // no fue evaluado: devolvemos el intento local solo si nadie más lo
+          // incrementó mientras tanto.
+          await db
+            .update(otpVerifications)
+            .set({ attempts: sql`${otpVerifications.attempts} - 1` })
+            .where(
+              and(
+                eq(otpVerifications.id, record.id),
+                eq(otpVerifications.status, "pending"),
+                eq(otpVerifications.attempts, currentAttempt),
+              ),
+            );
+          throw error;
+        }
       }
 
       if (!valid) {
@@ -317,7 +347,12 @@ export const customerRouter = createRouter({
       const customer = await findCustomerByPhone(phone);
 
       if (customer) {
-        await setCustomerCookies(ctx.resHeaders, ctx.req.headers, customer.id);
+        await setCustomerCookies(
+          ctx.resHeaders,
+          ctx.req.headers,
+          customer.id,
+          customer.sessionVersion ?? 0,
+        );
         return {
           success: true,
           isNew: false as const,
@@ -364,27 +399,34 @@ export const customerRouter = createRouter({
         });
       }
 
-      const existing = await findCustomerByPhone(phone);
-      if (existing) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "Ya existe una cuenta con este número. Inicia sesión con tu código de WhatsApp.",
-        });
-      }
-
       const db = getDb();
-      const inserted = await db
-        .insert(customers)
-        .values({
-          firstName: input.firstName,
-          lastName: input.lastName,
-          phone,
-          address: input.address,
-        })
-        .returning();
+      const customer = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"register:" + phone}))`);
+        const existing = await findCustomerByPhone(phone, tx);
+        if (existing) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Ya existe una cuenta con este número. Inicia sesión con tu código de WhatsApp.",
+          });
+        }
+        const inserted = await tx
+          .insert(customers)
+          .values({
+            firstName: input.firstName,
+            lastName: input.lastName,
+            phone,
+            address: input.address,
+          })
+          .returning();
+        return inserted[0];
+      });
 
-      const customer = inserted[0];
-      await setCustomerCookies(ctx.resHeaders, ctx.req.headers, customer.id);
+      await setCustomerCookies(
+        ctx.resHeaders,
+        ctx.req.headers,
+        customer.id,
+        customer.sessionVersion ?? 0,
+      );
       return { success: true, customer: safeCustomer(customer) };
     }),
 
@@ -393,11 +435,11 @@ export const customerRouter = createRouter({
   }),
 
   refresh: publicQuery.mutation(async ({ ctx }) => {
-    const cookieHeader = ctx.req.headers.get("cookie") || "";
-    const tokenMatch = cookieHeader.match(/refresh_token=([^;]+)/);
-    if (!tokenMatch) return { success: false, customer: null };
+    const cookies = cookie.parse(ctx.req.headers.get("cookie") || "");
+    const refreshToken = cookies["refresh_token"];
+    if (!refreshToken) return { success: false, customer: null };
 
-    const payload = await verifyRefreshTokenPayload(decodeURIComponent(tokenMatch[1]));
+    const payload = await verifyRefreshTokenPayload(refreshToken);
     if (!payload) {
       clearCustomerCookies(ctx.resHeaders, ctx.req.headers);
       return { success: false, customer: null };
@@ -415,14 +457,29 @@ export const customerRouter = createRouter({
       return { success: false, customer: null };
     }
 
-    await setCustomerCookies(ctx.resHeaders, ctx.req.headers, customer.id);
+    const session = await setCustomerCookies(
+      ctx.resHeaders,
+      ctx.req.headers,
+      customer.id,
+      payload.sessionVersion,
+    );
+    if (!session) {
+      clearCustomerCookies(ctx.resHeaders, ctx.req.headers);
+      return { success: false, customer: null };
+    }
     return { success: true, customer: safeCustomer(customer) };
   }),
 
   logout: publicQuery.mutation(async ({ ctx }) => {
     if (ctx.customer) {
       const db = getDb();
-      await db.update(customers).set({ fcmToken: null }).where(eq(customers.id, ctx.customer.id));
+      await db
+        .update(customers)
+        .set({
+          fcmToken: null,
+          sessionVersion: sql`coalesce(${customers.sessionVersion}, 0) + 1`,
+        })
+        .where(eq(customers.id, ctx.customer.id));
     }
     clearCustomerCookies(ctx.resHeaders, ctx.req.headers);
     return { success: true };
@@ -497,7 +554,7 @@ export const customerRouter = createRouter({
         address: "",
         fcmToken: null,
         deletedAt: new Date(),
-        sessionVersion: (ctx.customer!.sessionVersion ?? 0) + 1,
+        sessionVersion: sql`coalesce(${customers.sessionVersion}, 0) + 1`,
       })
       .where(eq(customers.id, customerId));
 

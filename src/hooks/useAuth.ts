@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { trpcMutate } from "./useDeliveryData";
+import { fetchTextWithTimeout } from "@/lib/fetchTimeout";
 
 type AuthUser = {
   id: number;
@@ -15,18 +16,24 @@ export function useAuth() {
   const navigate = useNavigate();
 
   const login = useCallback(async (email: string, phone: string | undefined, password: string) => {
-    const input: any = { password };
+    const input: { password: string; email?: string; phone?: string } = { password };
     if (email) input.email = email;
     if (phone) input.phone = phone;
 
-    const res = await fetch("/api/trpc/login.login", {
+    const { response: res, text } = await fetchTextWithTimeout("/api/trpc/login.login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ json: input }),
-    });
-    const data = await res.json();
+    }, 15_000);
+    if (!res.ok) return null;
+    let data: { result?: { data?: { json?: { success?: boolean; user?: AuthUser } } } };
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return null;
+    }
     const result = data?.result?.data?.json;
-    if (result?.success) {
+    if (result?.success && result.user) {
       setUser(result.user);
       return result;
     }

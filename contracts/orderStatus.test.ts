@@ -31,6 +31,21 @@ describe("contrato de estados de pedido", () => {
     expect(canTransition("received", "preparing", "merchant")).toBe(true);
   });
 
+  it("el cliente solo cancela en estados permitidos y no reactiva pagos rechazados", () => {
+    expect(canTransition("pending_payment", "cancelled", "customer")).toBe(true);
+    expect(canTransition("accepted", "cancelled", "customer")).toBe(true);
+    expect(canTransition("preparing", "cancelled", "customer")).toBe(false);
+    expect(canTransition("payment_rejected", "pending_payment", "customer")).toBe(false);
+    expect(canTransition("ready_for_pickup", "cancelled", "customer")).toBe(false);
+  });
+
+  it("el admin respeta la máquina de estados", () => {
+    expect(canTransition("pending_payment", "received", "admin")).toBe(true);
+    expect(canTransition("received", "payment_rejected", "admin")).toBe(false);
+    expect(canTransition("pending_payment", "delivered", "admin")).toBe(false);
+    expect(canTransition("payment_rejected", "received", "admin")).toBe(false);
+  });
+
   it("permite cancelar solo antes de la preparación para el cliente", () => {
     expect(customerCanCancel("pending_payment")).toBe(true);
     expect(customerCanCancel("received")).toBe(true);

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createWalletWhatsAppWebhook, recordWhatsAppAccepted } from "./lib/wallet-whatsapp-status";
 import { startWalletReminders } from "./lib/wallet-reminders";
 import { purgeClosedPartnerApplications } from "./partner-router";
@@ -7,11 +8,13 @@ import { streamSSE } from "hono/streaming";
 import type { HttpBindings } from "@hono/node-server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import * as cookie from "cookie";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { env } from "./lib/env";
 import { subscribe } from "./events";
+import { requestIdFromHeaders, runWithRequestId, logger } from "./lib/logger";
+import { getSseConnectionCount, metrics, renderPrometheus, snapshot } from "./lib/metrics";
 import {
   verifyAdminTokenPayload,
   verifyAdminRefreshTokenPayload,
@@ -32,9 +35,17 @@ async function seedAdmin() {
   try {
     const { seedAdminUser } = await import("./login-router");
     await seedAdminUser();
-  } catch {
-    console.warn("[boot] No se pudo verificar el usuario de arranque; revisar la configuración de admin.");
+  } catch (error) {
+    logger.warn("boot_seed_admin_failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
   }
+}
+
+function constantTimeEquals(left: string, right: string): boolean {
+  const leftDigest = createHash("sha256").update(left).digest();
+  const rightDigest = createHash("sha256").update(right).digest();
+  return timingSafeEqual(leftDigest, rightDigest);
 }
 
 const app = new Hono<{ Bindings: HttpBindings }>();
@@ -145,6 +156,13 @@ app.use("*", async (c, next) => {
   await next();
 });
 
+// Correlation id para logs/errores (sin datos del usuario).
+app.use("/api/*", async (c, next) => {
+  const requestId = requestIdFromHeaders(c.req.raw.headers);
+  c.header("X-Request-Id", requestId);
+  await runWithRequestId(requestId, () => next());
+});
+
 // CSRF: toda mutación de tRPC debe venir del mismo origen (Origin o Referer).
 // Los GET/HEAD/OPTIONS (queries y SSE) quedan intactos.
 app.use("/api/trpc/*", async (c, next) => {
@@ -186,10 +204,77 @@ app.get("/api/health", (c) => {
   return c.json({ status: "ok" });
 });
 
+// Readiness: sí consulta la DB y devuelve 503 si está degradada.
+app.get("/api/health/ready", async (c) => {
+  let dbStatus: "ok" | "error" = "ok";
+  let dbLatencyMs = 0;
+  try {
+    const started = performance.now();
+    await getDb().execute(sql`select 1`);
+    dbLatencyMs = Math.round(performance.now() - started);
+  } catch (error) {
+    dbStatus = "error";
+    logger.error("health_db_check_failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+  }
+  const healthy = dbStatus === "ok";
+  c.header("Cache-Control", "no-store");
+  return c.json(
+    {
+      status: healthy ? "ok" : "degraded",
+      service: "rapidy-api",
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+      checks: {
+        db: { status: dbStatus, latencyMs: dbLatencyMs },
+        sse: { status: "ok", connections: getSseConnectionCount() },
+        metrics: { status: "ok", series: snapshot().series },
+      },
+    },
+    healthy ? 200 : 503,
+  );
+});
+
+// Métricas Prometheus solo si METRICS_TOKEN está configurado y coincide.
+app.get("/api/metrics", (c) => {
+  const expected = process.env.METRICS_TOKEN;
+  if (!expected) return c.text("Not Found", 404);
+  const authorization = c.req.header("authorization") ?? "";
+  if (!constantTimeEquals(authorization, `Bearer ${expected}`)) {
+    return c.text("Unauthorized", 401);
+  }
+  c.header("Cache-Control", "no-store");
+  c.header("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+  return c.body(renderPrometheus());
+});
+
+// Mantenimiento programado para despliegues serverless (Vercel Cron u otro
+// scheduler). Requiere CRON_SECRET y Authorization: Bearer <secreto>.
+app.all("/api/cron/maintenance", async (c) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || secret.length < 16) return c.text("Not Found", 404);
+  const authorization = c.req.header("authorization") ?? "";
+  if (!constantTimeEquals(authorization, `Bearer ${secret}`)) {
+    return c.text("Unauthorized", 401);
+  }
+  try {
+    await purgeClosedPartnerApplications();
+    return c.json({ ok: true, task: "partner_applications_cleanup" });
+  } catch (error) {
+    logger.error("cron_maintenance_failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    return c.json({ ok: false }, 500);
+  }
+});
+
 function setupSSE(c: any, channel: string, stream: any) {
   c.header("Cache-Control", "no-cache, no-transform");
   c.header("Connection", "keep-alive");
   c.header("X-Accel-Buffering", "no");
+  const channelKind = channel.split(":")[0] || "other";
+  metrics.sse.opened(channel);
 
   let closed = false;
   const unsubscribe = subscribe(channel, (data: any) => {
@@ -197,7 +282,10 @@ function setupSSE(c: any, channel: string, stream: any) {
     try {
       stream.writeSSE({ data: JSON.stringify(data), event: "update" });
     } catch (err) {
-      console.warn(`[SSE] write failed on ${channel}:`, (err as Error)?.message);
+      logger.warn("sse_write_failed", {
+        channel: channelKind,
+        error: err instanceof Error ? err.name : "unknown",
+      });
     }
   });
 
@@ -205,9 +293,15 @@ function setupSSE(c: any, channel: string, stream: any) {
   const cleanup = () => {
     if (closed) return;
     closed = true;
+    metrics.sse.closed(channel);
     try {
       unsubscribe();
-    } catch {}
+    } catch (err) {
+      logger.warn("sse_unsubscribe_failed", {
+        channel: channelKind,
+        error: err instanceof Error ? err.name : "unknown",
+      });
+    }
   };
 
   if (typeof stream.onAbort === "function") {
@@ -239,7 +333,7 @@ async function resolveSseIdentities(c: any): Promise<SseIdentity[]> {
     identities.push({ role, id });
   };
 
-  const validAdmin = async (payload: { userId: number; sessionVersion: number | null } | null) => {
+  const validAdmin = async (payload: { userId: number; sessionVersion: number } | null) => {
     if (!payload) return null;
     const rows = await db
       .select({ role: users.role, sessionVersion: users.sessionVersion })
@@ -248,16 +342,13 @@ async function resolveSseIdentities(c: any): Promise<SseIdentity[]> {
       .limit(1);
     const user = rows[0];
     if (!user || user.role !== "admin") return null;
-    if (
-      payload.sessionVersion !== null &&
-      (user.sessionVersion ?? 0) !== payload.sessionVersion
-    ) {
+    if ((user.sessionVersion ?? 0) !== payload.sessionVersion) {
       return null;
     }
     return payload.userId;
   };
 
-  const validMerchant = async (payload: { userId: number; sessionVersion: number | null } | null) => {
+  const validMerchant = async (payload: { userId: number; sessionVersion: number } | null) => {
     if (!payload) return null;
     const rows = await db
       .select({ role: users.role, sessionVersion: users.sessionVersion })
@@ -266,16 +357,13 @@ async function resolveSseIdentities(c: any): Promise<SseIdentity[]> {
       .limit(1);
     const user = rows[0];
     if (!user || user.role !== "merchant") return null;
-    if (
-      payload.sessionVersion !== null &&
-      (user.sessionVersion ?? 0) !== payload.sessionVersion
-    ) {
+    if ((user.sessionVersion ?? 0) !== payload.sessionVersion) {
       return null;
     }
     return payload.userId;
   };
 
-  const validDriver = async (payload: { driverId: number; sessionVersion: number | null } | null) => {
+  const validDriver = async (payload: { driverId: number; sessionVersion: number } | null) => {
     if (!payload) return null;
     const rows = await db
       .select({ sessionVersion: drivers.sessionVersion })
@@ -284,17 +372,14 @@ async function resolveSseIdentities(c: any): Promise<SseIdentity[]> {
       .limit(1);
     const driver = rows[0];
     if (!driver) return null;
-    if (
-      payload.sessionVersion !== null &&
-      (driver.sessionVersion ?? 0) !== payload.sessionVersion
-    ) {
+    if ((driver.sessionVersion ?? 0) !== payload.sessionVersion) {
       return null;
     }
     return payload.driverId;
   };
 
   const validCustomer = async (
-    payload: { customerId: number; sessionVersion?: number | null } | null,
+    payload: { customerId: number; sessionVersion: number } | null,
   ) => {
     if (!payload) return null;
     const rows = await db
@@ -304,10 +389,7 @@ async function resolveSseIdentities(c: any): Promise<SseIdentity[]> {
       .limit(1);
     const customer = rows[0];
     if (!customer || customer.deletedAt) return null;
-    if (
-      typeof payload.sessionVersion === "number" &&
-      (customer.sessionVersion ?? 0) !== payload.sessionVersion
-    ) {
+    if ((customer.sessionVersion ?? 0) !== payload.sessionVersion) {
       return null;
     }
     return payload.customerId;
@@ -442,7 +524,12 @@ app.get("/api/events/orders/:orderId", async (c) => {
         if (isClosed()) break;
         try {
           stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
-        } catch {}
+        } catch (err) {
+          logger.warn("sse_ping_failed", {
+            error: err instanceof Error ? err.name : "unknown",
+          });
+          break;
+        }
       }
     } finally {
       cleanup();
@@ -465,7 +552,12 @@ app.get("/api/events/commerce/:commerceId", async (c) => {
         if (isClosed()) break;
         try {
           stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
-        } catch {}
+        } catch (err) {
+          logger.warn("sse_ping_failed", {
+            error: err instanceof Error ? err.name : "unknown",
+          });
+          break;
+        }
       }
     } finally {
       cleanup();
@@ -492,7 +584,12 @@ app.get("/api/events/driver/:driverId", async (c) => {
         if (isClosed()) break;
         try {
           stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
-        } catch {}
+        } catch (err) {
+          logger.warn("sse_ping_failed", {
+            error: err instanceof Error ? err.name : "unknown",
+          });
+          break;
+        }
       }
     } finally {
       cleanup();
@@ -513,7 +610,15 @@ app.get("/api/events/admin-dashboard", async (c) => {
       while (!isClosed()) {
         await stream.sleep(30000);
         if (isClosed()) break;
-        stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
+        try {
+          stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
+        } catch (err) {
+          logger.warn("sse_ping_failed", {
+            channel: "admin",
+            error: err instanceof Error ? err.name : "unknown",
+          });
+          break;
+        }
       }
     } finally {
       cleanup();
@@ -534,7 +639,12 @@ app.get("/api/events/commerces", async (c) => {
         if (isClosed()) break;
         try {
           stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
-        } catch {}
+        } catch (err) {
+          logger.warn("sse_ping_failed", {
+            error: err instanceof Error ? err.name : "unknown",
+          });
+          break;
+        }
       }
     } finally {
       cleanup();
@@ -555,7 +665,12 @@ app.get("/api/events/products", async (c) => {
         if (isClosed()) break;
         try {
           stream.writeSSE({ data: JSON.stringify({ type: "ping" }), event: "update" });
-        } catch {}
+        } catch (err) {
+          logger.warn("sse_ping_failed", {
+            error: err instanceof Error ? err.name : "unknown",
+          });
+          break;
+        }
       }
     } finally {
       cleanup();
@@ -564,16 +679,26 @@ app.get("/api/events/products", async (c) => {
 });
 
 app.all("/api/trpc/*", async (c) => {
-  console.log("[tRPC] matched:", c.req.method, c.req.path);
+  const started = performance.now();
+  const procedure = c.req.path.replace(/^\/api\/trpc\/?/, "").split("?")[0] || "unknown";
   try {
-    return await fetchRequestHandler({
+    const response = await fetchRequestHandler({
       endpoint: "/api/trpc",
       req: c.req.raw,
       router: appRouter,
       createContext,
     });
+    const outcome = response.status < 400 ? "success" : "error";
+    metrics.trpc.request(procedure, outcome, performance.now() - started);
+    if (outcome === "error") metrics.trpc.error(procedure, String(response.status));
+    return response;
   } catch (err) {
-    console.error("[tRPC] handler error:", err);
+    metrics.trpc.request(procedure, "error", performance.now() - started);
+    metrics.trpc.error(procedure, "exception");
+    logger.error("trpc_handler_error", {
+      procedure,
+      error: err instanceof Error ? err.name : "unknown",
+    });
     throw err;
   }
 });
@@ -584,7 +709,11 @@ export default app;
 
 if (env.isProduction && !process.env.VERCEL) {
   const cleanupPartnerApplications = () => {
-    void purgeClosedPartnerApplications().catch(() => console.warn("[partners] No se pudo ejecutar el vencimiento de expedientes."));
+    void purgeClosedPartnerApplications().catch((error) => {
+      logger.warn("partner_cleanup_failed", {
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    });
   };
   cleanupPartnerApplications();
   const partnerCleanup = setInterval(cleanupPartnerApplications, 60 * 60 * 1000);
@@ -612,7 +741,9 @@ if (env.isProduction && !process.env.VERCEL) {
     clearInterval(partnerCleanup);
     stopWalletReminders();
     await closeDb().catch((error) => {
-      console.error("[boot] error cerrando pool:", error?.message);
+      logger.error("boot_close_db_failed", {
+        error: error instanceof Error ? error.name : "unknown",
+      });
     });
     clearTimeout(force);
     process.exit(0);

@@ -121,7 +121,8 @@ export default function CommerceDetail() {
     if (!purchaseModal.product || !purchaseModal.inputValue) return;
     const pricePerKg = parseFloat(purchaseModal.product.price);
     const inputNum = parseFloat(purchaseModal.inputValue);
-    if (isNaN(inputNum) || inputNum <= 0) return;
+    if (!Number.isFinite(inputNum) || inputNum <= 0) return;
+    if (purchaseModal.tab === "importe" && (!Number.isFinite(pricePerKg) || pricePerKg <= 0)) return;
 
     const quantity = purchaseModal.tab === "kg" ? inputNum : inputNum / pricePerKg;
 
@@ -350,8 +351,17 @@ export default function CommerceDetail() {
 
       {/* Modal para Productos por Kilo / Importe */}
       {purchaseModal.show && purchaseModal.product && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center z-[120] p-0 sm:p-4 select-none animate-in fade-in duration-150">
-          <div className="bg-surface dark:bg-[#16161B] rounded-t-3xl sm:rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in slide-in-from-bottom-6 duration-200 border border-zinc-200 dark:border-white/10">
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center z-[120] p-0 sm:p-4 select-none animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cantidad a comprar"
+          onClick={() => setPurchaseModal({ ...purchaseModal, show: false })}
+        >
+          <div
+            className="bg-surface dark:bg-[#16161B] rounded-t-3xl sm:rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-in slide-in-from-bottom-6 duration-200 border border-zinc-200 dark:border-white/10"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="w-12 h-1 bg-zinc-300 dark:bg-zinc-700 rounded-full mx-auto my-3 sm:hidden" />
             
             <div className="p-4 bg-white dark:bg-[#1C1C22] border-b border-zinc-100 dark:border-white/10 flex items-center gap-3">

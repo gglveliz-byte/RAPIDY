@@ -15,10 +15,11 @@
  *                                     [--skip-checksum]
  *
  * Variables:
- *   DATABASE_URL              Obligatoria solo con --restore. Se usa para
- *                             derivar la conexión administrativa (base "postgres").
- *   RESTORE_CHECK_ADMIN_URL   Opcional. Conexión administrativa alternativa
- *                             (debe apuntar a la base "postgres" del servidor).
+ *   DATABASE_URL              Recomendada con --restore. Se usa para derivar la
+ *                             conexión administrativa (base "postgres") y evitar
+ *                             colisiones con la base verificada.
+ *   RESTORE_CHECK_ADMIN_URL   Conexión administrativa alternativa (base
+ *                             "postgres"); permite --restore sin DATABASE_URL.
  *   PG_RESTORE_BIN, PSQL_BIN  Rutas explícitas si no están en PATH.
  *   BACKUP_DIR                Default: <repo>/backups
  *   RESTORE_CHECK_TIMEOUT_MS  Default: 3600000 (1 h). 0 desactiva.
@@ -58,10 +59,20 @@ const REQUIRED_TABLES = [
   "order_status_history",
   "order_commerce_status",
   "chat_messages",
+  "chat_media",
   "driver_earnings",
   "otp_verifications",
   "account_deletion_requests",
   "app_settings",
+  "partner_applications",
+  "partner_documents",
+  "support_tickets",
+  "admin_web_push_subscriptions",
+  "delivery_campaigns",
+  "wallet_entries",
+  "wallet_bank_accounts",
+  "wallet_requests",
+  "wallet_debt_notices",
 ];
 
 const COUNT_TABLES = [
@@ -674,18 +685,25 @@ async function main() {
     return;
   }
 
-  const db = splitDatabaseUrl(process.env.DATABASE_URL, "DATABASE_URL");
+  const db = process.env.DATABASE_URL
+    ? splitDatabaseUrl(process.env.DATABASE_URL, "DATABASE_URL")
+    : null;
+  if (!db && !process.env.RESTORE_CHECK_ADMIN_URL) {
+    fail(
+      "Define DATABASE_URL (base a verificar) o RESTORE_CHECK_ADMIN_URL (conexión administrativa) para --restore."
+    );
+  }
   const admin = splitDatabaseUrl(
     process.env.RESTORE_CHECK_ADMIN_URL || withDatabase(db.rawUrl, "postgres"),
     "RESTORE_CHECK_ADMIN_URL"
   );
   const adminConfig = clientConfig(admin);
-  const sourceName = db.database;
+  const sourceName = db?.database ?? null;
   const tempName = `rapidy_restore_check_${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}_${randomBytes(2).toString("hex")}`;
 
   if (!/^rapidy_restore_check_[a-z0-9_]+$/.test(tempName))
     fail("Nombre de base temporal inválido (abortado).");
-  if (tempName === sourceName)
+  if (sourceName && tempName === sourceName)
     fail("La base temporal coincide con la base de producción (abortado).");
 
   const tempUrl = withDatabase(admin.cleanUrl, tempName);

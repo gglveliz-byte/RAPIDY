@@ -50,7 +50,11 @@ export const adminDriversProcedures = {
         });
       }
       
-      const existing = await db.select({ id: drivers.id }).from(drivers).where(eq(drivers.phone, normalizedPhone));
+      const duplicateCondition =
+        normalizedPhone.length >= 9
+          ? sql`right(regexp_replace(${drivers.phone}, '[^0-9]', '', 'g'), 9) = ${normalizedPhone.slice(-9)}`
+          : eq(drivers.phone, normalizedPhone);
+      const existing = await db.select({ id: drivers.id }).from(drivers).where(duplicateCondition);
       if (existing.length > 0) {
         throw new TRPCError({
           code: "CONFLICT",
@@ -116,8 +120,12 @@ export const adminDriversProcedures = {
             message: "El teléfono debe tener al menos 7 dígitos.",
           });
         }
-        const existing = await db.select({ id: drivers.id }).from(drivers).where(eq(drivers.phone, normalizedPhone));
-        if (existing.length > 0 && existing[0].id !== id) {
+        const duplicateCondition =
+          normalizedPhone.length >= 9
+            ? sql`right(regexp_replace(${drivers.phone}, '[^0-9]', '', 'g'), 9) = ${normalizedPhone.slice(-9)}`
+            : eq(drivers.phone, normalizedPhone);
+        const existing = await db.select({ id: drivers.id }).from(drivers).where(duplicateCondition);
+        if (existing.some((row) => row.id !== id)) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "Ya existe otro repartidor con ese número de teléfono",
@@ -152,6 +160,9 @@ export const adminDriversProcedures = {
         commissionRate: drivers.commissionRate,
         createdAt: drivers.createdAt,
       }).from(drivers).where(eq(drivers.id, id));
+      if (!result[0]) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
+      }
 
       emit("admin:dashboard", { type: "dashboard_update" });
       return result[0];

@@ -9,6 +9,7 @@ import {
   Package,
 } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { canTransition, getOrderStatusMeta, type OrderStatus } from "@contracts/orderStatus";
 import { useAdminSSE } from "@/hooks/useAdminSSE";
 import { trpc } from "@/providers/trpc";
 import AdminLayout from "@/components/AdminLayout";
@@ -41,6 +42,19 @@ const filterLabels: Record<string, string> = {
   delivered: "Entregados",
   cancelled: "Cancelados",
 };
+
+function nextAdminStatus(status: string): OrderStatus | null {
+  const candidate: OrderStatus | null =
+    status === "pending_payment" ? "received" :
+    status === "received" ? "accepted" :
+    status === "accepted" ? "preparing" :
+    status === "preparing" ? "ready_for_pickup" :
+    status === "driver_assigned" ? "picked_up" :
+    status === "picked_up" ? "on_the_way" :
+    status === "on_the_way" ? "delivered" :
+    null;
+  return candidate && canTransition(status, candidate, "admin") ? candidate : null;
+}
 
 function SettlementPanel({
   order,
@@ -92,17 +106,28 @@ function SettlementPanel({
                 {Number(settlement.owed || 0).toFixed(2)}
               </span>
             </div>
-            <button
-              disabled={loadingKey === key}
-              onClick={() => onToggleCommerce(order.id, settlement.commerceId)}
-              className={`min-h-11 px-2.5 text-[11px] font-semibold rounded-lg transition-colors disabled:opacity-50 shrink-0 ${
+            {settlement.commerceId > 0 ? (
+              <button
+                type="button"
+                disabled={loadingKey === key}
+                onClick={() => onToggleCommerce(order.id, settlement.commerceId)}
+                className={`min-h-11 px-2.5 text-[11px] font-semibold rounded-lg transition-colors disabled:opacity-50 shrink-0 ${
+                  settlement.settled
+                    ? "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400"
+                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15"
+                }`}
+              >
+                {loadingKey === key ? "..." : settlement.settled ? "Saldado" : "Pendiente"}
+              </button>
+            ) : (
+              <span className={`min-h-11 px-2.5 text-[11px] font-semibold rounded-lg flex items-center ${
                 settlement.settled
                   ? "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400"
-                  : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15"
-              }`}
-            >
-              {loadingKey === key ? "..." : settlement.settled ? "Saldado" : "Pendiente"}
-            </button>
+                  : "bg-zinc-200 text-zinc-700 dark:bg-white/10 dark:text-zinc-200"
+              }`}>
+                {settlement.settled ? "Saldado" : "Pendiente"}
+              </span>
+            )}
           </div>
         );
       })}
@@ -142,11 +167,14 @@ function SettlementPanel({
 export default function AdminOrders() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const paramOrderId = searchParams.get("orderId") ? Number(searchParams.get("orderId")) : null;
+  const rawOrderId = searchParams.get("orderId");
+  const parsedOrderId = rawOrderId && /^\d+$/.test(rawOrderId) ? Number(rawOrderId) : null;
+  const paramOrderId = parsedOrderId && Number.isSafeInteger(parsedOrderId) && parsedOrderId > 0 ? parsedOrderId : null;
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(() => (paramOrderId ? "pending_payment" : "all"));
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(paramOrderId);
+  const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
   const [page, setPage] = useState(0);
 
@@ -167,10 +195,12 @@ export default function AdminOrders() {
       <button type="button" className="rounded-lg border px-4 py-2 font-semibold" onClick={() => { void ordersQuery.refetch(); }}>Reintentar</button>
     </div>
   );
-  const { data: orderDetails, isLoading: detailsLoading, isError: detailsError } = trpc.admin.orderDetail.useQuery(
+  const { data: orderDetails, isLoading: detailsLoading, isError: detailsError, refetch: refetchOrderDetails } = trpc.admin.orderDetail.useQuery(
     { id: selectedOrderId! },
     { enabled: !!selectedOrderId }
   );
+  const driversQuery = trpc.driver.list.useQuery(undefined, { enabled: Boolean(selectedOrderId) });
+  const onlineDrivers = (driversQuery.data ?? []).filter((driver) => driver.status === "online");
 
   const utils = trpc.useUtils();
   
@@ -189,43 +219,120 @@ export default function AdminOrders() {
       }
     }
   });
+  const assignDriver = trpc.admin.assignDriver.useMutation({
+    onSuccess: () => {
+      utils.admin.orders.invalidate();
+      if (selectedOrderId) {
+        utils.admin.orderDetail.invalidate({ id: selectedOrderId });
+      }
+      setSelectedDriverId(null);
+      toast.success("Repartidor actualizado.");
+    },
+    onError: (error) => toast.error(error.message || "No se pudo asignar el repartidor."),
+  });
 
   const toggleCommerce = trpc.admin.toggleCommerceSettled.useMutation({
     onSuccess: () => utils.admin.orders.invalidate(),
     onSettled: () => setLoadingKey(null),
-    onError: (error) => alert(error.message || "No se pudo liquidar el comercio."),
+    onError: (error) => toast.error(error.message || "No se pudo liquidar el comercio."),
   });
   
   const toggleDriver = trpc.admin.toggleDriverSettled.useMutation({
     onSuccess: () => utils.admin.orders.invalidate(),
     onSettled: () => setLoadingKey(null),
-    onError: (error) => alert(error.message || "No se pudo liquidar al repartidor."),
+    onError: (error) => toast.error(error.message || "No se pudo liquidar al repartidor."),
   });
 
   const handleApprovePayment = async () => {
-    if (!selectedOrderId) return;
+    if (!selectedOrderId || updateStatus.isPending) return;
+    if (orderDetails?.status !== "pending_payment") {
+      toast.error("El pago ya no está pendiente de validación.");
+      return;
+    }
     if (confirm("¿Confirmar que el pago ha sido recibido correctamente? Los negocios serán notificados.")) {
       try {
         await updateStatus.mutateAsync({ id: selectedOrderId, status: "received" });
         toast.success(`Pago del Pedido #${selectedOrderId} aprobado con éxito. Comercios notificados.`);
-      } catch (err: any) {
-        toast.error(err.message || "Error al aprobar pago");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Error al aprobar pago");
       }
     }
   };
 
   const handleRejectPayment = async () => {
-    if (!selectedOrderId) return;
+    if (!selectedOrderId || updateStatus.isPending) return;
+    if (orderDetails?.status !== "pending_payment") {
+      toast.error("El pago ya no está pendiente de validación.");
+      return;
+    }
     const reason = prompt("Razón del rechazo (ej. Comprobante ilegible):", "Comprobante inválido o ilegible");
     if (reason !== null) {
+      const trimmed = reason.trim();
+      if (!trimmed) {
+        toast.error("Indica el motivo del rechazo.");
+        return;
+      }
       try {
-        await updateStatus.mutateAsync({ id: selectedOrderId, status: "payment_rejected", notes: reason });
+        await updateStatus.mutateAsync({ id: selectedOrderId, status: "payment_rejected", notes: trimmed });
         toast.warning(`Pago del Pedido #${selectedOrderId} rechazado. El cliente puede re-subir comprobante.`);
-      } catch (err: any) {
-        toast.error(err.message || "Error al rechazar pago");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Error al rechazar pago");
       }
     }
   };
+
+  const handleAdvanceStatus = async (nextStatus: OrderStatus) => {
+    if (!selectedOrderId || updateStatus.isPending) return;
+    try {
+      await updateStatus.mutateAsync({ id: selectedOrderId, status: nextStatus });
+      toast.success(`Pedido actualizado a ${getOrderStatusMeta(nextStatus).label}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo actualizar el estado del pedido.");
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    if (!selectedOrderId || updateStatus.isPending) return;
+    const reason = prompt("Motivo de cancelación:", "Cancelado por el administrador");
+    if (reason === null) return;
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      toast.error("Indica el motivo de la cancelación.");
+      return;
+    }
+    try {
+      await updateStatus.mutateAsync({
+        id: selectedOrderId,
+        status: "cancelled",
+        notes: trimmed,
+      });
+      toast.success("Pedido cancelado.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo cancelar el pedido.");
+    }
+  };
+
+  const handleAssignDriver = async () => {
+    if (!selectedOrderId || !orderDetails || assignDriver.isPending) return;
+    const driverId = selectedDriverId ?? onlineDrivers[0]?.id ?? null;
+    if (!driverId) {
+      toast.error("No hay repartidores en línea disponibles.");
+      return;
+    }
+    const isReassign = orderDetails.driverId !== null && orderDetails.driverId !== driverId;
+    if (isReassign && !confirm("Este pedido ya tiene un repartidor. ¿Deseas reasignarlo?")) return;
+    try {
+      await assignDriver.mutateAsync({
+        orderId: selectedOrderId,
+        driverId,
+        ...(isReassign ? { forceReassign: true } : {}),
+      });
+    } catch {
+      // onError de la mutación muestra el mensaje del backend.
+    }
+  };
+
+  const nextStatus = orderDetails ? nextAdminStatus(orderDetails.status) : null;
 
   const filtered = orders.filter((o: any) => {
     const matchesSearch =
@@ -452,7 +559,7 @@ export default function AdminOrders() {
       </div>
 
       {/* Details Modal */}
-      <DialogPrimitive.Root open={Boolean(selectedOrderId)} onOpenChange={(open) => { if (!open) setSelectedOrderId(null); }}>
+      <DialogPrimitive.Root open={Boolean(selectedOrderId)} onOpenChange={(open) => { if (!open) { setSelectedOrderId(null); setSelectedDriverId(null); } }}>
         {selectedOrderId && (
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-[70] bg-black/70 dark:bg-black/80 backdrop-blur-xs animate-fade-in" />
@@ -479,8 +586,15 @@ export default function AdminOrders() {
                   <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : detailsError || !orderDetails ? (
-                <div className="flex justify-center py-8 text-red-500 dark:text-red-400 text-sm font-medium">
-                  Error al cargar los detalles del pedido. Intente de nuevo.
+                <div className="flex flex-col items-center justify-center gap-3 py-8 text-red-500 dark:text-red-400 text-sm font-medium">
+                  <span>Error al cargar los detalles del pedido. Intente de nuevo.</span>
+                  <button
+                    type="button"
+                    onClick={() => void refetchOrderDetails()}
+                    className="min-h-11 rounded-xl border border-zinc-200 px-4 text-xs font-semibold text-zinc-700 dark:border-white/10 dark:text-zinc-200"
+                  >
+                    Reintentar
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-4 sm:space-y-5">
@@ -549,6 +663,7 @@ export default function AdminOrders() {
                       {orderDetails.status === "pending_payment" && (
                         <div className="mt-3.5 flex gap-2.5">
                           <button
+                            type="button"
                             onClick={handleApprovePayment}
                             disabled={updateStatus.isPending}
                             className="flex-1 min-h-[44px] bg-brand text-zinc-950 font-semibold py-2 rounded-xl hover:bg-brand-strong active:scale-98 transition-all shadow-sm shadow-brand/20"
@@ -556,6 +671,7 @@ export default function AdminOrders() {
                             {updateStatus.isPending ? "Aprobando..." : "Aprobar Pago"}
                           </button>
                           <button
+                            type="button"
                             onClick={handleRejectPayment}
                             disabled={updateStatus.isPending}
                             className="flex-1 min-h-[44px] bg-red-600 text-white font-semibold py-2 rounded-xl hover:bg-red-700 active:scale-98 transition-all shadow-sm shadow-red-600/20"
@@ -563,6 +679,94 @@ export default function AdminOrders() {
                             Rechazar
                           </button>
                         </div>
+                      )}
+                      {orderDetails.status === "payment_rejected" && (
+                        <p className="mt-3.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                          El cliente debe re-subir su comprobante para que el pago vuelva a revisión.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Acciones administrativas de estado y repartidor */}
+                  {orderDetails.status !== "delivered" && orderDetails.status !== "cancelled" && (
+                    <div className="bg-zinc-50 dark:bg-[#16161B] rounded-xl p-3.5 sm:p-4 border border-zinc-200/80 dark:border-white/10 space-y-3">
+                      <h3 className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 border-b border-zinc-200/60 dark:border-white/10 pb-2">
+                        Acciones del pedido
+                      </h3>
+
+                      {nextStatus && !(orderDetails.status === "pending_payment" && orderDetails.paymentMethod === "transfer") && (
+                        <button
+                          type="button"
+                          onClick={() => void handleAdvanceStatus(nextStatus)}
+                          disabled={updateStatus.isPending}
+                          className="w-full min-h-[44px] bg-brand text-zinc-950 font-semibold py-2 rounded-xl hover:bg-brand-strong active:scale-98 transition-all shadow-sm shadow-brand/20 disabled:opacity-50"
+                        >
+                          {updateStatus.isPending
+                            ? "Actualizando..."
+                            : `Avanzar a: ${getOrderStatusMeta(nextStatus).label}`}
+                        </button>
+                      )}
+
+                      {["ready_for_pickup", "driver_assigned"].includes(orderDetails.status) && (
+                        <div className="space-y-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#1A1A1E] p-3">
+                          <label htmlFor="assign-driver-select" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                            {orderDetails.driverId ? "Reasignar repartidor" : "Asignar repartidor"}
+                          </label>
+                          <select
+                            id="assign-driver-select"
+                            value={selectedDriverId ?? onlineDrivers[0]?.id ?? ""}
+                            onChange={(event) => {
+                              const value = Number(event.target.value);
+                              setSelectedDriverId(Number.isSafeInteger(value) && value > 0 ? value : null);
+                            }}
+                            disabled={assignDriver.isPending || onlineDrivers.length === 0}
+                            className="w-full min-h-11 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#16161B] px-3 text-xs text-zinc-900 dark:text-zinc-100"
+                          >
+                            {driversQuery.isLoading ? (
+                              <option value="">Cargando repartidores…</option>
+                            ) : onlineDrivers.length === 0 ? (
+                              <option value="">No hay repartidores en línea</option>
+                            ) : (
+                              onlineDrivers.map((driver) => (
+                                <option key={driver.id} value={driver.id}>
+                                  {driver.name}{driver.vehicle ? ` · ${driver.vehicle}` : ""}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                          {orderDetails.driver && (
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              Asignado actualmente: <strong className="text-zinc-700 dark:text-zinc-200">{orderDetails.driver.name}</strong>
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleAssignDriver()}
+                            disabled={assignDriver.isPending || onlineDrivers.length === 0}
+                            className="w-full min-h-[44px] rounded-xl border border-brand/50 bg-brand/10 text-brand-strong dark:text-brand font-semibold text-xs hover:bg-brand/20 transition-colors disabled:opacity-50"
+                          >
+                            {assignDriver.isPending
+                              ? "Asignando..."
+                              : orderDetails.driverId ? "Reasignar repartidor" : "Asignar repartidor"}
+                          </button>
+                          {onlineDrivers.length === 0 && !driversQuery.isLoading && (
+                            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                              El repartidor debe estar en línea y sin otro pedido activo.
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {canTransition(orderDetails.status, "cancelled", "admin") && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCancelOrder()}
+                          disabled={updateStatus.isPending}
+                          className="w-full min-h-[44px] rounded-xl border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 font-semibold text-xs hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                        >
+                          Cancelar pedido
+                        </button>
                       )}
                     </div>
                   )}

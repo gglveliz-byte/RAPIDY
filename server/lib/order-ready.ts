@@ -155,7 +155,11 @@ export async function markCommerceReadyForOrder(
 
   if (result.changed) {
     emit(`commerce:${commerceId}`, { type: "commerce_ready", orderId });
-    emit(`order:${orderId}`, { type: "commerce_ready", commerceId });
+    emit(`order:${orderId}`, {
+      type: "commerce_ready",
+      commerceId,
+      allReady: result.allReady,
+    });
     emit("admin:dashboard", { type: "dashboard_update" });
   }
 

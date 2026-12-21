@@ -16,7 +16,7 @@ import { walletEntries } from "@db/schema";
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, desc, inArray, and, sql } from "drizzle-orm";
+import { eq, desc, inArray, and } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import {
   orders,
@@ -32,32 +32,8 @@ import { adminQuery } from "../middleware";
 import { emit } from "../events";
 import { syncAllCommerceStatuses } from "../lib/order-status-sync";
 import { guayaquilDateKey } from "../lib/dates";
-
-const ACTIVE_ORDER_STATUSES = [
-  "driver_assigned",
-  "ready_for_pickup",
-  "picked_up",
-  "on_the_way",
-] as const;
-
-async function driverHasOtherActiveOrders(
-  tx: any,
-  driverId: number,
-  excludeOrderId: number,
-) {
-  const rows = await tx
-    .select({ id: orders.id })
-    .from(orders)
-    .where(
-      and(
-        eq(orders.driverId, driverId),
-        inArray(orders.status, [...ACTIVE_ORDER_STATUSES]),
-        sql`${orders.id} <> ${excludeOrderId}`,
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}
+import { driverHasOtherActiveOrders, releaseDriverIfIdle } from "../lib/driver-assignment";
+import { canTransition, type OrderStatus } from "@contracts/orderStatus";
 
 export const adminOrdersProcedures = {
   // Listado paginado con desglose financiero multi-comercio.
@@ -405,14 +381,23 @@ export const adminOrdersProcedures = {
 
       const driver = driverRows[0]
         ? (() => {
-            const { passwordHash: _passwordHash, fcmToken: _fcmToken, ...safe } = driverRows[0];
+            const {
+              passwordHash: _passwordHash,
+              fcmToken: _fcmToken,
+              sessionVersion: _driverSessionVersion,
+              ...safe
+            } = driverRows[0];
             return safe;
           })()
         : null;
       const { idempotencyKey: _idempotencyKey, ...safeOrder } = order;
       const customer = customerRows[0]
         ? (() => {
-            const { fcmToken: _fcmToken, ...safe } = customerRows[0];
+            const {
+              fcmToken: _fcmToken,
+              sessionVersion: _customerSessionVersion,
+              ...safe
+            } = customerRows[0];
             return safe;
           })()
         : null;
@@ -466,7 +451,18 @@ export const adminOrdersProcedures = {
         // Repetir el mismo estado es un no-op: no reescribe delivered_at,
         // no crea historial duplicado y no mueve dinero.
         if (current.status === input.status) {
-          return { order: current, changed: false, targetDriverId: current.driverId };
+          if (input.driverId !== undefined && input.driverId !== current.driverId) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Usa admin.assignDriver para reasignar un pedido ya asignado.",
+            });
+          }
+          return {
+            order: current,
+            changed: false,
+            targetDriverId: current.driverId,
+            previousDriverId: null as number | null,
+          };
         }
 
         if (["delivered", "cancelled"].includes(current.status)) {
@@ -476,10 +472,37 @@ export const adminOrdersProcedures = {
           });
         }
 
-        if (input.driverId !== undefined && current.status === "delivered") {
+        if (
+          input.driverId !== undefined &&
+          input.driverId !== current.driverId &&
+          ["picked_up", "on_the_way"].includes(current.status)
+        ) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
-            message: "No se puede cambiar el repartidor de un pedido entregado.",
+            message: "No se puede cambiar el repartidor de un pedido retirado.",
+          });
+        }
+
+        if (!canTransition(current.status, input.status as OrderStatus, "admin")) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: `No se puede pasar el pedido de "${current.status}" a "${input.status}".`,
+          });
+        }
+        if (input.status === "payment_rejected" && !input.notes?.trim()) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Indica el motivo del rechazo del pago.",
+          });
+        }
+        if (
+          input.driverId !== undefined &&
+          input.driverId !== current.driverId &&
+          !["driver_assigned", "picked_up"].includes(input.status)
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "El repartidor solo puede asignarse al pasar a repartidor asignado o retirado.",
           });
         }
 
@@ -493,6 +516,27 @@ export const adminOrdersProcedures = {
           .from(orderCommerceStatus)
           .where(eq(orderCommerceStatus.orderId, input.id));
         const pickedUp = new Set(current.pickedUpCommerceIds ?? []);
+
+        if (input.status === "driver_assigned") {
+          if (input.driverId === undefined && !current.driverId) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Asigna un repartidor al pedido.",
+            });
+          }
+          const allReady =
+            commerceIds.length > 0 &&
+            commerceIds.every((commerceId) => {
+              const row = statusRows.find((status) => status.commerceId === commerceId);
+              return row?.status === "ready_for_pickup";
+            });
+          if (!allReady) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Todos los comercios deben estar listos antes de asignar un repartidor.",
+            });
+          }
+        }
 
         if (input.status === "picked_up") {
           const allReady = commerceIds.every((commerceId) => {
@@ -547,6 +591,7 @@ export const adminOrdersProcedures = {
 
         const targetDriverId = input.driverId ?? current.driverId;
         let assignedCommissionRate: string | null = null;
+        let previousDriverId: number | null = null;
 
         // Si se asigna o reasigna, el driver debe existir, estar online y no
         // tener otro pedido activo.
@@ -560,10 +605,13 @@ export const adminOrdersProcedures = {
           if (!driver) {
             throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
           }
-          if (driver.status === "offline") {
+          if (driver.status !== "online") {
             throw new TRPCError({
               code: "PRECONDITION_FAILED",
-              message: "El repartidor está desconectado.",
+              message:
+                driver.status === "offline"
+                  ? "El repartidor está desconectado."
+                  : "El repartidor no está en línea.",
             });
           }
           await assertWalletCanAccept(tx, driver.id);
@@ -574,40 +622,11 @@ export const adminOrdersProcedures = {
               message: "El repartidor ya tiene otro pedido activo.",
             });
           }
+          previousDriverId = current.driverId;
           if (current.driverId) {
-            const previousHasOther = await driverHasOtherActiveOrders(
-              tx,
-              current.driverId,
-              input.id,
-            );
-            if (!previousHasOther) {
-              await tx
-                .update(drivers)
-                .set({ status: "online" })
-                .where(eq(drivers.id, current.driverId));
-            }
+            await releaseDriverIfIdle(tx, current.driverId, input.id);
           }
           await tx.update(drivers).set({ status: "busy" }).where(eq(drivers.id, driver.id));
-        }
-
-        if (
-          input.status === "payment_rejected" &&
-          !["pending_payment", "payment_rejected"].includes(current.status)
-        ) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message:
-              "Solo se puede rechazar un pago que está pendiente o ya rechazado.",
-          });
-        }
-        if (
-          input.status === "received" &&
-          !["pending_payment", "payment_rejected", "received"].includes(current.status)
-        ) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "Solo se puede aprobar un pago pendiente o rechazado.",
-          });
         }
 
         const updateData: Partial<typeof orders.$inferInsert> = {
@@ -647,13 +666,7 @@ export const adminOrdersProcedures = {
         });
 
         if (input.status === "delivered" && targetDriverId) {
-          const stillActive = await driverHasOtherActiveOrders(tx, targetDriverId, input.id);
-          if (!stillActive) {
-            await tx
-              .update(drivers)
-              .set({ status: "online" })
-              .where(eq(drivers.id, targetDriverId));
-          }
+          await releaseDriverIfIdle(tx, targetDriverId, input.id);
 
           const existingEarnings = await tx
             .select()
@@ -685,13 +698,7 @@ export const adminOrdersProcedures = {
         }
 
         if (input.status === "cancelled" && targetDriverId) {
-          const stillActive = await driverHasOtherActiveOrders(tx, targetDriverId, input.id);
-          if (!stillActive) {
-            await tx
-              .update(drivers)
-              .set({ status: "online" })
-              .where(eq(drivers.id, targetDriverId));
-          }
+          await releaseDriverIfIdle(tx, targetDriverId, input.id);
         }
 
         const updated = await tx.select().from(orders).where(eq(orders.id, input.id));
@@ -699,7 +706,7 @@ export const adminOrdersProcedures = {
           await accrueDeliveryWallet(tx, current, targetDriverId, updated[0].deliveredAt);
           await awardDeliveryCampaignBonus(tx, { order: current, driverId: targetDriverId, deliveredAt: updated[0].deliveredAt });
         }
-        return { order: updated[0], changed: true, targetDriverId };
+        return { order: updated[0], changed: true, targetDriverId, previousDriverId };
       });
 
       if (result.changed) {
@@ -721,11 +728,26 @@ export const adminOrdersProcedures = {
           status: input.status,
           driverId: result.targetDriverId ?? undefined,
         });
+        if (result.previousDriverId) {
+          emit(`driver:${result.previousDriverId}`, {
+            type: "order_unassigned",
+            orderId: input.id,
+          });
+        }
         if (result.targetDriverId) {
           emit(`driver:${result.targetDriverId}`, {
             type: input.status === "driver_assigned" ? "order_assigned" : "order_status",
             orderId: input.id,
             status: input.status,
+          });
+        }
+        if (input.status === "ready_for_pickup") {
+          const onlineDrivers = await db
+            .select({ id: drivers.id })
+            .from(drivers)
+            .where(eq(drivers.status, "online"));
+          onlineDrivers.forEach((driver) => {
+            emit(`driver:${driver.id}`, { type: "new_available", orderId: input.id });
           });
         }
         emit("admin:dashboard", { type: "dashboard_update" });
@@ -747,30 +769,8 @@ export const adminOrdersProcedures = {
     .mutation(async ({ input }) => {
       const db = getDb();
 
-      let previousDriverId: number | null = null;
       const result = await db.transaction(async (tx) => {
-        const driverRows = await tx
-          .select()
-          .from(drivers)
-          .where(eq(drivers.id, input.driverId))
-          .for("update");
-        const driver = driverRows[0];
-        if (!driver) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
-        }
-        if (driver.status === "offline") {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "El repartidor está desconectado. Actívalo antes de asignarlo.",
-          });
-        }
-        if (await driverHasOtherActiveOrders(tx, driver.id, input.orderId)) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "El repartidor ya tiene otro pedido activo.",
-          });
-        }
-
+        // Mismo orden de locks que driver.acceptOrder: pedido -> driver.
         const orderResult = await tx
           .select()
           .from(orders)
@@ -780,7 +780,6 @@ export const adminOrdersProcedures = {
         if (!order) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
         }
-        if (order.driverId !== input.driverId) await assertWalletCanAccept(tx, input.driverId);
         if (["delivered", "cancelled", "picked_up", "on_the_way"].includes(order.status)) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
@@ -794,6 +793,63 @@ export const adminOrdersProcedures = {
           });
         }
 
+        if (order.status === "driver_assigned" && order.driverId === input.driverId) {
+          return { order, changed: false, previousDriverId: null as number | null };
+        }
+
+        const commerceRows = await tx
+          .select({ commerceId: orderItems.commerceId })
+          .from(orderItems)
+          .where(eq(orderItems.orderId, input.orderId));
+        const commerceIds = [...new Set(commerceRows.map((row) => row.commerceId))];
+        if (commerceIds.length === 0) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "El pedido no tiene comercios para asignar.",
+          });
+        }
+        const statusRows = await tx
+          .select()
+          .from(orderCommerceStatus)
+          .where(eq(orderCommerceStatus.orderId, input.orderId));
+        const allReady = commerceIds.every((commerceId) => {
+          const row = statusRows.find((status) => status.commerceId === commerceId);
+          return row?.status === "ready_for_pickup";
+        });
+        if (!allReady) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Todos los comercios deben estar listos antes de asignar un repartidor.",
+          });
+        }
+
+        const driverRows = await tx
+          .select()
+          .from(drivers)
+          .where(eq(drivers.id, input.driverId))
+          .for("update");
+        const driver = driverRows[0];
+        if (!driver) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
+        }
+        if (driver.status !== "online") {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              driver.status === "offline"
+                ? "El repartidor está desconectado. Actívalo antes de asignarlo."
+                : "El repartidor no está en línea.",
+          });
+        }
+        if (order.driverId !== input.driverId) await assertWalletCanAccept(tx, input.driverId);
+        if (await driverHasOtherActiveOrders(tx, driver.id, input.orderId)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "El repartidor ya tiene otro pedido activo.",
+          });
+        }
+
+        let previousDriverId: number | null = null;
         if (order.driverId && order.driverId !== input.driverId) {
           if (!input.forceReassign) {
             throw new TRPCError({
@@ -803,24 +859,19 @@ export const adminOrdersProcedures = {
             });
           }
           previousDriverId = order.driverId;
-          const previousHasOther = await driverHasOtherActiveOrders(
-            tx,
-            previousDriverId,
-            input.orderId,
-          );
-          if (!previousHasOther) {
-            await tx
-              .update(drivers)
-              .set({ status: "online" })
-              .where(eq(drivers.id, previousDriverId));
-          }
+          await releaseDriverIfIdle(tx, previousDriverId, input.orderId);
         }
+
+        const commissionRate =
+          order.driverId === input.driverId && order.driverCommissionRate
+            ? order.driverCommissionRate
+            : driver.commissionRate;
 
         await tx
           .update(orders)
           .set({
             driverId: input.driverId,
-            driverCommissionRate: driver.commissionRate,
+            driverCommissionRate: commissionRate,
             status: "driver_assigned",
             updatedAt: new Date(),
           })
@@ -837,32 +888,38 @@ export const adminOrdersProcedures = {
         await tx.update(drivers).set({ status: "busy" }).where(eq(drivers.id, input.driverId));
 
         const updated = await tx.select().from(orders).where(eq(orders.id, input.orderId));
-        return updated[0];
+        return { order: updated[0], changed: true, previousDriverId };
       });
 
-      if (previousDriverId) {
-        emit(`driver:${previousDriverId}`, {
-          type: "order_unassigned",
-          orderId: input.orderId,
-        });
-      }
-      emit(`driver:${input.driverId}`, { type: "order_assigned", orderId: input.orderId });
-      emit(`order:${input.orderId}`, { type: "driver_assigned", driverId: input.driverId });
-
-      const commerceRows = await db
-        .select({ commerceId: orderItems.commerceId })
-        .from(orderItems)
-        .where(eq(orderItems.orderId, input.orderId));
-      for (const commerceId of new Set(commerceRows.map((row) => row.commerceId))) {
-        emit(`commerce:${commerceId}`, {
-          type: "order_status",
-          orderId: input.orderId,
+      if (result.changed) {
+        if (result.previousDriverId) {
+          emit(`driver:${result.previousDriverId}`, {
+            type: "order_unassigned",
+            orderId: input.orderId,
+          });
+        }
+        emit(`driver:${input.driverId}`, { type: "order_assigned", orderId: input.orderId });
+        emit(`order:${input.orderId}`, {
+          type: "status_update",
           status: "driver_assigned",
+          driverId: input.driverId,
         });
-      }
-      emit("admin:dashboard", { type: "dashboard_update" });
 
-      const { paymentReceipt: _receipt, idempotencyKey: _key, ...safeOrder } = result;
+        const commerceRows = await db
+          .select({ commerceId: orderItems.commerceId })
+          .from(orderItems)
+          .where(eq(orderItems.orderId, input.orderId));
+        for (const commerceId of new Set(commerceRows.map((row) => row.commerceId))) {
+          emit(`commerce:${commerceId}`, {
+            type: "order_status",
+            orderId: input.orderId,
+            status: "driver_assigned",
+          });
+        }
+        emit("admin:dashboard", { type: "dashboard_update" });
+      }
+
+      const { paymentReceipt: _receipt, idempotencyKey: _key, ...safeOrder } = result.order;
       return safeOrder;
     }),
 };

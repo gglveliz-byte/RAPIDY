@@ -21,6 +21,7 @@ import { useDriverEvents } from "@/hooks/useOrderEvents";
 import { useDriverNotification } from "@/hooks/useDriverNotification";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 import { getOrderStatusMeta } from "@contracts/orderStatus";
 
 function getDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -109,17 +110,23 @@ export default function DriverHome() {
   });
 
   const lastUpdateRef = useRef(0);
+  const updateLocationRef = useRef(updateLocationMutation.mutate);
   const THROTTLE_MS = 15_000;
+
+  useEffect(() => {
+    updateLocationRef.current = updateLocationMutation.mutate;
+  }, [updateLocationMutation.mutate]);
 
   // Ubicación solo mientras el driver está online. No se rastrea offline.
   useEffect(() => {
     if (!driverId || !isTrackable) return;
+    if (!navigator.geolocation) return;
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const now = Date.now();
         if (now - lastUpdateRef.current < THROTTLE_MS) return;
         lastUpdateRef.current = now;
-        updateLocationMutation.mutate({
+        updateLocationRef.current({
           id: driverId,
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -129,14 +136,16 @@ export default function DriverHome() {
       { enableHighAccuracy: true, maximumAge: 30_000, timeout: 10_000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [driverId, isTrackable, updateLocationMutation]);
+  }, [driverId, isTrackable]);
 
   const earnings = earningsQuery.data ?? [];
   const todayKey = guayaquilDateKey(new Date());
   const todayEarnings = earnings
-    .filter((entry: any) => guayaquilDateKey(entry.createdAt ?? entry.date) === todayKey)
-    .reduce((sum: number, entry: any) => sum + Number(entry.amount), 0);
-  const totalDeliveries = earnings.length;
+    .filter((entry) => guayaquilDateKey(entry.createdAt ?? entry.date) === todayKey)
+    .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
+  const totalDeliveries = earnings.filter(
+    (entry) => (entry.type ?? "delivery_fee") === "delivery_fee",
+  ).length;
 
   const handleAcceptOrder = async (orderId: number) => {
     if (!driverId || activeOrder) return;
@@ -166,6 +175,10 @@ export default function DriverHome() {
       : isOnline
         ? "En línea · recibiendo pedidos"
         : "Desconectado · no recibes pedidos";
+
+  if (!driverId) {
+    return <DriverSessionMissing title="Pedidos" />;
+  }
 
   return (
     <DriverLayout

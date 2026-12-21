@@ -1,5 +1,6 @@
 import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery, merchantQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { commerces, products, orderItems, orders, orderCommerceStatus, users } from "@db/schema";
@@ -83,7 +84,9 @@ export const commerceRouter = createRouter({
       const prods = await db.select().from(products).where(eq(products.commerceId, input.id));
       return {
         ...commerce[0],
-        products: isOwner ? prods : prods.filter((product) => product.isAvailable === "yes"),
+        products: isOwner
+          ? prods
+          : prods.filter((product) => product.isAvailable === "yes" && !product.adminPaused),
       };
     }),
 
@@ -167,12 +170,14 @@ export const commerceRouter = createRouter({
           .string()
           .trim()
           .regex(/^-?\d{1,2}(\.\d{1,8})?$/, "Latitud inválida")
+          .refine((value) => value === "" || Math.abs(Number(value)) <= 90, "Latitud inválida")
           .optional()
           .or(z.literal("")),
         lng: z
           .string()
           .trim()
           .regex(/^-?\d{1,3}(\.\d{1,8})?$/, "Longitud inválida")
+          .refine((value) => value === "" || Math.abs(Number(value)) <= 180, "Longitud inválida")
           .optional()
           .or(z.literal("")),
       })
@@ -184,15 +189,27 @@ export const commerceRouter = createRouter({
       // Verificación estricta de propiedad anti-IDOR
       const existing = await db.select().from(commerces).where(eq(commerces.id, id));
       if (!existing[0] || existing[0].merchantUserId !== ctx.merchant.id) {
-        throw new Error("No tienes autorización para modificar este comercio");
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes autorización para modificar este comercio",
+        });
       }
 
-      const updateData: Record<string, any> = {};
-      for (const [key, val] of Object.entries(data)) {
-        if (val === undefined) continue;
-        if (val === "" && ["minOrder", "lat", "lng"].includes(key)) continue;
-        updateData[key] = key === "minOrder" ? Number(val).toFixed(2) : val;
+      const updateData: Partial<typeof commerces.$inferInsert> = {};
+      if (data.name !== undefined) updateData.name = data.name;
+      if (data.description !== undefined) updateData.description = data.description;
+      if (data.address !== undefined) updateData.address = data.address;
+      if (data.phone !== undefined) updateData.phone = data.phone;
+      if (data.logo !== undefined) updateData.logo = data.logo;
+      if (data.coverImage !== undefined) updateData.coverImage = data.coverImage;
+      if (data.minOrder !== undefined && data.minOrder !== "") {
+        updateData.minOrder = Number(data.minOrder).toFixed(2);
       }
+      if (data.deliveryTime !== undefined) updateData.deliveryTime = data.deliveryTime;
+      if (data.isOpen !== undefined) updateData.isOpen = data.isOpen;
+      if (data.openHours !== undefined) updateData.openHours = data.openHours;
+      if (data.lat !== undefined && data.lat !== "") updateData.lat = data.lat;
+      if (data.lng !== undefined && data.lng !== "") updateData.lng = data.lng;
       if (Object.keys(updateData).length > 0) {
         await db.update(commerces).set(updateData).where(eq(commerces.id, id));
       }
@@ -218,7 +235,10 @@ export const commerceRouter = createRouter({
         const commerce = rows[0];
         if (!commerce) return null;
         if (commerce.merchantUserId !== ctx.merchant.id) {
-          throw new Error("No tienes autorización para alterar el estado de este comercio");
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "No tienes autorización para alterar el estado de este comercio",
+          });
         }
 
         const newStatus = commerce.isOpen === "open" ? "closed" : "open";

@@ -21,7 +21,7 @@ export default function PartnerApplications() {
   const review = trpc.partner.review.useMutation();
 
   async function commit() {
-    if (!target) return;
+    if (!target || review.isPending) return;
     const { id, decision } = target;
     if (decision !== "reject" && !confirmed) return;
     setNotice("");

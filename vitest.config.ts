@@ -10,7 +10,7 @@ export default defineConfig({
       "@": path.resolve(templateRoot, "src"),
       "@contracts": path.resolve(templateRoot, "contracts"),
       "@db": path.resolve(templateRoot, "db"),
-      "@assets": path.resolve(templateRoot, "attached_assets"),
+      db: path.resolve(templateRoot, "db"),
     },
   },
   test: {
@@ -19,6 +19,7 @@ export default defineConfig({
       "contracts/**/*.test.ts",
       "server/**/*.test.ts",
       "src/**/*.test.ts",
+      "src/**/*.test.tsx",
       "api/**/*.test.ts",
       "api/**/*.spec.ts",
     ],

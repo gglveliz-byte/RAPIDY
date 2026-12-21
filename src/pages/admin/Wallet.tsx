@@ -24,6 +24,7 @@ function CollectionRules({ initial }: { initial: Record<string, string | null> }
   const utils = trpc.useUtils();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (save.isPending) return;
     const decimal = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(threshold.trim());
     const hours = Number(grace);
     if (!decimal || !grace.trim() || !Number.isInteger(hours) || hours < 0 || hours > 168) {
@@ -31,6 +32,10 @@ function CollectionRules({ initial }: { initial: Record<string, string | null> }
       return;
     }
     const cents = Number(decimal[1]) * 100 + Number((decimal[2] ?? "").padEnd(2, "0"));
+    if (cents > 10_000_000) {
+      toast.error("El umbral máximo es $100.000,00.");
+      return;
+    }
     if ((daily || cents > 0) && !bank.trim()) {
       toast.error("Configura la cuenta receptora antes de aplicar un vencimiento.");
       return;

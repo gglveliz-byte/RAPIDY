@@ -18,6 +18,7 @@ import { getOrderStatusMeta } from "@contracts/orderStatus";
 import { nextStop, point, type Point } from "@contracts/driverRoute";
 import { DeliveryMap } from "./DeliveryMap";
 import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 import { geocodeAddress } from "@/lib/geocoding";
 
 const orderSteps = [
@@ -33,13 +34,15 @@ export default function DriverOrder() {
   const navigate = useNavigate();
   const driverSession = useDriverSession();
   const driverId = driverSession?.id ?? null;
+  const orderId = Number(id);
+  const validOrderId = Number.isSafeInteger(orderId) && orderId > 0;
   const [gps, setGps] = useState<Point | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [overviewDelivery, setOverviewDelivery] = useState<Point | null>(null);
 
   const { data: order, isLoading, isError, refetch } = trpc.order.getById.useQuery(
-    { id: Number(id) },
-    { enabled: !!id }
+    { id: validOrderId ? orderId : 0 },
+    { enabled: validOrderId }
   );
   const { data: driverProfile } = trpc.driver.getById.useQuery(
     { id: driverId! },
@@ -73,11 +76,11 @@ export default function DriverOrder() {
   }, [order?.commerces, overviewDelivery]);
 
   const utils = trpc.useUtils();
-  useOrderEvents(Number(id), utils);
+  useOrderEvents(validOrderId ? orderId : undefined, utils);
 
   const updateStatusMutation = trpc.order.updateStatus.useMutation({
     onSuccess: () => {
-      utils.order.getById.invalidate({ id: Number(id) });
+      utils.order.getById.invalidate({ id: orderId });
       utils.driver.getEarnings.invalidate({ id: driverId! });
       utils.driver.getOrderHistory.invalidate({ limit: 50 });
       utils.driver.getActiveOrders.invalidate({ id: driverId! });
@@ -85,11 +88,16 @@ export default function DriverOrder() {
     },
   });
   const acceptOrderMutation = trpc.driver.acceptOrder.useMutation({
-    onSuccess: () => utils.order.getById.invalidate({ id: Number(id) }),
+    onSuccess: () => {
+      utils.order.getById.invalidate({ id: orderId });
+      utils.order.getAvailableForDriver.invalidate();
+      utils.driver.getActiveOrders.invalidate({ id: driverId! });
+      utils.driver.getById.invalidate({ id: driverId! });
+    },
   });
   const markCommercePickupMutation = trpc.driver.markCommercePickup.useMutation({
     onSuccess: () => {
-      utils.order.getById.invalidate({ id: Number(id) });
+      utils.order.getById.invalidate({ id: orderId });
       utils.driver.getActiveOrders.invalidate({ id: driverId! });
     },
     onError: (error) => toast.error(error.message || "No se pudo marcar el retiro."),
@@ -145,45 +153,59 @@ export default function DriverOrder() {
   ).toFixed(2);
 
   const handleAcceptOrder = async () => {
-    if (!id || !driverId) return;
+    if (!validOrderId || !driverId || acceptOrderMutation.isPending) return;
     try {
-      await acceptOrderMutation.mutateAsync({ orderId: Number(id) });
-      utils.order.getById.invalidate({ id: Number(id) });
+      await acceptOrderMutation.mutateAsync({ orderId });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo aceptar el pedido.");
     }
   };
 
   const handleMarkCommercePickup = async (commerceId: number) => {
-    if (!id || !driverId) return;
+    if (!validOrderId || !driverId || markCommercePickupMutation.isPending) return;
     try {
-      await markCommercePickupMutation.mutateAsync({ driverId, orderId: Number(id), commerceId });
+      await markCommercePickupMutation.mutateAsync({ driverId, orderId, commerceId });
     } catch {
       // El onError de la mutación ya muestra el mensaje y permite reintentar.
     }
   };
 
   const handleNextStep = async () => {
-    if (!id || !order) return;
+    if (!validOrderId || !order || updateStatusMutation.isPending) return;
     try {
       if (order.status === "picked_up") {
         await updateStatusMutation.mutateAsync({
-          id: Number(id),
+          id: orderId,
           status: "on_the_way",
           driverId: driverId || undefined,
         });
       } else if (order.status === "on_the_way") {
         await updateStatusMutation.mutateAsync({
-          id: Number(id),
+          id: orderId,
           status: "delivered",
           driverId: driverId || undefined,
         });
       }
-      utils.order.getById.invalidate({ id: Number(id) });
+      utils.order.getById.invalidate({ id: orderId });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar el pedido.");
     }
   };
+
+  if (!driverId) {
+    return <DriverSessionMissing title="Pedido" />;
+  }
+
+  if (!validOrderId) {
+    return (
+      <DriverLayout title="Pedido">
+        <section className="flex min-h-[55vh] flex-col items-center justify-center gap-4 px-5 text-center">
+          <h1 className="font-bold">Pedido no encontrado</h1>
+          <button type="button" className="rounded-xl border px-5 py-3" onClick={() => navigate("/driver")}>Volver a pedidos</button>
+        </section>
+      </DriverLayout>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -258,20 +280,24 @@ export default function DriverOrder() {
     if (order.status === "picked_up") {
       return (
         <button
+          type="button"
           onClick={handleNextStep}
-          className="h-11 flex-1 rounded-xl bg-brand text-[13px] font-bold text-zinc-950 transition-all hover:brightness-110 active:scale-[0.99]"
+          disabled={updateStatusMutation.isPending}
+          className="h-11 flex-1 rounded-xl bg-brand text-[13px] font-bold text-zinc-950 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
         >
-          Camino al cliente
+          {updateStatusMutation.isPending ? "Actualizando..." : "Camino al cliente"}
         </button>
       );
     }
     if (order.status === "on_the_way") {
       return (
         <button
+          type="button"
           onClick={handleNextStep}
-          className="h-11 flex-1 rounded-xl bg-brand text-[13px] font-bold text-zinc-950 transition-all hover:brightness-110 active:scale-[0.99]"
+          disabled={updateStatusMutation.isPending}
+          className="h-11 flex-1 rounded-xl bg-brand text-[13px] font-bold text-zinc-950 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
         >
-          Completar entrega
+          {updateStatusMutation.isPending ? "Actualizando..." : "Completar entrega"}
         </button>
       );
     }

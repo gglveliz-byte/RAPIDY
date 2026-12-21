@@ -1,46 +1,29 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
+import { usePWAInstall } from "@/hooks/usePWAInstall";
 
 export default function DownloadPartners() {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [installed, setInstalled] = useState(false);
-
-  useEffect(() => {
-    // Check if already in standalone mode
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      setInstalled(true);
-    }
-
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-
-    const installHandler = () => {
-      setInstalled(true);
-    };
-
-    window.addEventListener("beforeinstallprompt", handler);
-    window.addEventListener("appinstalled", installHandler);
-
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
-      window.removeEventListener("appinstalled", installHandler);
-    };
-  }, []);
+  const { canInstall, isInstalled, isIos, install } = usePWAInstall();
+  const [notice, setNotice] = useState("");
+  const [installing, setInstalling] = useState(false);
 
   const handleInstall = async () => {
-    if (!deferredPrompt) {
-      // Fallback if browser doesn't support beforeinstallprompt or it hasn't fired
-      alert("Para instalar la app, toca los tres puntos (menú) del navegador y selecciona 'Instalar aplicación' o 'Agregar a la pantalla principal'.");
+    if (installing) return;
+    if (!canInstall) {
+      setNotice(
+        isIos
+          ? "En Safari, toca Compartir y elige «Agregar a pantalla de inicio»."
+          : "Abre el menú del navegador y selecciona «Instalar aplicación» o «Agregar a la pantalla principal».",
+      );
       return;
     }
-
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-
-    if (outcome === "accepted") {
-      setDeferredPrompt(null);
+    setInstalling(true);
+    const outcome = await install();
+    setInstalling(false);
+    if (outcome === "dismissed") {
+      setNotice("Instalación cancelada. Puedes intentarlo de nuevo cuando quieras.");
+    } else if (outcome === "unavailable") {
+      setNotice("Este navegador no permite instalar la aplicación automáticamente. Usa el menú del navegador.");
     }
   };
 
@@ -56,7 +39,7 @@ export default function DownloadPartners() {
           RAPIDY <span className="text-gray-400">Socios</span>
         </h1>
         
-        {installed ? (
+        {isInstalled ? (
           <div className="flex flex-col items-center animate-in fade-in zoom-in duration-500">
             <CheckCircle2 className="w-16 h-16 text-[#2E7D32] mb-4" />
             <h2 className="text-xl font-semibold text-white mb-2">¡Instalación Exitosa!</h2>
@@ -71,12 +54,19 @@ export default function DownloadPartners() {
             </p>
             
             <button
-              onClick={handleInstall}
-              className="w-full h-14 bg-[#2E7D32] flex items-center justify-center gap-3 text-white font-semibold text-lg rounded-2xl shadow-lg hover:bg-[#1B5E20] active:scale-[0.98] transition-all touch-target border border-[#2E7D32]/20"
+              type="button"
+              onClick={() => void handleInstall()}
+              disabled={installing}
+              className="w-full h-14 bg-[#2E7D32] flex items-center justify-center gap-3 text-white font-semibold text-lg rounded-2xl shadow-lg hover:bg-[#1B5E20] active:scale-[0.98] transition-all touch-target border border-[#2E7D32]/20 disabled:opacity-50"
             >
               <Download className="w-6 h-6" />
-              Descargar App de Socios
+              {installing ? "Instalando…" : "Descargar App de Socios"}
             </button>
+            {notice && (
+              <p role="status" className="mt-4 text-sm text-gray-300">
+                {notice}
+              </p>
+            )}
           </>
         )}
       </div>

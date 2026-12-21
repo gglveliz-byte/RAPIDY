@@ -1,9 +1,11 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright-core";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const DRIVER_PHONE = process.env.E2E_DRIVER_PHONE || "0991234567";
 const DRIVER_PASSWORD = process.env.E2E_DRIVER_PASSWORD || "moto123";
 const CHROME =
@@ -17,6 +19,8 @@ function record(name, ok, detail = "") {
 }
 
 async function main() {
+  assertLocalTargets({ baseUrl: BASE_URL });
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para e2e-driver-smoke.");
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   const product = (
@@ -27,13 +31,22 @@ async function main() {
   const customer = (
     await pool.query("select id, phone from customers order by id limit 1")
   ).rows[0];
+  const driver = (
+    await pool.query(
+      "select id from drivers where phone = $1 or regexp_replace(phone, '\\D', '', 'g') = regexp_replace($1, '\\D', '', 'g') order by id limit 1",
+      [DRIVER_PHONE],
+    )
+  ).rows[0];
+  assert(product, "No hay productos para el comercio 1.");
+  assert(customer, "No hay clientes en la base de datos.");
+  assert(driver, `No existe un repartidor con teléfono ${DRIVER_PHONE}.`);
   const chatOrder = (
     await pool.query(
       `insert into orders
         (customer_id, driver_id, status, subtotal, delivery_fee, commission, total, payment_method, delivery_address, customer_phone)
-       values ($1, 1, 'on_the_way', '10.00', '2.50', '1.00', '12.50', 'cash', 'Dirección chat driver', '0999999999')
+       values ($1, $2, 'on_the_way', '10.00', '2.50', '1.00', '12.50', 'cash', 'Dirección chat driver', '0999999999')
        returning id`,
-      [customer.id],
+      [customer.id, driver.id],
     )
   ).rows[0];
   await pool.query(

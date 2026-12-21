@@ -2,9 +2,11 @@ import "dotenv/config";
 import fs from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright-core";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const PHONE = "+593 99 123 4567";
+const OTP_PHONE = PHONE.replace(/\D/g, "");
 const CHROME = process.env.CHROME_PATH || `${process.env.LOCALAPPDATA}\\ms-playwright\\chromium-1248\\chrome-win64\\chrome.exe`;
 const SHOT_DIR = "test-flow-screenshots/rapidy-audit";
 
@@ -28,9 +30,11 @@ async function waitForAnyText(page, texts, timeout = 15000) {
 }
 
 async function main() {
+  assertLocalTargets({ baseUrl: BASE_URL });
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para e2e-smoke.");
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  await pool.query("DELETE FROM otp_verifications");
+  await pool.query("DELETE FROM otp_verifications WHERE phone = $1", [OTP_PHONE]);
   await pool.query("DELETE FROM chat_messages WHERE message LIKE 'Mensaje de prueba E2E%'");
 
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
@@ -179,10 +183,14 @@ async function main() {
     assert(criticalErrors.length === 0, `Errores de página: ${criticalErrors.slice(0, 3).join(" | ")}`);
     record("Sin errores de página", true);
   } finally {
-    await browser.close();
-    await pool.query("DELETE FROM otp_verifications");
-    await pool.query("DELETE FROM chat_messages WHERE message LIKE 'Mensaje de prueba E2E%'");
-    await pool.end();
+    await browser.close().catch(() => {});
+    await pool
+      .query("DELETE FROM otp_verifications WHERE phone = $1", [OTP_PHONE])
+      .catch(() => {});
+    await pool
+      .query("DELETE FROM chat_messages WHERE message LIKE 'Mensaje de prueba E2E%'")
+      .catch(() => {});
+    await pool.end().catch(() => {});
   }
 
   const failed = results.filter((result) => !result.ok);

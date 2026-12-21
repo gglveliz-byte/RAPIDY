@@ -6,19 +6,22 @@ import { TRPCProvider } from "@/providers/trpc"
 import { CartProvider } from "@/hooks/useCart"
 import { CustomerSessionProvider } from "@/hooks/useCustomerSession"
 import { Toaster } from "@/components/ui/sonner"
+import { ErrorBoundary } from "@/components/ErrorBoundary"
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <TRPCProvider>
-        <CartProvider>
-          <CustomerSessionProvider>
-            <App />
-            <Toaster />
-          </CustomerSessionProvider>
-        </CartProvider>
-      </TRPCProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <TRPCProvider>
+          <CartProvider>
+            <CustomerSessionProvider>
+              <App />
+              <Toaster />
+            </CustomerSessionProvider>
+          </CartProvider>
+        </TRPCProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 )

@@ -41,17 +41,37 @@ function getPromptServerSnapshot() {
   return null;
 }
 
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferredPrompt = event as BeforeInstallPromptEvent;
-    emitPromptChange();
-  });
+function handleBeforeInstallPrompt(event: Event) {
+  event.preventDefault();
+  deferredPrompt = event as BeforeInstallPromptEvent;
+  emitPromptChange();
+}
 
-  window.addEventListener("appinstalled", () => {
-    deferredPrompt = null;
-    emitPromptChange();
-  });
+function handleAppInstalled() {
+  deferredPrompt = null;
+  emitPromptChange();
+}
+
+function attachPromptListeners() {
+  if (typeof window === "undefined") return;
+  window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+  window.addEventListener("appinstalled", handleAppInstalled);
+}
+
+export function detachPromptListeners() {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.removeEventListener("appinstalled", handleAppInstalled);
+  }
+  deferredPrompt = null;
+  emitPromptChange();
+}
+
+if (typeof window !== "undefined") {
+  attachPromptListeners();
+}
+if (import.meta.hot) {
+  import.meta.hot.dispose(detachPromptListeners);
 }
 
 function readStorage(key: string): string | null {

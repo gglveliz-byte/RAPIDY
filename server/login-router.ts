@@ -5,6 +5,7 @@ import { getDb } from "./queries/connection";
 import { users, drivers, commerces, customers } from "@db/schema";
 import { eq, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import * as cookie from "cookie";
 import { env } from "./lib/env";
 import {
   setAdminCookie,
@@ -22,6 +23,8 @@ import {
   verifyMerchantRefreshTokenPayload,
 } from "./merchant-auth";
 import { clearCustomerCookies, setCustomerCookies, verifyRefreshTokenPayload } from "./customer-auth";
+import { revokeDriverSession } from "./lib/driver-assignment";
+import { getClientIp } from "./lib/client-ip";
 
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 8;
@@ -39,9 +42,7 @@ const loginAttempts = new Map<string, LoginAttempt>();
 const DUMMY_HASH = bcrypt.hashSync("rapidy-dummy-password", 10);
 
 function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return req.headers.get("x-real-ip") || "local";
+  return getClientIp(req) ?? "local";
 }
 
 function loginKey(req: Request, identifier: string): string {
@@ -63,26 +64,35 @@ function assertLoginAllowed(key: string) {
   }
 }
 
+function pruneLoginAttempts(now: number) {
+  if (loginAttempts.size <= LOGIN_MAX_ENTRIES) return;
+  for (const [entryKey, entry] of loginAttempts) {
+    if ((entry.blockedUntil ?? 0) <= now && now - entry.firstAt > LOGIN_WINDOW_MS) {
+      loginAttempts.delete(entryKey);
+    }
+  }
+  // Si un atacante llena el mapa con claves nuevas antes de que expiren,
+  // acotamos la memoria descartando las entradas más antiguas.
+  while (loginAttempts.size > LOGIN_MAX_ENTRIES) {
+    const oldest = loginAttempts.keys().next().value;
+    if (oldest === undefined) break;
+    loginAttempts.delete(oldest);
+  }
+}
+
 function recordLoginFailure(key: string) {
   const now = Date.now();
   const current = loginAttempts.get(key);
   if (!current || now - current.firstAt > LOGIN_WINDOW_MS) {
     loginAttempts.set(key, { count: 1, firstAt: now });
-    return;
-  }
-  current.count += 1;
-  if (current.count >= LOGIN_MAX_FAILURES) {
-    current.blockedUntil = now + LOGIN_BLOCK_MS;
-  }
-  loginAttempts.set(key, current);
-
-  if (loginAttempts.size > LOGIN_MAX_ENTRIES) {
-    for (const [entryKey, entry] of loginAttempts) {
-      if ((entry.blockedUntil ?? 0) < now && now - entry.firstAt > LOGIN_WINDOW_MS) {
-        loginAttempts.delete(entryKey);
-      }
+  } else {
+    current.count += 1;
+    if (current.count >= LOGIN_MAX_FAILURES) {
+      current.blockedUntil = now + LOGIN_BLOCK_MS;
     }
+    loginAttempts.set(key, current);
   }
+  pruneLoginAttempts(now);
 }
 
 function clearLoginFailures(key: string) {
@@ -94,17 +104,22 @@ export async function seedAdminUser() {
 
   // 1. Admin
   if (env.adminEmail && env.adminPassword) {
-    const existing = await db.select().from(users).where(eq(users.email, env.adminEmail));
+    const adminEmail = env.adminEmail.trim().toLowerCase();
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${adminEmail}`)
+      .limit(1);
     if (existing.length === 0) {
       const hash = await bcrypt.hash(env.adminPassword, 10);
       await db.insert(users).values({
         unionId: env.ownerUnionId || "admin-local",
         name: env.adminName,
-        email: env.adminEmail,
+        email: adminEmail,
         passwordHash: hash,
         role: "admin",
       });
-      console.log("[seed] Admin user created:", env.adminEmail);
+      console.log("[seed] Admin user created:", adminEmail);
     }
   }
 
@@ -162,17 +177,21 @@ export async function seedAdminUser() {
   } catch (err) {
     console.warn("[seed] Advertencia al verificar repartidor de prueba:", err);
   }
-
-
 }
+
+const loginCredentialsSchema = z
+  .object({
+    email: z.string().trim().email().optional(),
+    phone: z.string().trim().min(6).max(30).optional(),
+    password: z.string().min(1, "Contraseña requerida").max(200),
+  })
+  .refine((value) => Boolean(value.email) !== Boolean(value.phone), {
+    message: "Ingresa correo o teléfono, no ambos.",
+  });
 
 export const loginRouter = createRouter({
   login: publicQuery
-    .input(z.object({
-      email: z.string().email().optional(),
-      phone: z.string().optional(),
-      password: z.string().min(1, "Contraseña requerida").max(200),
-    }))
+    .input(loginCredentialsSchema)
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const identifier = input.email?.trim().toLowerCase()
@@ -197,9 +216,18 @@ export const loginRouter = createRouter({
           // Un solo rol profesional activo por navegador. La sesión de
           // cliente es independiente y no se toca aquí.
           if (user.role === "admin") {
-            clearDriverCookies(ctx.resHeaders);
-            clearMerchantCookie(ctx.resHeaders);
-            await setAdminCookie(ctx.resHeaders, ctx.req.headers, user.id);
+            clearDriverCookies(ctx.resHeaders, ctx.req.headers);
+            clearMerchantCookie(ctx.resHeaders, ctx.req.headers);
+            const admin = await setAdminCookie(
+              ctx.resHeaders,
+              ctx.req.headers,
+              user.id,
+              user.sessionVersion ?? 0,
+            );
+            if (!admin) {
+              recordLoginFailure(attemptKey);
+              return { success: false, message: "Credenciales inválidas" };
+            }
           } else {
             const ownedCommerces = await db
               .select({ status: commerces.status })
@@ -215,9 +243,14 @@ export const loginRouter = createRouter({
                 message: "Tu comercio fue desactivado. Contacta a la administración.",
               };
             }
-            clearAdminCookie(ctx.resHeaders);
-            clearDriverCookies(ctx.resHeaders);
-            const merchant = await setMerchantCookie(ctx.resHeaders, ctx.req.headers, user.id);
+            clearAdminCookie(ctx.resHeaders, ctx.req.headers);
+            clearDriverCookies(ctx.resHeaders, ctx.req.headers);
+            const merchant = await setMerchantCookie(
+              ctx.resHeaders,
+              ctx.req.headers,
+              user.id,
+              user.sessionVersion ?? 0,
+            );
             if (!merchant) {
               recordLoginFailure(attemptKey);
               return { success: false, message: "Credenciales inválidas" };
@@ -226,14 +259,19 @@ export const loginRouter = createRouter({
 
           clearLoginFailures(attemptKey);
           await db.update(users).set({ lastSignInAt: new Date() }).where(eq(users.id, user.id));
-          const result: any = {
+          const result: {
+            success: true;
+            role: "admin" | "merchant";
+            user: { id: number; name: string | null; email: string | null; role: string; commerceId?: number };
+            commerceId?: number;
+          } = {
             success: true,
             role: user.role,
             user: { id: user.id, name: user.name, email: user.email, role: user.role },
           };
           if (user.role === "merchant") {
             const commerceResult = await db
-              .select()
+              .select({ id: commerces.id })
               .from(commerces)
               .where(eq(commerces.merchantUserId, user.id))
               .orderBy(commerces.id)
@@ -285,9 +323,14 @@ export const loginRouter = createRouter({
         const valid = await bcrypt.compare(input.password, driver?.passwordHash ?? DUMMY_HASH);
         if (driver && driver.passwordHash && valid) {
           clearLoginFailures(attemptKey);
-          clearAdminCookie(ctx.resHeaders);
-          clearMerchantCookie(ctx.resHeaders);
-          const session = await setDriverCookies(ctx.resHeaders, ctx.req.headers, driver.id);
+          clearAdminCookie(ctx.resHeaders, ctx.req.headers);
+          clearMerchantCookie(ctx.resHeaders, ctx.req.headers);
+          const session = await setDriverCookies(
+            ctx.resHeaders,
+            ctx.req.headers,
+            driver.id,
+            driver.sessionVersion ?? 0,
+          );
           if (!session) {
             recordLoginFailure(attemptKey);
             return { success: false, message: "Credenciales inválidas" };
@@ -349,36 +392,38 @@ export const loginRouter = createRouter({
       const scope = input?.scope ?? "all";
       const db = getDb();
 
+      if ((scope === "all" || scope === "driver") && ctx.driver) {
+        await revokeDriverSession(ctx.driver.id);
+        clearDriverCookies(ctx.resHeaders, ctx.req.headers);
+      }
       if ((scope === "all" || scope === "admin") && ctx.admin) {
         await db
           .update(users)
-          .set({ sessionVersion: sql`coalesce(${users.sessionVersion}, 0) + 1` })
-          .where(eq(users.id, ctx.admin.id));
-        clearAdminCookie(ctx.resHeaders);
-      }
-      if ((scope === "all" || scope === "driver") && ctx.driver) {
-        await db
-          .update(drivers)
           .set({
-            status: "offline",
             fcmToken: null,
-            sessionVersion: sql`coalesce(${drivers.sessionVersion}, 0) + 1`,
+            sessionVersion: sql`coalesce(${users.sessionVersion}, 0) + 1`,
           })
-          .where(eq(drivers.id, ctx.driver.id));
-        clearDriverCookies(ctx.resHeaders);
+          .where(eq(users.id, ctx.admin.id));
+        clearAdminCookie(ctx.resHeaders, ctx.req.headers);
       }
       if ((scope === "all" || scope === "merchant") && ctx.merchant) {
         await db
           .update(users)
-          .set({ sessionVersion: sql`coalesce(${users.sessionVersion}, 0) + 1` })
+          .set({
+            fcmToken: null,
+            sessionVersion: sql`coalesce(${users.sessionVersion}, 0) + 1`,
+          })
           .where(eq(users.id, ctx.merchant.id));
-        clearMerchantCookie(ctx.resHeaders);
+        clearMerchantCookie(ctx.resHeaders, ctx.req.headers);
       }
       if (scope === "all" || scope === "customer") {
         if (ctx.customer) {
           await db
             .update(customers)
-            .set({ sessionVersion: sql`coalesce(${customers.sessionVersion}, 0) + 1` })
+            .set({
+              fcmToken: null,
+              sessionVersion: sql`coalesce(${customers.sessionVersion}, 0) + 1`,
+            })
             .where(eq(customers.id, ctx.customer.id));
         }
         clearCustomerCookies(ctx.resHeaders, ctx.req.headers);
@@ -387,13 +432,7 @@ export const loginRouter = createRouter({
     }),
 
   refresh: publicQuery.mutation(async ({ ctx }) => {
-    const raw = ctx.req.headers.get("cookie") || "";
-    const cookies = Object.fromEntries(
-      raw.split(";").filter(Boolean).map(c => {
-        const [k, ...v] = c.trim().split("=");
-        return [decodeURIComponent(k), decodeURIComponent(v.join("="))];
-      })
-    );
+    const cookies = cookie.parse(ctx.req.headers.get("cookie") || "");
 
     // Try admin refresh
     const adminRefresh = cookies["quickgo_admin_refresh"];
@@ -406,11 +445,15 @@ export const loginRouter = createRouter({
         if (
           admin &&
           admin.role === "admin" &&
-          (payload.sessionVersion === null ||
-            (admin.sessionVersion ?? 0) === payload.sessionVersion)
+          (admin.sessionVersion ?? 0) === payload.sessionVersion
         ) {
-          await setAdminCookie(ctx.resHeaders, ctx.req.headers, admin.id);
-          return { success: true, role: "admin" };
+          const session = await setAdminCookie(
+            ctx.resHeaders,
+            ctx.req.headers,
+            admin.id,
+            payload.sessionVersion,
+          );
+          if (session) return { success: true, role: "admin" };
         }
       }
     }
@@ -423,12 +466,13 @@ export const loginRouter = createRouter({
         const db = getDb();
         const rows = await db.select().from(drivers).where(eq(drivers.id, payload.driverId));
         const driver = rows[0];
-        if (
-          driver &&
-          (payload.sessionVersion === null ||
-            (driver.sessionVersion ?? 0) === payload.sessionVersion)
-        ) {
-          const session = await setDriverCookies(ctx.resHeaders, ctx.req.headers, driver.id);
+        if (driver && (driver.sessionVersion ?? 0) === payload.sessionVersion) {
+          const session = await setDriverCookies(
+            ctx.resHeaders,
+            ctx.req.headers,
+            driver.id,
+            payload.sessionVersion,
+          );
           if (session) return { success: true, role: "driver" };
         }
       }
@@ -445,10 +489,14 @@ export const loginRouter = createRouter({
         if (
           merchant &&
           merchant.role === "merchant" &&
-          (payload.sessionVersion === null ||
-            (merchant.sessionVersion ?? 0) === payload.sessionVersion)
+          (merchant.sessionVersion ?? 0) === payload.sessionVersion
         ) {
-          const session = await setMerchantCookie(ctx.resHeaders, ctx.req.headers, merchant.id);
+          const session = await setMerchantCookie(
+            ctx.resHeaders,
+            ctx.req.headers,
+            merchant.id,
+            payload.sessionVersion,
+          );
           if (session) return { success: true, role: "merchant" };
         }
       }
@@ -457,7 +505,7 @@ export const loginRouter = createRouter({
     // Try customer refresh
     const customerRefresh = cookies["refresh_token"];
     if (customerRefresh) {
-      const payload = await verifyRefreshTokenPayload(decodeURIComponent(customerRefresh));
+      const payload = await verifyRefreshTokenPayload(customerRefresh);
       if (payload) {
         const db = getDb();
         const rows = await db.select().from(customers).where(eq(customers.id, payload.customerId));
@@ -467,8 +515,13 @@ export const loginRouter = createRouter({
           !customer.deletedAt &&
           (customer.sessionVersion ?? 0) === payload.sessionVersion
         ) {
-          await setCustomerCookies(ctx.resHeaders, ctx.req.headers, customer.id);
-          return { success: true, role: "customer" };
+          const session = await setCustomerCookies(
+            ctx.resHeaders,
+            ctx.req.headers,
+            customer.id,
+            payload.sessionVersion,
+          );
+          if (session) return { success: true, role: "customer" };
         }
       }
     }

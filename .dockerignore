@@ -23,10 +23,17 @@ firebase-adminsdk.json
 .DS_Store
 Thumbs.db
 
+# Respaldos y datos locales
+backups
+*.dump
+*.sql.gz
+
 # Capturas, pruebas y basura
 screenshots
 test-flow-screenshots
 .playwright-mcp
+.freebuff
+.tmp-devlogs
 playwright-report
 test-results
 *.log

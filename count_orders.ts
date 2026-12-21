@@ -1,23 +1,36 @@
-import { getDb } from "./server/queries/connection";
+import { closeDb, getDb } from "./server/queries/connection";
 import { orders } from "./db/schema";
 import "dotenv/config";
-import { sql } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 
 async function run() {
   const db = getDb();
-  
-  const allOrders = await db.select().from(orders);
-  console.log(`Total orders in DB: ${allOrders.length}`);
-  
-  if (allOrders.length > 0) {
-    console.log("Sample order IDs:", allOrders.slice(0, 5).map(o => o.id));
+
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(orders);
+  console.log(`Total orders in DB: ${count}`);
+
+  if (count > 0) {
+    const sample = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .orderBy(desc(orders.id))
+      .limit(5);
+    console.log("Sample order IDs:", sample.map((order) => order.id));
   } else {
-    // Check if there are orders in another schema or if the table is really empty
-    const res = await db.execute(sql`SELECT count(*) FROM orders;`);
+    const res = await db.execute(sql`SELECT count(*)::int AS count FROM orders`);
     console.log("Raw count from table:", res.rows[0]);
   }
-
-  process.exit(0);
 }
 
-run().catch(console.error);
+run()
+  .then(async () => {
+    await closeDb();
+    process.exit(0);
+  })
+  .catch(async (error) => {
+    console.error(error);
+    await closeDb().catch(() => {});
+    process.exit(1);
+  });

@@ -44,6 +44,7 @@ export default function CustomerLogin() {
 
   const requestCode = async (event?: React.FormEvent) => {
     event?.preventDefault();
+    if (loading) return;
     setError("");
     const validPhone = parsePhone(phone);
     if (!validPhone) {
@@ -56,6 +57,7 @@ export default function CustomerLogin() {
         phone: validPhone.number,
         purpose: "login",
       });
+      setPhone(validPhone.number);
       setOtpId(result.otpId);
       setDevCode(result.devCode ?? "");
       setCode("");
@@ -71,6 +73,7 @@ export default function CustomerLogin() {
 
   const verifyCode = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
     const cleanCode = code.replace(/\D/g, "");
     if (cleanCode.length < 4) {

@@ -7,7 +7,7 @@
  * Sistema de Diseño: Dark Velvet (#0E0E12), fondo #F7F7FA, acentos Flame Orange (#FF6A00) y botones rose-600.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   ArrowLeft,
@@ -59,9 +59,15 @@ export default function DeleteAccount() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [showFaq, setShowFaq] = useState<string | null>("sri");
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!form.fullName.trim() || !form.phone.trim() || !form.confirmCheck) return;
     const phone = parsePhone(form.phone);
     if (!phone) { setError("Ingresa el celular registrado con su código de país."); return; }
@@ -74,7 +80,7 @@ export default function DeleteAccount() {
         ticketId?: string;
         requestedAt?: string;
       }>("customer.requestDeletion", {
-        phone: form.phone.trim(),
+        phone: phone.number,
         fullName: form.fullName.trim(),
         role: form.role,
         reason: `${form.reasonCategory}${
@@ -104,11 +110,12 @@ export default function DeleteAccount() {
   };
 
   const handleCopyTicket = (ticket: string) => {
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(ticket);
+    if (!navigator?.clipboard?.writeText) return;
+    void navigator.clipboard.writeText(ticket).then(() => {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    }).catch(() => { /* portapapeles no disponible */ });
   };
 
   return (

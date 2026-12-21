@@ -61,7 +61,23 @@ function groupMessagesByDate(messages: any[]) {
 export default function Chat() {
   const { orderId } = useParams<{ orderId: string }>();
   const { customer } = useCustomerSession();
+  const navigate = useNavigate();
   const chatOrderId = Number(orderId);
+  const validOrderId = Number.isSafeInteger(chatOrderId) && chatOrderId > 0;
+  if (!validOrderId) {
+    return (
+      <div className="mobile-container flex min-h-screen flex-col items-center justify-center gap-3 bg-surface px-6 text-center dark:bg-[#0E0E12]">
+        <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">Pedido no encontrado</p>
+        <button
+          type="button"
+          onClick={() => navigate("/home", { replace: true })}
+          className="h-11 rounded-xl bg-brand px-5 text-xs font-bold text-zinc-950"
+        >
+          Volver al inicio
+        </button>
+      </div>
+    );
+  }
   return <CustomerOrderChat key={`${customer?.id ?? "guest"}:${chatOrderId}`} chatOrderId={chatOrderId} customer={customer} />;
 }
 
@@ -71,7 +87,9 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
   const { data: messages, loading, error, refresh } = useChatMessages(chatOrderId, "customer");
   const sendChat = useSendChatMessage(chatOrderId);
   const utils = trpc.useUtils();
-  const { connected } = useOrderEvents(chatOrderId || undefined, utils);
+  const { connected } = useOrderEvents(chatOrderId, utils);
+  const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
 
   const draftKey = customer && Number.isSafeInteger(chatOrderId) && chatOrderId > 0
     ? `rapidy:chat-draft:${customer.id}:${chatOrderId}` : null;
@@ -112,8 +130,10 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
 
   const handleSend = async (rawMessage: string) => {
     const message = rawMessage.trim();
-    if (!message || !customer || !chatOrderId) return;
+    if (!message || !customer || !chatOrderId || sendingRef.current) return;
 
+    sendingRef.current = true;
+    setSending(true);
     const temporaryId = createTemporaryMessageId();
     const optimisticMessage: OptimisticMessage = {
       id: temporaryId,
@@ -145,12 +165,16 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
         )
       );
       toast.error(err?.message || "No pudimos enviar el mensaje.");
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
   };
 
   const retryMessage = (message: OptimisticMessage) => {
+    if (sendingRef.current) return;
     setOptimistic((previous) => previous.filter((item) => item.id !== message.id));
-    handleSend(message.message);
+    void handleSend(message.message);
   };
 
   const grouped = groupMessagesByDate(allMessages);
@@ -312,8 +336,10 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
         {quickMessages.map((quickMessage) => (
           <button
             key={quickMessage}
-            onClick={() => handleSend(quickMessage)}
-            className="min-h-[36px] px-3 py-1.5 bg-zinc-100/90 dark:bg-[#1E1E24] hover:bg-orange-50 dark:hover:bg-brand/15 hover:text-brand dark:hover:text-brand hover:border-orange-200 dark:hover:border-brand/30 border border-zinc-200/70 dark:border-white/10 rounded-full text-xs text-zinc-700 dark:text-zinc-300 whitespace-nowrap active:scale-95 transition-all shadow-2xs cursor-pointer font-medium"
+            type="button"
+            disabled={sending || sendChat.isPending}
+            onClick={() => void handleSend(quickMessage)}
+            className="min-h-[36px] px-3 py-1.5 bg-zinc-100/90 dark:bg-[#1E1E24] hover:bg-orange-50 dark:hover:bg-brand/15 hover:text-brand dark:hover:text-brand hover:border-orange-200 dark:hover:border-brand/30 border border-zinc-200/70 dark:border-white/10 rounded-full text-xs text-zinc-700 dark:text-zinc-300 whitespace-nowrap active:scale-95 transition-all shadow-2xs cursor-pointer font-medium disabled:opacity-40"
           >
             {quickMessage}
           </button>
@@ -329,7 +355,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              handleSend(text);
+              if (!sendingRef.current) void handleSend(text);
             }
           }}
           maxLength={2000}
@@ -338,8 +364,9 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
           className="flex-1 h-11 px-4 bg-zinc-100 dark:bg-[#1E1E24] border border-zinc-200/80 dark:border-white/15 rounded-2xl text-xs sm:text-sm text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand/20 font-medium"
         />
         <button
-          onClick={() => handleSend(text)}
-          disabled={!text.trim()}
+          type="button"
+          onClick={() => void handleSend(text)}
+          disabled={!text.trim() || sending || sendChat.isPending}
           className="w-11 h-11 bg-brand hover:bg-brand-strong text-white rounded-2xl flex items-center justify-center active:scale-90 disabled:opacity-40 transition-all shrink-0 shadow-md shadow-brand/25 cursor-pointer"
           aria-label="Enviar mensaje"
         >

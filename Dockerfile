@@ -4,7 +4,7 @@
 # Build: instala dependencias y compila cliente (Vite) + servidor
 # (esbuild). El resultado es dist/public + dist/boot.js.
 # ─────────────────────────────────────────────────────────────
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
 
@@ -32,7 +32,7 @@ RUN npm prune --omit=dev
 # Runtime: solo artefactos compilados + dependencias de producción.
 # Usuario no root (uid/gid 1001).
 # ─────────────────────────────────────────────────────────────
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 
 WORKDIR /app
 

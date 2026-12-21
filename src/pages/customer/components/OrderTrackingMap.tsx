@@ -220,6 +220,7 @@ export function OrderTrackingMap({
       const lat = startLat + (newLat - startLat) * ease;
       const lng = startLng + (newLng - startLng) * ease;
       marker.setLatLng([lat, lng]);
+      prevDriverPosRef.current = { lat, lng };
 
       if (t < 1) {
         animFrameRef.current = requestAnimationFrame(step);

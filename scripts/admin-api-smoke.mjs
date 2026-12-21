@@ -1,7 +1,11 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import pg from "pg";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+const ORIGIN = new URL(BASE_URL).origin;
+const REQUEST_TIMEOUT_MS = 20_000;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const MERCHANT_EMAIL = process.env.E2E_MERCHANT_EMAIL || "comercio@test.com";
@@ -31,9 +35,11 @@ async function post(path, input, jar) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      Origin: ORIGIN,
       ...(jar ? { cookie: cookieHeader(jar) } : {}),
     },
     body: JSON.stringify({ json: input }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   const text = await response.text();
@@ -48,7 +54,10 @@ async function post(path, input, jar) {
 async function get(path, input, jar) {
   const response = await fetch(
     `${BASE_URL}/api/trpc/${path}?input=${encodeURIComponent(JSON.stringify({ json: input ?? {} }))}`,
-    { headers: jar ? { cookie: cookieHeader(jar) } : {} },
+    {
+      headers: jar ? { cookie: cookieHeader(jar) } : {},
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
   );
   jarFrom(response, jar);
   const text = await response.text();
@@ -136,13 +145,16 @@ async function main() {
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
     throw new Error("Faltan ADMIN_EMAIL / ADMIN_PASSWORD en el entorno.");
   }
+  assertLocalTargets({ baseUrl: BASE_URL });
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para admin-api-smoke.");
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  pool.on("error", (error) => console.error("DB pool error:", error.message));
   const adminJar = new Map();
   const createdOrders = [];
   const createdMerchantIds = [];
   let originalCommerceRate = "10.00";
   let originalProductState = null;
-  let originalDriverStatus = "online";
+  let originalDriver = null;
   let originalSettings = {};
 
   try {
@@ -160,13 +172,14 @@ async function main() {
     const logout = await post("login.logout", { scope: "admin" }, logoutJar);
     const oldCheckResponse = await fetch(
       `${BASE_URL}/api/trpc/login.checkAuth?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`,
-      { headers: { cookie: oldCookie } },
+      { headers: { cookie: oldCookie }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
     );
     const oldCheck = await oldCheckResponse.json();
     const oldRefreshResponse = await fetch(`${BASE_URL}/api/trpc/login.refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie: oldCookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, cookie: oldCookie },
       body: JSON.stringify({ json: {} }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const oldRefresh = await oldRefreshResponse.json();
     record(
@@ -366,21 +379,25 @@ async function main() {
     );
 
     // La comisión del driver se congela al asignar, no al entregar.
+    const driverRow = (
+      await pool.query("select id, status, commission_rate from drivers order by id limit 1")
+    ).rows[0];
+    if (!driverRow) throw new Error("No hay repartidores en la base de datos.");
+    originalDriver = driverRow;
     const driverCommissionOrderId = await insertOrder(pool, {
       status: "on_the_way",
       commerces: [1],
-      driverId: 1,
+      driverId: driverRow.id,
       pickedUpCommerceIds: [1],
     });
     createdOrders.push(driverCommissionOrderId);
     await pool.query(
-      "update orders set driver_commission_rate = '75.00' where id = $1",
-      [driverCommissionOrderId],
+      "update orders set driver_commission_rate = $1 where id = $2",
+      [driverRow.commission_rate, driverCommissionOrderId],
     );
-    const driverRateRow = (
-      await pool.query("select commission_rate from drivers where id = 1")
-    ).rows[0];
-    await pool.query("update drivers set commission_rate = '50.00' where id = 1");
+    await pool.query("update drivers set commission_rate = '50.00' where id = $1", [
+      driverRow.id,
+    ]);
     const driverCommissionDelivery = await post(
       "admin.updateOrderStatus",
       { id: driverCommissionOrderId, status: "delivered" },
@@ -392,8 +409,9 @@ async function main() {
         [driverCommissionOrderId],
       )
     ).rows[0];
-    await pool.query("update drivers set commission_rate = $1 where id = 1", [
-      driverRateRow.commission_rate,
+    await pool.query("update drivers set commission_rate = $1 where id = $2", [
+      driverRow.commission_rate,
+      driverRow.id,
     ]);
     record(
       "Ganancia usa comisión congelada al asignar",
@@ -403,10 +421,6 @@ async function main() {
     );
 
     // Asignación a driver offline
-    const driverRow = (
-      await pool.query("select id, status from drivers order by id limit 1")
-    ).rows[0];
-    originalDriverStatus = driverRow.status;
     await pool.query("update drivers set status = 'offline' where id = $1", [driverRow.id]);
     const assignOrderId = await insertOrder(pool, { status: "ready_for_pickup", commerces: [1] });
     createdOrders.push(assignOrderId);
@@ -421,7 +435,7 @@ async function main() {
       errorMessage(offlineAssign),
     );
     await pool.query("update drivers set status = $1 where id = $2", [
-      originalDriverStatus,
+      driverRow.status,
       driverRow.id,
     ]);
 
@@ -560,19 +574,6 @@ async function main() {
       topProducts.status === 200 && Array.isArray(payload(topProducts)),
     );
 
-    // Restaurar settings y comisión
-    if (originalSettings.delivery_fee !== undefined) {
-      await post(
-        "admin.updateSettingsBulk",
-        {
-          settings: [
-            { key: "delivery_fee", value: originalSettings.delivery_fee || "2.50" },
-            { key: "min_order_amount", value: originalSettings.min_order_amount || "5.00" },
-          ],
-        },
-        adminJar,
-      );
-    }
   } finally {
     for (const orderId of createdOrders) {
       await pool.query("delete from driver_earnings where order_id = $1", [orderId]).catch(() => {});
@@ -593,10 +594,19 @@ async function main() {
         ],
       ).catch(() => {});
     }
-    if (originalDriverStatus) {
-      await pool.query("update drivers set status = $1 where id = 1", [
-        originalDriverStatus,
-      ]).catch(() => {});
+    if (originalDriver) {
+      await pool.query(
+        "update drivers set status = $1, commission_rate = $2 where id = $3",
+        [originalDriver.status, originalDriver.commission_rate, originalDriver.id],
+      ).catch(() => {});
+    }
+    for (const key of ["delivery_fee", "min_order_amount"]) {
+      if (originalSettings[key] !== undefined) {
+        await pool.query(
+          "update app_settings set value = $1, updated_at = now() where key = $2",
+          [originalSettings[key], key],
+        ).catch(() => {});
+      }
     }
     for (const userId of createdMerchantIds) {
       await pool.query("delete from products where commerce_id in (select id from commerces where merchant_user_id = $1)", [userId]).catch(() => {});

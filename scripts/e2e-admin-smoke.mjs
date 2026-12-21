@@ -1,9 +1,11 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright-core";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const CHROME =
@@ -20,6 +22,8 @@ async function main() {
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
     throw new Error("Faltan ADMIN_EMAIL / ADMIN_PASSWORD en el entorno.");
   }
+  assertLocalTargets({ baseUrl: BASE_URL });
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para e2e-admin-smoke.");
   fs.mkdirSync(SHOT_DIR, { recursive: true });
 
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });

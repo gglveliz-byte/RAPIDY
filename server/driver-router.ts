@@ -2,13 +2,15 @@ import { assertWalletCanAccept } from "./lib/driver-wallet";
 import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import * as cookie from "cookie";
 import { createRouter, publicQuery, driverQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { commerces, drivers, driverEarnings, orders, orderItems, orderStatusHistory, orderCommerceStatus } from "@db/schema";
 import { nextStop } from "@contracts/driverRoute";
 import { driverRoadRoute } from "./lib/driverRouting";
-import { eq, and, ne, inArray, desc, sql } from "drizzle-orm";
+import { eq, and, inArray, desc, sql } from "drizzle-orm";
 import { emit } from "./events";
+import { driverHasOtherActiveOrders, revokeDriverSession } from "./lib/driver-assignment";
 import {
   verifyDriverRefreshTokenPayload,
   clearDriverCookies,
@@ -103,31 +105,31 @@ export const driverRouter = createRouter({
         });
       }
       const db = getDb();
-      const activeOrders = await db
-        .select({ id: orders.id })
-        .from(orders)
-        .where(
-          and(
-            eq(orders.driverId, input.id),
-            inArray(orders.status, [
-              "driver_assigned",
-              "ready_for_pickup",
-              "picked_up",
-              "on_the_way",
-            ]),
-          ),
-        )
-        .limit(1);
-      if (activeOrders.length > 0 && input.status !== "busy") {
-        throw new TRPCError({
-          code: "PRECONDITION_FAILED",
-          message: "Tienes un pedido activo. Termínalo antes de cambiar tu disponibilidad.",
-        });
-      }
-      await db.update(drivers).set({ status: input.status }).where(eq(drivers.id, input.id));
-      const result = await db.select().from(drivers).where(eq(drivers.id, input.id));
+      const updatedDriver = await db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(drivers)
+          .where(eq(drivers.id, input.id))
+          .for("update")
+          .limit(1);
+        if (!rows[0]) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
+        }
+        if (input.status !== "busy" && (await driverHasOtherActiveOrders(tx, input.id))) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Tienes un pedido activo. Termínalo antes de cambiar tu disponibilidad.",
+          });
+        }
+        const result = await tx
+          .update(drivers)
+          .set({ status: input.status })
+          .where(eq(drivers.id, input.id))
+          .returning();
+        return result[0];
+      });
       emit("admin:dashboard", { type: "dashboard_update" });
-      const { passwordHash: _, fcmToken: __, ...safeDriver } = result[0];
+      const { passwordHash: _, fcmToken: __, ...safeDriver } = updatedDriver;
       return safeDriver;
     }),
 
@@ -209,6 +211,9 @@ export const driverRouter = createRouter({
         await db.update(drivers).set(updateData).where(eq(drivers.id, id));
       }
       const result = await db.select().from(drivers).where(eq(drivers.id, id));
+      if (!result[0]) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
+      }
       emit("admin:dashboard", { type: "dashboard_update" });
       const { passwordHash: _, fcmToken: __, ...safeDriver } = result[0];
       return safeDriver;
@@ -236,7 +241,10 @@ export const driverRouter = createRouter({
     .input(z.object({ id: z.number() }))
     .query(async ({ input, ctx }) => {
       if (ctx.driver.id !== input.id) {
-        throw new Error("No tienes autorización para ver los pedidos de otro repartidor");
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes autorización para ver los pedidos de otro repartidor",
+        });
       }
       const db = getDb();
       return db
@@ -318,13 +326,7 @@ export const driverRouter = createRouter({
     }),
 
   refreshToken: publicQuery.mutation(async ({ ctx }) => {
-    const raw = ctx.req.headers.get("cookie") || "";
-    const cookies = Object.fromEntries(
-      raw.split(";").filter(Boolean).map(c => {
-        const [k, ...v] = c.trim().split("=");
-        return [decodeURIComponent(k), decodeURIComponent(v.join("="))];
-      })
-    );
+    const cookies = cookie.parse(ctx.req.headers.get("cookie") || "");
     const refreshToken = cookies["quickgo_driver_refresh"];
     if (!refreshToken) return { success: false };
     const payload = await verifyDriverRefreshTokenPayload(refreshToken);
@@ -333,18 +335,23 @@ export const driverRouter = createRouter({
     const rows = await db.select().from(drivers).where(eq(drivers.id, payload.driverId));
     const driver = rows[0];
     if (!driver) return { success: false };
-    if (
-      payload.sessionVersion !== null &&
-      (driver.sessionVersion ?? 0) !== payload.sessionVersion
-    ) {
+    if ((driver.sessionVersion ?? 0) !== payload.sessionVersion) {
       return { success: false };
     }
-    await setDriverCookies(ctx.resHeaders, ctx.req.headers, driver.id);
-    return { success: true };
+    const session = await setDriverCookies(
+      ctx.resHeaders,
+      ctx.req.headers,
+      driver.id,
+      payload.sessionVersion,
+    );
+    return { success: Boolean(session) };
   }),
 
   logout: publicQuery.mutation(async ({ ctx }) => {
-    clearDriverCookies(ctx.resHeaders);
+    if (ctx.driver) {
+      await revokeDriverSession(ctx.driver.id);
+    }
+    clearDriverCookies(ctx.resHeaders, ctx.req.headers);
     return { success: true };
   }),
 
@@ -355,7 +362,17 @@ export const driverRouter = createRouter({
       const driverId = ctx.driver!.id;
 
       const result = await db.transaction(async (tx) => {
-        // Bloquear primero al driver para que dos pestañas no acepten dos pedidos.
+        // Mismo orden de locks que admin (pedido -> driver) para evitar deadlocks.
+        const orderResult = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, input.orderId))
+          .for("update");
+        const order = orderResult[0];
+        if (!order) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
+        }
+
         const driverRows = await tx
           .select()
           .from(drivers)
@@ -366,21 +383,14 @@ export const driverRouter = createRouter({
         if (!driver) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Repartidor no encontrado" });
         }
-        if (driver.status === "offline") {
+        if (driver.status !== "online") {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
-            message: "Estás desconectado. Actívate para aceptar pedidos.",
+            message:
+              driver.status === "offline"
+                ? "Estás desconectado. Actívate para aceptar pedidos."
+                : "No estás disponible para aceptar pedidos. Finaliza el pedido activo.",
           });
-        }
-
-        const orderResult = await tx
-          .select()
-          .from(orders)
-          .where(eq(orders.id, input.orderId))
-          .for("update");
-        const order = orderResult[0];
-        if (!order) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
         }
         await assertWalletCanAccept(tx, driverId);
         if (order.driverId) {
@@ -416,18 +426,7 @@ export const driverRouter = createRouter({
           });
         }
 
-        const activeOrders = await tx
-          .select({ id: orders.id })
-          .from(orders)
-          .where(
-            and(
-              eq(orders.driverId, driverId),
-              ne(orders.status, "delivered"),
-              ne(orders.status, "cancelled"),
-            )
-          )
-          .limit(1);
-        if (activeOrders.length > 0) {
+        if (await driverHasOtherActiveOrders(tx, driverId, input.orderId)) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "Ya tienes un pedido activo. Finalízalo antes de aceptar otro.",
@@ -476,7 +475,14 @@ export const driverRouter = createRouter({
         });
       }
 
-      const { paymentReceipt: _receipt, ...safeOrder } = result;
+      const {
+        paymentReceipt: _receipt,
+        idempotencyKey: _idempotencyKey,
+        commission: _commission,
+        commerceSettled: _commerceSettled,
+        driverSettled: _driverSettled,
+        ...safeOrder
+      } = result;
       return safeOrder;
     }),
 
@@ -545,6 +551,12 @@ export const driverRouter = createRouter({
           .from(orderItems)
           .where(eq(orderItems.orderId, input.orderId));
         const allCommerceIds = [...new Set(orderItemsResult.map(i => i.commerceId))];
+        if (allCommerceIds.length === 0) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "El pedido no tiene comercios para retirar.",
+          });
+        }
 
         const newPicked = [...currentPicked, input.commerceId];
         const allPicked = allCommerceIds.every(id => newPicked.includes(id));
@@ -570,24 +582,46 @@ export const driverRouter = createRouter({
             status: "picked_up",
             notes: "Todos los comercios recogidos",
           });
-
-          emit(`order:${input.orderId}`, { type: "status_update", status: "picked_up", pickedUpCommerceIds: newPicked });
-        } else {
-          emit(`order:${input.orderId}`, { type: "commerce_pickup", commerceId: input.commerceId, pickedUpCommerceIds: newPicked });
         }
-        emit(`driver:${driverId}`, { type: "commerce_pickup", orderId: input.orderId, commerceId: input.commerceId, pickedUpCommerceIds: newPicked });
-        emit(`commerce:${input.commerceId}`, {
-          type: "order_status",
-          orderId: input.orderId,
-          status: "picked_up",
-        });
-        emit("admin:dashboard", { type: "dashboard_update" });
 
         const updated = await tx.select().from(orders).where(eq(orders.id, input.orderId));
-        return updated[0];
+        return { order: updated[0], allPicked, newPicked };
       });
 
-      const { paymentReceipt: _receipt, ...safeOrder } = result;
+      if (result.allPicked) {
+        emit(`order:${input.orderId}`, {
+          type: "status_update",
+          status: "picked_up",
+          pickedUpCommerceIds: result.newPicked,
+        });
+      } else {
+        emit(`order:${input.orderId}`, {
+          type: "commerce_pickup",
+          commerceId: input.commerceId,
+          pickedUpCommerceIds: result.newPicked,
+        });
+      }
+      emit(`driver:${driverId}`, {
+        type: "commerce_pickup",
+        orderId: input.orderId,
+        commerceId: input.commerceId,
+        pickedUpCommerceIds: result.newPicked,
+      });
+      emit(`commerce:${input.commerceId}`, {
+        type: "order_status",
+        orderId: input.orderId,
+        status: "picked_up",
+      });
+      emit("admin:dashboard", { type: "dashboard_update" });
+
+      const {
+        paymentReceipt: _receipt,
+        idempotencyKey: _idempotencyKey,
+        commission: _commission,
+        commerceSettled: _commerceSettled,
+        driverSettled: _driverSettled,
+        ...safeOrder
+      } = result.order;
       return safeOrder;
     }),
 
@@ -598,37 +632,8 @@ export const driverRouter = createRouter({
   }),
 
   logoutSession: driverQuery.mutation(async ({ ctx }) => {
-    const db = getDb();
-    const activeOrders = await db
-      .select({ id: orders.id })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.driverId, ctx.driver.id),
-          inArray(orders.status, [
-            "driver_assigned",
-            "ready_for_pickup",
-            "picked_up",
-            "on_the_way",
-          ]),
-        ),
-      )
-      .limit(1);
-    if (activeOrders.length > 0) {
-      throw new TRPCError({
-        code: "PRECONDITION_FAILED",
-        message: "Finaliza tu pedido activo antes de cerrar sesión.",
-      });
-    }
-    await db
-      .update(drivers)
-      .set({
-        status: "offline",
-        fcmToken: null,
-        sessionVersion: sql`coalesce(${drivers.sessionVersion}, 0) + 1`,
-      })
-      .where(eq(drivers.id, ctx.driver.id));
-    clearDriverCookies(ctx.resHeaders);
+    await revokeDriverSession(ctx.driver.id);
+    clearDriverCookies(ctx.resHeaders, ctx.req.headers);
     return { success: true };
   }),
 

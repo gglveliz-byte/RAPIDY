@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10000 });
+let client;
 try {
+  if (!process.env.DATABASE_URL) throw new Error("RAPIDY_DATABASE_URL_MISSING");
+  client = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10000 });
   await client.connect();
   await client.query("BEGIN");
   await client.query("SET LOCAL lock_timeout = '8s'");
@@ -23,10 +25,11 @@ try {
   await client.query("COMMIT");
   console.info("[partner-schema] listo");
 } catch (error) {
-  await client.query("ROLLBACK").catch(() => {});
-  const code = /^[A-Z0-9_]+$/.test(error?.code ?? "") ? error.code : "PARTNER_SCHEMA_UNAVAILABLE";
+  if (client) await client.query("ROLLBACK").catch(() => {});
+  const code = /^RAPIDY_[A-Z_]+$/.test(error?.message ?? "") ? error.message :
+    (/^[A-Z0-9_]+$/.test(error?.code ?? "") ? error.code : "PARTNER_SCHEMA_UNAVAILABLE");
   console.error("[partner-schema] no se arrancó RAPIDY:", code);
   process.exitCode = 1;
 } finally {
-  await client.end().catch(() => {});
+  if (client) await client.end().catch(() => {});
 }

@@ -129,6 +129,13 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
       expect(delivered.rows).toEqual([{provider_status:"delivered"}]);
     } finally { stop1(); stop2(); vi.unstubAllEnvs(); }
     const payment = await rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof });
+    await expect(rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof }))
+      .resolves.toMatchObject({ id: payment.id });
+    const otherProofBytes = Buffer.from(proof.split(",")[1], "base64");
+    otherProofBytes[otherProofBytes.length - 1] ^= 1;
+    const otherProof = "data:image/png;base64," + otherProofBytes.toString("base64");
+    await expect(rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof: otherProof }))
+      .rejects.toMatchObject({ code: "CONFLICT" });
     await expect(rider.getMine()).resolves.toMatchObject({ debtCents:62, pendingDebtCents:62 });
     await admin.resolve({ id:payment.id, action:"confirm" });
     await expect(rider.getMine()).resolves.toMatchObject({ debtCents:0, availableCents:37, ordersBlocked:false });

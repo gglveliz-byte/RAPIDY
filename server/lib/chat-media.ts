@@ -1,11 +1,15 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 export const maxChatMediaBytes = 3 * 1024 * 1024;
+const maxEncodedChars = Math.ceil(maxChatMediaBytes / 3) * 4;
 export const chatMediaSchema = z.object({
   mime: z.enum(["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/webm", "audio/wav"]),
-  base64: z.string().min(16).max(Math.ceil(maxChatMediaBytes / 3) * 4)
+  base64: z.string().min(16).max(maxEncodedChars)
 });
 export function checkChatMedia({ mime, base64 }: z.infer<typeof chatMediaSchema>) {
+  if (base64.length > maxEncodedChars || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "El archivo no coincide con un formato permitido de foto o audio." });
+  }
   const data = Buffer.from(base64, "base64");
   const asc = (from: number, to: number) => data.toString("ascii", from, to);
   const magic = {

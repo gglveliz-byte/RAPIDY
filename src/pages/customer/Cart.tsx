@@ -65,7 +65,7 @@ export default function Cart() {
   const idempotencyKeyRef = useRef<string | null>(null);
 
   const settings = usePublicSettings();
-  const { data: commerces, loading: loadingCommerces } = useCommerces();
+  const { data: commerces, loading: loadingCommerces, error: commercesError } = useCommerces();
   const activePin = addressMode === "current" ? pin : undefined;
   const quote = useOrderQuote(items.map((item) => ({ productId: item.productId, quantity: item.quantity })), activePin);
   const needsPin = settings.delivery_pricing_mode === "road_km" || !!quote.data?.requiresDeliveryLocation;
@@ -98,8 +98,9 @@ export default function Cart() {
   const grouped = getItemsByCommerce();
 
   const invalidItems = items.filter((item) => {
+    if (loadingCommerces || commercesError) return false;
     const commerce = (commerces || []).find((c: any) => c.id === item.commerceId);
-    return !loadingCommerces && (!commerce || commerce.isOpen !== "open");
+    return !commerce || commerce.isOpen !== "open";
   });
   const hasBlockingIssues = invalidItems.length > 0 || quoteIssues.length > 0;
 
@@ -149,16 +150,15 @@ export default function Cart() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setCheckoutError("");
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setCheckoutError("El comprobante debe ser una imagen JPG, PNG o WEBP.");
-      e.target.value = "";
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setCheckoutError("El comprobante no puede superar los 5 MB.");
-      e.target.value = "";
       return;
     }
     const reader = new FileReader();
@@ -168,7 +168,7 @@ export default function Cart() {
   };
 
   const confirmOrder = async () => {
-    if (!customer) return;
+    if (!customer || loading) return;
     if (items.length === 0) return;
     if (hasBlockingIssues) {
       setCheckoutError(quoteIssues[0] || "Revisa los productos del carrito antes de continuar.");
@@ -185,6 +185,10 @@ export default function Cart() {
       return;
     }
 
+    if (paymentMethod === "transfer" && !settings.bank_transfer_info?.trim()) {
+      setCheckoutError("Los datos bancarios aún no están configurados. Elige pago en efectivo o contacta a soporte.");
+      return;
+    }
     if (paymentMethod === "transfer" && !paymentReceipt) {
       setCheckoutError("Adjunta el comprobante de la transferencia.");
       return;
@@ -217,7 +221,9 @@ export default function Cart() {
       }
     } catch (err: any) {
       setCheckoutError(err?.message || "No pudimos crear el pedido. Revisa tu conexión.");
-      if (needsPin) void quote.refetch();
+      // Si el total/cotización cambió en el servidor, refrescar siempre para
+      // que el usuario vea el nuevo total y pueda reintentar.
+      void quote.refetch();
     } finally {
       setLoading(false);
     }
@@ -508,7 +514,7 @@ export default function Cart() {
         onFileChange={handleFileChange}
         loading={loading}
         error={checkoutError}
-        canConfirm={!loading && !hasBlockingIssues && !quote.loading && (!needsPin || (!!activePin && total !== null && !quoteError)) && !!getDeliveryAddress().trim() && !(paymentMethod === "transfer" && !paymentReceipt)}
+        canConfirm={!loading && !hasBlockingIssues && !quote.loading && (!needsPin || (!!activePin && total !== null && !quoteError)) && !!getDeliveryAddress().trim() && !(paymentMethod === "transfer" && (!paymentReceipt || !settings.bank_transfer_info?.trim()))}
         onConfirmOrder={confirmOrder}
       />
 

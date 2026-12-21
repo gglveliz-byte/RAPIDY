@@ -29,9 +29,10 @@
 
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import {
   ArrowLeft, Plus, Search, Pencil, Trash2, Star,
-  Package
+  Package, Store
 } from "lucide-react";
 import {
   useCreateProduct,
@@ -59,6 +60,7 @@ export default function CommerceProducts() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [toggling, setToggling] = useState(false);
 
   const {
     commerceId,
@@ -126,16 +128,20 @@ export default function CommerceProducts() {
   };
 
   const toggleAvailable = async (id: number, current: string) => {
+    if (toggling || updateProduct.isPending) return;
     const newVal = current === "yes" ? "no" : "yes";
+    setToggling(true);
     try {
       await updateProduct.mutateAsync({ id, isAvailable: newVal });
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "No se pudo actualizar la disponibilidad.");
+    } finally {
+      setToggling(false);
     }
   };
 
   const confirmDelete = async () => {
-    if (!confirmingDelete) return;
+    if (!confirmingDelete || deleting) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -147,6 +153,22 @@ export default function CommerceProducts() {
       setDeleting(false);
     }
   };
+
+  if (!commerceLoading && !commerceError && !commerceId) {
+    return (
+      <CommerceLayout>
+        <div className="flex min-h-[50vh] flex-col items-center justify-center p-6 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/40">
+            <Store className="h-6 w-6" />
+          </div>
+          <h2 className="text-sm font-bold text-zinc-800 dark:text-white">Comercio sin asignar</h2>
+          <p className="mt-1 max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
+            Tu usuario no tiene un comercio vinculado. Contacta a soporte para completar la configuración.
+          </p>
+        </div>
+      </CommerceLayout>
+    );
+  }
 
   return (
     <CommerceLayout>
@@ -387,8 +409,9 @@ export default function CommerceProducts() {
 
                         <button
                           type="button"
-                          onClick={() => toggleAvailable(p.id, p.isAvailable)}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all flex items-center gap-1.5 select-none ${
+                          onClick={() => void toggleAvailable(p.id, p.isAvailable)}
+                          disabled={toggling || updateProduct.isPending}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all flex items-center gap-1.5 select-none disabled:opacity-50 ${
                             isAvail
                               ? "bg-orange-500/10 dark:bg-brand/20 text-[#FF6A00] dark:text-orange-400 border border-[#FF6A00]/30 dark:border-brand/40 hover:bg-orange-500/15"
                               : "bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-zinc-400 border border-slate-200 dark:border-white/10 hover:bg-slate-200/70"
@@ -413,8 +436,10 @@ export default function CommerceProducts() {
 
         {/* Modal de Creación / Edición */}
         <ProductModal
+          key={editing?.id ?? "new"}
           isOpen={showModal}
           onClose={() => {
+            if (saving) return;
             setShowModal(false);
             setEditing(null);
           }}

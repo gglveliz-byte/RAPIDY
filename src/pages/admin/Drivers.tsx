@@ -7,6 +7,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import { trpc } from "@/providers/trpc";
+import { parsePhone } from "@contracts/phone";
 import PhoneInput from "@/components/PhoneInput";
 import AdminLayout from "@/components/AdminLayout";
 
@@ -63,9 +64,19 @@ export default function AdminDrivers() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const commission = Number(form.commissionRate);
     if (!Number.isFinite(commission) || commission < 0 || commission > 100) {
       toast.error("La comisión debe ser un número entre 0 y 100.");
+      return;
+    }
+    if (!form.name.trim()) {
+      toast.error("El nombre es obligatorio.");
+      return;
+    }
+    const validPhone = parsePhone(form.phone);
+    if (!validPhone) {
+      toast.error("Ingresa un teléfono válido o selecciona el país correcto.");
       return;
     }
     if (form.password && form.password.length < 8) {
@@ -76,12 +87,22 @@ export default function AdminDrivers() {
     setSaving(true);
     try {
       const commissionRate = commission.toFixed(2);
+      const phone = validPhone.number.replace(/\D/g, "");
+      const payload = {
+        name: form.name.trim(),
+        phone,
+        vehicle: form.vehicle.trim(),
+        licensePlate: form.licensePlate.trim(),
+        commissionRate,
+      };
       if (editing) {
-        const payload: any = { id: editing.id, name: form.name, phone: form.phone, vehicle: form.vehicle, licensePlate: form.licensePlate, commissionRate };
-        if (form.password) payload.password = form.password;
-        await trpcMutate("admin.updateDriver", payload);
+        await trpcMutate("admin.updateDriver", {
+          id: editing.id,
+          ...payload,
+          ...(form.password ? { password: form.password } : {}),
+        });
       } else {
-        await trpcMutate("admin.createDriver", { ...form, commissionRate });
+        await trpcMutate("admin.createDriver", { ...payload, password: form.password });
       }
       setShowForm(false);
       await utils.driver.list.invalidate();

@@ -119,7 +119,9 @@ hay otros pedidos entregados en paralelo durante la corrida.
    - los reportes no exponen comprobantes.
 9. Transferencias:
    - el checkout queda `pending_payment`;
-   - el comprobante se guarda en BD pero no debe servirse en el detalle admin;
+   - el comprobante se guarda en BD y se sirve únicamente en `admin.orderDetail`
+     (autorizado como admin) para validar la transferencia; los listados y
+     reportes no lo exponen;
    - aprobar pasa pedido y comercio a `received`;
    - no se puede cambiar el comprobante después de aprobar;
    - rechazar registra motivo y deja `payment_rejected` sin earning;
@@ -128,9 +130,9 @@ hay otros pedidos entregados en paralelo durante la corrida.
 10. Limpieza: pedidos, cliente, OTP, driver y tasas originales se restauran en
     `finally`; también se barren pedidos con el marcador `SMOKE_FINANCE_%`.
 
-### 2.4 Resultado de referencia (código actual)
+### 2.4 Resultado de referencia (histórico — re-ejecutar tras auditoría)
 
-Con la BD local de referencia:
+La última ejecución documentada antes de la auditoría del 2026-12-21 fue:
 
 ```text
 RESULT 42/43 PASS — 2 WARN
@@ -139,9 +141,12 @@ WARN Cancelación admin no guarda cancelled_by/cancellation_reason en orders
 WARN Un pago ya aprobado puede rechazarse después (sin canTransition)
 ```
 
-El `FAIL` es un bug real de exposición de comprobantes (ver §5.1). Los `WARN`
-son brechas de control/auditoría conocidas. Cuando se corrijan, el resultado
-esperado es `43/43 PASS` sin warnings.
+Ese `FAIL` respondía a una expectativa antigua: el comportamiento actual (skill
+admin y `scripts/production-finance-smoke.mjs`) exige que `admin.orderDetail`
+incluya el comprobante para validar transferencias, mientras `admin.orders` y
+los reportes no lo exponen. Los `WARN` de cancelación/transición de pago fueron
+atacados por S2 en la auditoría; queda pendiente re-ejecutar el smoke contra
+servidor y BD de prueba para confirmar el resultado final.
 
 ### 2.5 Limpieza manual de emergencia
 
@@ -171,9 +176,9 @@ termina bien.
   el cliente valida JPG/PNG/WEBP y 5 MB (`src/pages/customer/Cart.tsx:143-173`).
 - **Almacenamiento:** `orders.payment_receipt` (base64). No hay tabla de
   comprobantes ni hash; no se detectan duplicados automáticamente.
-- **Exposición:** `admin.orders` no incluye el comprobante; `admin.orderDetail`
-  **sí lo filtra hoy** (bug §5.1). Mientras no se corrija, restringir el acceso al
-  detalle admin y no exportarlo.
+- **Exposición:** `admin.orders` y los reportes no incluyen el comprobante;
+  `admin.orderDetail` sí lo incluye (comportamiento intencional para validar
+  transferencias). Restringir el acceso al detalle admin y no exportarlo.
 - **Aprobación:** el admin revisa monto, titular, fecha y banco contra la cuenta
   de `admin.settings` (`bank_transfer_info`). Aprobar = `updateOrderStatus` a
   `received`.
@@ -325,34 +330,26 @@ Reglas:
 
 ## 5. Bugs y brechas de control detectadas
 
-> No se corrigió código de pagos en este frente. Cada hallazgo incluye el archivo
-> y línea para que el frente responsable lo resuelva.
+> Sección histórica. Actualizada el 2026-12-21 tras la auditoría mega: los
+> hallazgos de abajo indican el estado anterior; los puntos 5.1 y 5.2 se
+> actualizaron según el comportamiento vigente y los fixes de S2.
 
-### 5.1 Alta — `admin.orderDetail` expone el comprobante de transferencia
+### 5.1 Actualizado — `admin.orderDetail` incluye el comprobante de transferencia
 
-`server/admin/orders-router.ts:399-408` elimina `idempotencyKey` pero no
-`paymentReceipt`; el `...safeOrder` devuelve el base64 completo. El listado
-`admin.orders` sí lo omite, pero el detalle lo filtra. El smoke falla en
-“Detalle admin no expone paymentReceipt”.
+Comportamiento vigente e intencional: `admin.orderDetail` devuelve
+`paymentReceipt` (solo sesión admin) para que el administrador valide la
+transferencia; `admin.orders` (listado), reportes, cliente, comercio y driver no
+lo exponen. El smoke actual verifica “Detalle admin incluye comprobante para
+validar transferencia” y “admin.orders nunca expone paymentReceipt”. Mantener el
+acceso al detalle restringido a admins y no exportar comprobantes.
 
-**Riesgo:** exposición de datos bancarios/comprobantes a cualquier sesión admin y
-a logs/herramientas que consuman el detalle. **Acción:** sanear igual que
-`server/order-router.ts:231-237` o seleccionar columnas explícitas. Mientras
-tanto, restringir el detalle y no exportarlo.
+### 5.2 Resuelto en auditoría (S2) — Máquina de estados de pago admin
 
-### 5.2 Alta — El admin puede saltarse la máquina de estados de pago
-
-`server/admin/orders-router.ts:411-588` no llama `canTransition`. Solo bloquea
-pedidos terminales y algunos estados de retiro/entrega. Por eso un admin puede:
-
-- aprobar un `pending_payment` sin revisar comprobante;
-- pasar un `received` ya aprobado a `payment_rejected`;
-- saltar pasos (`pending_payment` → `accepted`, etc.).
-
-El smoke verificó el último caso y emite el WARN “Un pago ya aprobado puede
-rechazarse después”. **Riesgo:** aprobaciones/rechazos inconsistentes y sin
-control. **Acción:** validar transiciones con `canTransition("admin")` o una
-máquina equivalente y exigir motivo para `payment_rejected`.
+`server/admin/orders-router.ts` ahora valida transiciones con
+`canTransition("admin")`, exige motivo en `payment_rejected`, exige comprobante
+para aprobar transferencias y bloquea saltos de estado. Pendiente re-ejecutar
+`scripts/production-finance-smoke.mjs` contra servidor/BD de prueba para
+confirmar el resultado final.
 
 ### 5.3 Media — La asignación por `order.updateStatus` no congela la comisión
 

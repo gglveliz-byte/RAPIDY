@@ -15,10 +15,13 @@ beforeEach(() => {
   vi.stubEnv("RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID", "123");
   write.mockClear();
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 it("authenticates raw bytes before parsing and refuses requests when unconfigured", async () => {
   expect((await request("not JSON", "sha256=" + "0".repeat(64))).status).toBe(401);
   expect((await request("not JSON")).status).toBe(400);
+  for (const sig of ["sha256=00", "sha256=" + "z".repeat(64), "sha1=" + "0".repeat(64), ""]) {
+    expect((await request(data("123", message), sig)).status).toBe(401);
+  }
   vi.stubEnv("RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET", "");
   expect((await request(data("123", message))).status).toBe(404);
   expect(write).not.toHaveBeenCalled();
@@ -29,7 +32,23 @@ it("ignores other numbers and non-status/unrecognized payloads", async () => {
   expect((await request(data("123", message))).status).toBe(204);
   expect(write).toHaveBeenCalledExactlyOnceWith({ id: "wamid.TEST", status: "delivered", at: new Date(1797455000000) });
 });
-it("rejects oversized deliveries without writing", async () => {
+it("accepts valid non-object JSON and duplicate status deliveries idempotently", async () => {
+  expect((await request("null")).status).toBe(204);
+  expect((await request("[]")).status).toBe(204);
+  expect((await request(data("123", message, message))).status).toBe(204);
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(write).toHaveBeenNthCalledWith(1, { id: "wamid.TEST", status: "delivered", at: new Date(1797455000000) });
+  expect(write).toHaveBeenNthCalledWith(2, { id: "wamid.TEST", status: "delivered", at: new Date(1797455000000) });
+});
+it("returns 503 when persistence fails so the provider can retry", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  write.mockRejectedValueOnce(new Error("database unavailable"));
+  expect((await request(data("123", message))).status).toBe(503);
+  expect((await request(data("123", message))).status).toBe(204);
+});
+it("rejects oversized deliveries and oversized update batches without writing", async () => {
   expect((await request(" ".repeat(270_000))).status).toBe(413);
+  const records = Array.from({ length: 251 }, (_, index) => ({ ...message, timestamp: String(1797455000 + index) }));
+  expect((await request(data("123", ...records))).status).toBe(413);
   expect(write).not.toHaveBeenCalled();
 });

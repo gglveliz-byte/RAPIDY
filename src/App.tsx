@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import SessionGuard from '@/components/SessionGuard'
 import { PWAInstallBanner } from '@/components/PWAInstallBanner'
+import { DynamicManifest } from '@/components/DynamicManifest'
 import { trpcMutate } from '@/hooks/useDeliveryData'
 import { getRoleUser } from '@/hooks/useSessionSync'
 
@@ -22,6 +23,8 @@ const CustomerLogin = lazy(() => import('./pages/customer/CustomerLogin'))
 const CommerceDetail = lazy(() => import('./pages/customer/CommerceDetail'))
 const OrderTracking = lazy(() => import('./pages/customer/OrderTracking'))
 const Chat = lazy(() => import('./pages/customer/Chat'))
+const DownloadApp = lazy(() => import('./pages/customer/DownloadApp'))
+const DownloadPartners = lazy(() => import('./pages/driver/DownloadPartners'))
 
 // Driver app
 const DriverHome = lazy(() => import('./pages/driver/DriverHome'))
@@ -113,6 +116,8 @@ function AnimatedRoutes() {
         <Route path="/register" element={<PageTransition><Register /></PageTransition>} />
         <Route path="/socios" element={<PageTransition><PartnerApply /></PageTransition>} />
         <Route path="/customer-login" element={<PageTransition><CustomerLogin /></PageTransition>} />
+        <Route path="/descargar" element={<PageTransition><DownloadApp /></PageTransition>} />
+        <Route path="/descargar-socios" element={<PageTransition><DownloadPartners /></PageTransition>} />
         <Route path="/home" element={<SessionGuard role="customer"><PageTransition><CustomerHome /></PageTransition></SessionGuard>} />
         <Route path="/search" element={<SessionGuard role="customer"><PageTransition><CustomerSearch /></PageTransition></SessionGuard>} />
         <Route path="/store/:id" element={<SessionGuard role="customer"><PageTransition><CommerceDetail /></PageTransition></SessionGuard>} />
@@ -178,6 +183,7 @@ function AnimatedRoutes() {
 export default function App() {
   return (
     <Suspense fallback={<LoadingFallback />}>
+      <DynamicManifest />
       <SessionRefresh />
       <AnimatedRoutes />
       <PWAInstallBanner />

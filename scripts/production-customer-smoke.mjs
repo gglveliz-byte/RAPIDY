@@ -889,6 +889,7 @@ async function main() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         credentials: "include",
+        signal: AbortSignal.timeout(20000),
       });
       return { status: response.status, data: await response.json().catch(() => null) };
     }, requestJson);

@@ -124,6 +124,7 @@ export default function CustomerProfile() {
   };
 
   const saveAddress = async () => {
+    if (saving) return;
     if (!editAddress.trim()) {
       toast.error("Ingresa una dirección válida.");
       return;

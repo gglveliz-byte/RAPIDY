@@ -32,7 +32,13 @@ export function safeParse<T>(raw: string | null): T | null {
 }
 
 export function getSession(): SessionInfo | null {
-  const parsed = safeParse<SessionInfo>(localStorage.getItem(SESSION_KEY))
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(SESSION_KEY)
+  } catch {
+    return null
+  }
+  const parsed = safeParse<SessionInfo>(raw)
   if (!parsed || !parsed.role) return null
   return parsed
 }
@@ -68,7 +74,11 @@ export function clearSession(role?: AppRole) {
 }
 
 export function getRoleUser<T = Record<string, unknown>>(role: AppRole): T | null {
-  return safeParse<T>(localStorage.getItem(ROLE_STORAGE_KEYS[role]))
+  try {
+    return safeParse<T>(localStorage.getItem(ROLE_STORAGE_KEYS[role]))
+  } catch {
+    return null
+  }
 }
 
 export function setRoleUser(role: AppRole, user: unknown) {
@@ -103,9 +113,34 @@ export function roleForPath(path: string): AppRole | null {
   }
   // La vitrina /commerce/:id es una ruta de cliente, no del panel.
   if (/^\/commerce\/\d+$/.test(path)) return "customer"
+  // Cualquier otra ruta /commerce/* es una URL legacy inválida: no debe
+  // hacerse pasar por cliente ni cerrar la sesión del negocio.
+  if (path === "/commerce" || path.startsWith("/commerce/")) return null
   if (path === "/admin" || path.startsWith("/admin/")) return "admin"
   if (path === "/driver" || path.startsWith("/driver/")) return "driver"
-  if (path === "/login") return null
+  if (
+    path === "/login" ||
+    path === "/customer-login" ||
+    path === "/register" ||
+    path === "/socios" ||
+    path === "/" ||
+    path === "/legal" ||
+    path.startsWith("/legal/") ||
+    path === "/terminos" ||
+    path === "/terminos-y-condiciones" ||
+    path === "/privacidad" ||
+    path === "/politica-de-privacidad" ||
+    path === "/reembolsos" ||
+    path === "/politica-de-reembolso" ||
+    path === "/arrepentimiento" ||
+    path === "/boton-de-arrepentimiento" ||
+    path === "/defensa-del-consumidor" ||
+    path === "/eliminar-cuenta" ||
+    path === "/descargar" ||
+    path === "/descargar-socios"
+  ) {
+    return null
+  }
   return "customer"
 }
 
@@ -120,6 +155,10 @@ export function useSessionSync(
 ) {
   const handleStorage = useCallback(
     (event: StorageEvent) => {
+      if (event.key === null) {
+        onChange(null)
+        return
+      }
       if (event.key !== ROLE_STORAGE_KEYS[role]) return
       onChange(event.newValue ? { role, ts: Date.now() } : null)
     },

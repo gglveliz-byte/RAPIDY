@@ -133,6 +133,7 @@ export default function Register() {
 
   const requestCode = async (event?: React.FormEvent) => {
     event?.preventDefault();
+    if (loading) return;
     setError("");
     if (!validateDetails()) return;
     const validPhone = parsePhone(form.phone);
@@ -146,6 +147,7 @@ export default function Register() {
         phone: validPhone.number,
         purpose: "register",
       });
+      setForm((current) => ({ ...current, phone: validPhone.number }));
       setOtpId(result.otpId);
       setDevCode(result.devCode ?? "");
       setCode("");
@@ -161,6 +163,7 @@ export default function Register() {
 
   const verifyCode = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
     const cleanCode = code.replace(/\D/g, "");
     if (cleanCode.length < 4) {
@@ -195,6 +198,7 @@ export default function Register() {
 
   const handleDetailsSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     if (!validateDetails()) return;
     if (phoneVerified) {
       await completeRegistration();

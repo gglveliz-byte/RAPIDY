@@ -14,7 +14,15 @@ function createReconnectingEventSource(
   let eventSource: EventSource | null = null;
   let reconnectAttempts = 0;
   let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  let visibilityListener: (() => void) | null = null;
   let isClosed = false;
+
+  const removeVisibilityListener = () => {
+    if (visibilityListener && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", visibilityListener);
+      visibilityListener = null;
+    }
+  };
 
   const closeSource = () => {
     if (eventSource) {
@@ -34,10 +42,12 @@ function createReconnectingEventSource(
     }
     // Don't open a connection when the tab is hidden — avoids QUIC idle-timeout spam
     if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      removeVisibilityListener();
       const onVisible = () => {
-        document.removeEventListener("visibilitychange", onVisible);
+        removeVisibilityListener();
         if (!isClosed) connect();
       };
+      visibilityListener = onVisible;
       document.addEventListener("visibilitychange", onVisible);
       return;
     }
@@ -116,6 +126,7 @@ function createReconnectingEventSource(
   return {
     close: () => {
       isClosed = true;
+      removeVisibilityListener();
       if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
         reconnectTimeout = null;
@@ -210,6 +221,7 @@ export function useDriverEvents(
         queryClient.invalidateQueries({ queryKey: ["driver.getOrderHistory"] });
         queryClient.invalidateQueries({ queryKey: ["driver.getActiveOrders", driverId] });
         queryClient.invalidateQueries({ queryKey: ["driver.getEarnings", driverId] });
+        queryClient.invalidateQueries({ queryKey: ["driver.getProfile", driverId] });
         queryClient.invalidateQueries({ queryKey: ["driver.getById", driverId] });
       }
     );

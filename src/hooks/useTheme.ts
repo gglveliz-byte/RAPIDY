@@ -20,23 +20,33 @@ const listeners = new Set<() => void>();
 
 function readInitialTheme(): boolean {
   if (typeof window === "undefined") return false;
-  const stored = localStorage.getItem(THEME_KEY);
-  if (stored) return stored === "dark";
-  return document.documentElement.classList.contains("dark");
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored) return stored === "dark";
+  } catch {
+    // Almacenamiento bloqueado (Safari privado, iframe o WebView): usar DOM/memoria.
+  }
+  return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 }
 
 function applyTheme(isDark: boolean) {
   if (typeof window === "undefined") return;
   currentTheme = isDark;
-  document.documentElement.classList.toggle("dark", isDark);
-  localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", isDark);
+  }
+  try {
+    localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+  } catch {
+    // Fallback en memoria: currentTheme mantiene la preferencia durante la sesión.
+  }
   listeners.forEach((listener) => listener());
 }
 
 function ensureTheme(): boolean {
   if (currentTheme === null) {
     currentTheme = readInitialTheme();
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && typeof document !== "undefined") {
       document.documentElement.classList.toggle("dark", currentTheme);
     }
   }

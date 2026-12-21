@@ -44,14 +44,29 @@ import {
 import type { InsertCommerce, InsertProduct } from "../db/schema";
 import { sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { assertDestructiveDbAllowed } from "./safety";
 
 async function seed() {
+  assertDestructiveDbAllowed("db/seed.ts");
   const db = getDb();
 
   console.log("Limpiando tablas existentes...");
-  await db.execute(sql`DELETE FROM order_status_history`);
+  await db.execute(sql`DELETE FROM chat_media`);
   await db.execute(sql`DELETE FROM chat_messages`);
+  await db.execute(sql`DELETE FROM order_status_history`);
+  await db.execute(sql`DELETE FROM order_commerce_status`);
   await db.execute(sql`DELETE FROM driver_earnings`);
+  await db.execute(sql`DELETE FROM wallet_debt_notices`);
+  await db.execute(sql`DELETE FROM wallet_requests`);
+  await db.execute(sql`DELETE FROM wallet_entries`);
+  await db.execute(sql`DELETE FROM wallet_bank_accounts`);
+  await db.execute(sql`DELETE FROM delivery_campaigns`);
+  await db.execute(sql`DELETE FROM support_tickets`);
+  await db.execute(sql`DELETE FROM admin_web_push_subscriptions`);
+  await db.execute(sql`DELETE FROM partner_documents`);
+  await db.execute(sql`DELETE FROM partner_applications`);
+  await db.execute(sql`DELETE FROM otp_verifications`);
+  await db.execute(sql`DELETE FROM account_deletion_requests`);
   await db.execute(sql`DELETE FROM order_items`);
   await db.execute(sql`DELETE FROM orders`);
   await db.execute(sql`DELETE FROM products`);
@@ -70,8 +85,16 @@ async function seed() {
   await db.execute(sql`SELECT setval('customers_id_seq', 1, false)`);
   await db.execute(sql`SELECT setval('orders_id_seq', 1, false)`);
   await db.execute(sql`SELECT setval('order_items_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('order_status_history_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('order_commerce_status_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('chat_messages_id_seq', 1, false)`);
   await db.execute(sql`SELECT setval('driver_earnings_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('users_id_seq', 1, false)`);
   await db.execute(sql`SELECT setval('app_settings_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('delivery_campaigns_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('support_tickets_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('otp_verifications_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('account_deletion_requests_id_seq', 1, false)`);
 
   console.log("Insertando categorías...");
   await db.insert(categories).values([
@@ -237,13 +260,22 @@ async function seed() {
 
   // Usuario administrador
   console.log("Insertando usuario administrador...");
-  const adminPassword = process.env.ADMIN_PASSWORD || "admin123";
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (
+    !adminPassword ||
+    adminPassword.length < 12 ||
+    /^(admin|password|changeme|change_me|rapidy|quickgo)/i.test(adminPassword)
+  ) {
+    throw new Error(
+      "db/seed.ts: define ADMIN_PASSWORD (mínimo 12 caracteres, sin prefijos predecibles) para crear el admin.",
+    );
+  }
   const adminHash = await bcrypt.hash(adminPassword, 10);
   await db.insert(users).values([
     {
       unionId: "admin-local",
-      email: "admin@admin.com",
-      name: "Administrador",
+      email: process.env.ADMIN_EMAIL || "admin@admin.com",
+      name: process.env.ADMIN_NAME || "Administrador",
       passwordHash: adminHash,
       role: "admin",
     },

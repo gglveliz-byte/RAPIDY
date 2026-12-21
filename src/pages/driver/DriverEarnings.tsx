@@ -5,6 +5,7 @@ import { trpc } from "@/providers/trpc";
 import { useDriverSession } from "@/hooks/useDeliveryData";
 import { useDriverEvents } from "@/hooks/useOrderEvents";
 import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 
 function guayaquilDateKey(value: string | Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -36,11 +37,11 @@ export default function DriverEarnings() {
   const dailyHistory = useMemo(() => {
     if (!earnings || earnings.length === 0) return [];
     const grouped = new Map<string, { date: string; deliveries: number; earnings: number }>();
-    for (const entry of earnings as any[]) {
+    for (const entry of earnings) {
       const key = guayaquilDateKey(entry.createdAt ?? entry.date);
       const current = grouped.get(key) ?? { date: key, deliveries: 0, earnings: 0 };
-      current.deliveries += 1;
-      current.earnings += Number(entry.amount);
+      if ((entry.type ?? "delivery_fee") === "delivery_fee") current.deliveries += 1;
+      current.earnings += Number(entry.amount) || 0;
       grouped.set(key, current);
     }
     return [...grouped.values()].sort((a, b) => b.date.localeCompare(a.date));
@@ -48,13 +49,13 @@ export default function DriverEarnings() {
 
   const periodEntries = useMemo(() => {
     if (!earnings || earnings.length === 0) return [];
-    const now = new Date();
-    const todayKey = guayaquilDateKey(now);
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() - now.getDay());
-    const weekStartKey = guayaquilDateKey(weekStart);
+    const todayKey = guayaquilDateKey(new Date());
+    const [year, month, day] = todayKey.split("-").map(Number);
+    const calendarDay = new Date(Date.UTC(year, month - 1, day));
+    calendarDay.setUTCDate(calendarDay.getUTCDate() - calendarDay.getUTCDay());
+    const weekStartKey = calendarDay.toISOString().slice(0, 10);
 
-    return (earnings as any[]).filter((entry) => {
+    return earnings.filter((entry) => {
       const key = guayaquilDateKey(entry.createdAt ?? entry.date);
       if (period === "day") return key === todayKey;
       if (period === "week") return key >= weekStartKey;
@@ -63,13 +64,21 @@ export default function DriverEarnings() {
   }, [earnings, period]);
 
   const periodEarnings = periodEntries.reduce(
-    (sum, entry: any) => sum + Number(entry.amount),
+    (sum, entry) => sum + (Number(entry.amount) || 0),
     0,
   );
-  const periodDeliveries = periodEntries.length;
-  const totalDeliveries = earnings?.length || 0;
+  const periodDeliveries = periodEntries.filter(
+    (entry) => (entry.type ?? "delivery_fee") === "delivery_fee",
+  ).length;
+  const totalDeliveries = (earnings ?? []).filter(
+    (entry) => (entry.type ?? "delivery_fee") === "delivery_fee",
+  ).length;
   const avgEarnings = periodDeliveries > 0 ? periodEarnings / periodDeliveries : 0;
   const periodMeta = PERIODS.find((p) => p.key === period)!;
+
+  if (!driverId) {
+    return <DriverSessionMissing title="Ganancias" />;
+  }
 
   if (isLoading) {
     return (

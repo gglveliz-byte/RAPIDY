@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/providers/trpc";
 
@@ -12,6 +12,7 @@ const toIso = (input: string) => new Date(input + ":00-05:00").toISOString();
 export default function DeliveryCampaigns() {
   const [form, setForm] = useState({ name: "", amount: "", starts: "", ends: "", zoneId: "" });
   const [stopping, setStopping] = useState<number>();
+  const [now, setNow] = useState(() => Date.now());
   const list = trpc.campaign.list.useQuery();
   const zones = trpc.admin.serviceZones.useQuery();
   const create = trpc.campaign.create.useMutation({
@@ -19,8 +20,12 @@ export default function DeliveryCampaigns() {
   });
   const stop = trpc.campaign.stop.useMutation({ onSuccess: () => { setStopping(undefined); void list.refetch(); } });
   const campaigns = list.data?.campaigns ?? [];
-  const now = Date.now();
   const enabled = list.data?.walletEnabled === true;
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   return <AdminLayout><section className="mx-auto w-full max-w-3xl space-y-4 p-4">
     <header><h1 className="text-2xl font-bold">Campañas para repartidores</h1>
@@ -65,10 +70,10 @@ export default function DeliveryCampaigns() {
         <p>{campaign.stoppedAt ? "Detenida" : ended ? "Finalizada" : active ? (enabled ? "Activa" : "Sin billetera activa") : "Programada"} · {campaign.zone?.name ?? "Todos los sectores"}</p>
         <p className="text-sm">{timeFormat.format(new Date(campaign.startsAt))} a {timeFormat.format(new Date(campaign.endsAt))}</p>
         {!campaign.stoppedAt && !ended && (stopping === campaign.id ? <div className="flex flex-wrap items-center gap-3">
-          <button className={button} disabled={stop.isPending} onClick={() => stop.mutate({ id: campaign.id })}>Confirmar detener</button>
-          <button className="underline" onClick={() => { stop.reset(); setStopping(undefined); }}>Volver</button>
+          <button type="button" className={button} disabled={stop.isPending} onClick={() => stop.mutate({ id: campaign.id })}>Confirmar detener</button>
+          <button type="button" className="underline" onClick={() => { stop.reset(); setStopping(undefined); }}>Volver</button>
           {stop.error && <p role="alert">{stop.error.message}</p>}
-        </div> : <button className="underline" onClick={() => setStopping(campaign.id)}>Detener campaña</button>)}
+        </div> : <button type="button" className="underline" onClick={() => { stop.reset(); setStopping(campaign.id); }}>Detener campaña</button>)}
       </article>;
     })}
   </section></AdminLayout>;

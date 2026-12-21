@@ -1,7 +1,9 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { randomInt, randomUUID } from "node:crypto";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
 // Smoke de autenticación para producción.
 // No requiere credenciales reales: crea usuarios temporales admin/merchant y un
@@ -122,6 +124,7 @@ async function request(method, path, { input, jar, outside } = {}) {
     method,
     headers,
     body: method === "GET" ? undefined : JSON.stringify({ json: input ?? {} }),
+    signal: AbortSignal.timeout(20_000),
   });
   if (jar) jarFrom(response, jar);
   const setCookies = readSetCookies(response);
@@ -270,6 +273,8 @@ function loginInput(role, fixtures) {
 }
 
 async function main() {
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para production-auth-smoke.");
+  assertLocalTargets({ baseUrl: BASE_URL });
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   let fixtures = null;
 

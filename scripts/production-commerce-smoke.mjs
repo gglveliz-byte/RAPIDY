@@ -27,6 +27,8 @@ const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(
   /\/$/,
   ""
 );
+const ORIGIN = new URL(BASE_URL).origin;
+const REQUEST_TIMEOUT_MS = 20_000;
 const MERCHANT_EMAIL = process.env.E2E_MERCHANT_EMAIL || "comercio@test.com";
 const MERCHANT_PASSWORD = process.env.E2E_MERCHANT_PASSWORD || "comercio123";
 const RUN_ID = `E2E-NEGOCIO-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -89,9 +91,11 @@ async function apiPost(path, input, jar) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      Origin: ORIGIN,
       ...(jar ? { cookie: cookieHeader(jar) } : {}),
     },
     body: JSON.stringify({ json: input ?? {} }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   return parseResponse(response);
@@ -103,6 +107,7 @@ async function apiGet(path, input, jar) {
   )}`;
   const response = await fetch(url, {
     headers: jar ? { cookie: cookieHeader(jar) } : {},
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   return parseResponse(response);
@@ -112,15 +117,19 @@ async function apiGetWithCookie(path, input, cookie) {
   const url = `${BASE_URL}/api/trpc/${path}?input=${encodeURIComponent(
     JSON.stringify({ json: input ?? {} })
   )}`;
-  const response = await fetch(url, { headers: { cookie } });
+  const response = await fetch(url, {
+    headers: { cookie },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
   return parseResponse(response);
 }
 
 async function apiPostWithCookie(path, input, cookie) {
   const response = await fetch(`${BASE_URL}/api/trpc/${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, cookie },
     body: JSON.stringify({ json: input ?? {} }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   return parseResponse(response);
 }
@@ -1241,7 +1250,7 @@ async function main() {
   );
   assert(process.env.DATABASE_URL, "Falta DATABASE_URL en el entorno.");
   const dbHost = new URL(process.env.DATABASE_URL).hostname;
-  const localHosts = new Set(["localhost", "127.0.0.1", "::1"]);
+  const localHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
   if (!localHosts.has(dbHost) && process.env.E2E_ALLOW_REMOTE_DB !== "1") {
     throw new Error(
       `DATABASE_URL apunta a "${dbHost}" (no local). Por seguridad este smoke solo ` +
@@ -1250,7 +1259,8 @@ async function main() {
   }
 
   const preflight = await fetch(
-    `${BASE_URL}/api/trpc/login.checkAuth?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`
+    `${BASE_URL}/api/trpc/login.checkAuth?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`,
+    { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
   );
   assert(
     preflight.ok,

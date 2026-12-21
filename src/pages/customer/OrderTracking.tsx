@@ -44,9 +44,14 @@ export default function OrderTracking() {
   const { connected } = useOrderEvents(validId ? orderId : undefined, orderUtils);
 
   const [driverPos, setDriverPos] = useState<GeoCoords | null>(null);
-  const pin = point(order?.deliveryLat ?? null, order?.deliveryLng ?? null);
+  const deliveryLat = order?.deliveryLat ?? null;
+  const deliveryLng = order?.deliveryLng ?? null;
+  const pin = useMemo(() => point(deliveryLat, deliveryLng), [deliveryLat, deliveryLng]);
   const { coords: fallbackCoords, loading: geoLoading } = useGeocode(pin ? undefined : order?.deliveryAddress);
-  const deliveryCoords = useMemo(() => pin ? { lat: pin[0], lng: pin[1] } : fallbackCoords, [pin?.[0], pin?.[1], fallbackCoords]);
+  const deliveryCoords = useMemo(
+    () => (pin ? { lat: pin[0], lng: pin[1] } : fallbackCoords),
+    [pin, fallbackCoords],
+  );
   const [followDriver, setFollowDriver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const updateReceipt = useUpdatePaymentReceipt();
@@ -68,17 +73,17 @@ export default function OrderTracking() {
 
   const handleReuploadReceipt = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       toast.error("El comprobante debe ser una imagen JPG, PNG o WEBP.");
-      e.target.value = "";
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       toast.error("El comprobante no puede superar los 5 MB.");
-      e.target.value = "";
       return;
     }
+    if (updateReceipt.isPending) return;
     const reader = new FileReader();
     reader.onloadend = async () => {
       const base64 = reader.result as string;
@@ -118,12 +123,25 @@ export default function OrderTracking() {
   };
 
   // La ubicación llega por el SSE del pedido: el backend emite driver_location
-// al canal order:{id}, que el cliente sí puede autenticar.
+  // al canal order:{id}, que el cliente sí puede autenticar.
   useEffect(() => {
-    const lat = Number(order?.driver?.currentLat);
-    const lng = Number(order?.driver?.currentLng);
+    const rawLat = order?.driver?.currentLat;
+    const rawLng = order?.driver?.currentLng;
+    if (
+      rawLat == null ||
+      rawLng == null ||
+      String(rawLat).trim() === "" ||
+      String(rawLng).trim() === ""
+    ) {
+      setDriverPos(null);
+      return;
+    }
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
       setDriverPos({ lat, lng });
+    } else {
+      setDriverPos(null);
     }
   }, [order?.driver?.currentLat, order?.driver?.currentLng]);
 

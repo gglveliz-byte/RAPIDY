@@ -34,17 +34,10 @@ export interface OtpVerifyResult {
 }
 
 /**
- * El proveedor se consulta con timeout y un reintento acotado. Los valores se
- * leen de process.env porque env.ts es un archivo compartido fuera de este
- * frente; se documentan en docs/production/OTP.md.
+ * El proveedor se consulta con timeout y un reintento acotado. El timeout lo
+ * valida y acota `env.ts` (NEUROCHAT_TIMEOUT_MS, 2 000–20 000 ms).
  */
-function boundedInt(raw: string | undefined, fallback: number, min: number, max: number): number {
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(max, Math.max(min, Math.trunc(parsed)));
-}
-
-const PROVIDER_TIMEOUT_MS = boundedInt(process.env.NEUROCHAT_TIMEOUT_MS, 8_000, 2_000, 20_000);
+const PROVIDER_TIMEOUT_MS = env.neurochatTimeoutMs;
 const SEND_ATTEMPTS = 2;
 const RETRY_BASE_DELAY_MS = 400;
 const MAX_RETRY_DELAY_MS = 2_000;
@@ -68,7 +61,31 @@ function sleep(ms: number): Promise<void> {
 }
 
 function isTimeoutError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+  if (!error || typeof error !== "object") return false;
+  const name = (error as { name?: unknown }).name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasControlChars(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+/** Código de error del proveedor saneado para logs y clasificación estable. */
+function readProviderErrorCode(envelope: Record<string, unknown>): string | undefined {
+  const nested = isRecord(envelope.error) ? envelope.error : null;
+  const raw = typeof nested?.code === "string"
+    ? nested.code
+    : typeof envelope.code === "string" ? envelope.code : undefined;
+  const code = raw?.trim();
+  return code && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : undefined;
 }
 
 /** Logs sin teléfono, OTP ni payload: solo el resultado técnico del proveedor. */
@@ -183,13 +200,15 @@ async function neurochatRequest(
           "x-api-key": env.neurochatApiKey,
         },
         body: body ? JSON.stringify(body) : undefined,
+        redirect: "error",
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
 
-      const json = (await res.json().catch(() => null)) as any;
-      const providerCode = json?.error?.code || json?.code || undefined;
+      const json: unknown = await res.json().catch(() => null);
+      const envelope = isRecord(json) ? json : null;
+      const providerCode = envelope ? readProviderErrorCode(envelope) : undefined;
 
-      if (!res.ok || !json?.success) {
+      if (!res.ok || !envelope || envelope.success !== true) {
         if (attempt < attempts && isRetryableStatus(res.status)) {
           logProviderFailure(path, res.status, providerCode ?? null, attempt);
           await sleep(retryDelayMs(res, attempt));
@@ -198,7 +217,7 @@ async function neurochatRequest(
         logProviderFailure(path, res.status, providerCode ?? null, attempt);
         providerError(res.status, providerCode);
       }
-      return json.data;
+      return envelope.data;
     } catch (error) {
       if (error instanceof TRPCError) throw error;
 
@@ -262,15 +281,17 @@ export async function sendOtp(phone: string): Promise<OtpSendResult> {
     { attempts: SEND_ATTEMPTS },
   );
 
-  if (!data?.otp_id) {
-    console.warn("[OTP] NeuroChat devolvió una respuesta sin otp_id");
+  const rawOtpId = isRecord(data) ? data.otp_id : undefined;
+  const otpId = typeof rawOtpId === "string" ? rawOtpId.trim() : "";
+  if (!otpId || otpId.length > 120 || hasControlChars(otpId)) {
+    console.warn("[OTP] NeuroChat devolvió una respuesta con otp_id inválido");
     throw new TRPCError({
       code: "BAD_GATEWAY",
       message: "El proveedor de WhatsApp devolvió una respuesta inválida. Intenta de nuevo.",
     });
   }
 
-  const parsedExpiry = parseProviderExpiry(data?.expires_at);
+  const parsedExpiry = parseProviderExpiry(isRecord(data) ? data.expires_at : undefined);
   const localMaxExpiry = new Date(Date.now() + env.otpExpiryMinutes * 60_000);
   const expiresAt =
     parsedExpiry && !Number.isNaN(parsedExpiry.getTime())
@@ -280,19 +301,34 @@ export async function sendOtp(phone: string): Promise<OtpSendResult> {
 
   return {
     provider: "neurochat",
-    otpId: String(data.otp_id),
+    otpId,
     expiresAt,
   };
+}
+
+function invalidVerificationResponse(): TRPCError {
+  console.warn("[OTP] NeuroChat devolvió una respuesta de verificación inválida");
+  return new TRPCError({
+    code: "BAD_GATEWAY",
+    message: "El proveedor de WhatsApp devolvió una respuesta inválida. Intenta de nuevo.",
+  });
 }
 
 export async function verifyOtpWithProvider(otpId: string, code: string): Promise<OtpVerifyResult> {
   // Sin reintento: cada verificación puede consumir un intento en el proveedor.
   const data = await neurochatRequest("/otp/verify", { otp_id: otpId, code });
-  return {
-    valid: data?.valid === true,
-    status: String(data?.status ?? "pending"),
-    attemptsLeft: typeof data?.attempts_left === "number" ? data.attempts_left : undefined,
-  };
+  if (!isRecord(data) || typeof data.valid !== "boolean") throw invalidVerificationResponse();
+  let status = "pending";
+  if (data.status !== undefined) {
+    if (typeof data.status !== "string" || data.status.length > 32) throw invalidVerificationResponse();
+    status = data.status.trim() || "pending";
+  }
+  const attemptsLeft =
+    typeof data.attempts_left === "number" &&
+    Number.isInteger(data.attempts_left) && data.attempts_left >= 0 && data.attempts_left <= 100
+      ? data.attempts_left
+      : undefined;
+  return { valid: data.valid, status, attemptsLeft };
 }
 
 export async function hashOtpCode(code: string): Promise<string> {
@@ -301,7 +337,11 @@ export async function hashOtpCode(code: string): Promise<string> {
 
 export async function compareOtpCode(code: string, hash: string | null): Promise<boolean> {
   if (!hash) return false;
-  return bcrypt.compare(code, hash);
+  try {
+    return await bcrypt.compare(code, hash);
+  } catch {
+    return false;
+  }
 }
 
 export function isDevOtpId(otpId: string): boolean {

@@ -107,11 +107,19 @@ export function CartAddressModal({
 }: CartAddressModalProps) {
   const [copiedBank, setCopiedBank] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const loadingRef = useRef(loading);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    loadingRef.current = loading;
+  }, [onClose, loading]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !loading) onClose();
+      if (event.key === "Escape" && !loadingRef.current) onCloseRef.current();
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -121,7 +129,11 @@ export function CartAddressModal({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [isOpen, loading, onClose]);
+  }, [isOpen]);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -139,10 +151,11 @@ export function CartAddressModal({
 
   const handleCopyBank = () => {
     if (!bankDetails || !navigator.clipboard?.writeText) return;
-    navigator.clipboard.writeText(bankDetails).then(() => {
+    void navigator.clipboard.writeText(bankDetails).then(() => {
       setCopiedBank(true);
-      setTimeout(() => setCopiedBank(false), 2000);
-    });
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedBank(false), 2000);
+    }).catch(() => { /* portapapeles no disponible */ });
   };
 
   return (
@@ -175,8 +188,10 @@ export function CartAddressModal({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 active:scale-95 flex items-center justify-center text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white transition-all cursor-pointer"
+            disabled={loading}
+            className="w-8 h-8 rounded-full bg-zinc-200/70 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 active:scale-95 flex items-center justify-center text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white transition-all cursor-pointer disabled:opacity-50"
             aria-label="Cerrar modal"
           >
             <X className="w-4 h-4" />
@@ -306,8 +321,10 @@ export function CartAddressModal({
               </button>
 
               <button
+                type="button"
                 onClick={() => onSelectPaymentMethod("transfer")}
-                className={`h-12 flex items-center justify-center gap-2 rounded-2xl border-2 text-xs font-bold transition-all cursor-pointer ${
+                disabled={!bankDetails}
+                className={`h-12 flex items-center justify-center gap-2 rounded-2xl border-2 text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   paymentMethod === "transfer"
                     ? "border-brand bg-orange-50 dark:bg-brand/10 text-brand shadow-xs"
                     : "border-zinc-200 dark:border-white/10 bg-white dark:bg-[#1E1E24] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/20"
@@ -352,7 +369,7 @@ export function CartAddressModal({
                   </div>
                 ) : (
                   <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                    Los datos bancarios aún no están configurados. Contacta al comercio antes de transferir.
+                    Los datos bancarios aún no están configurados. Elige pago en efectivo o contacta a soporte.
                   </div>
                 )}
 

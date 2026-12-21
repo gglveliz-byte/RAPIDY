@@ -59,10 +59,17 @@ import { HomeFeaturedCommerces } from "./components/HomeFeaturedCommerces";
 export default function CustomerHome() {
   const navigate = useNavigate();
   const { customer } = useCustomerSession();
-  const { data: categories } = useCategories();
-  const { data: commerces, loading: loadingCommerces } = useCommerces();
-  const { data: featuredProducts, loading: loadingFeatured } = useFeaturedProducts();
-  const { data: catalogProducts } = useCatalogProducts();
+  const { data: categories, error: categoriesError, refetch: refetchCategories } = useCategories();
+  const { data: commerces, loading: loadingCommerces, error: commercesError, refetch: refetchCommerces } = useCommerces();
+  const { data: featuredProducts, loading: loadingFeatured, error: featuredError, refetch: refetchFeatured } = useFeaturedProducts();
+  const { data: catalogProducts, error: catalogError, refetch: refetchCatalog } = useCatalogProducts();
+  const loadError = categoriesError || commercesError || featuredError || catalogError;
+  const retryLoad = () => {
+    if (categoriesError) void refetchCategories();
+    if (commercesError) void refetchCommerces();
+    if (featuredError) void refetchFeatured();
+    if (catalogError) void refetchCatalog();
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const { data: searchResults } = useProductSearch(searchQuery);
@@ -133,6 +140,14 @@ export default function CustomerHome() {
 
       {/* Main Content Body (Se desplaza fluidamente por detrás de la cabecera fija) */}
       <div className="px-4 space-y-5 pt-[calc(env(safe-area-inset-top,0px)+132px)]">
+        {loadError && (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <span>No pudimos actualizar todo el catálogo.</span>
+            <button type="button" onClick={retryLoad} className="shrink-0 font-bold underline">
+              Reintentar
+            </button>
+          </div>
+        )}
         {/* 2. Top Categories (Comida, Supermercado, Farmacia, Compras) */}
         <HomeCategories
           categories={activeCategories}
@@ -206,6 +221,14 @@ export default function CustomerHome() {
                 <div key={i} className="h-32 bg-zinc-200 dark:bg-[#1A1A1E] border border-transparent dark:border-white/5 rounded-2xl animate-pulse" />
               ))}
             </div>
+          ) : commercesError && commerces.length === 0 ? (
+            <div role="alert" className="text-center py-12 bg-white dark:bg-[#1A1A1E] rounded-3xl border border-zinc-100 dark:border-white/10 shadow-xs">
+              <Search className="w-10 h-10 text-rose-300 dark:text-rose-600 mx-auto mb-2" />
+              <p className="text-zinc-700 dark:text-zinc-200 font-bold text-sm">No pudimos cargar los comercios</p>
+              <button type="button" onClick={() => void refetchCommerces()} className="mt-3 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-zinc-950">
+                Reintentar
+              </button>
+            </div>
           ) : filteredCommerces.length === 0 ? (
             <div className="text-center py-12 bg-white dark:bg-[#1A1A1E] rounded-3xl border border-zinc-100 dark:border-white/10 shadow-xs">
               <Search className="w-10 h-10 text-zinc-300 dark:text-zinc-600 mx-auto mb-2" />
@@ -238,7 +261,7 @@ export default function CustomerHome() {
 function ProductCard({ product }: { product: any }) {
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const available = product.isAvailable === "yes" && product.commerceIsOpen !== "closed";
+  const available = product.isAvailable === "yes" && product.commerceIsOpen === "open";
 
   return (
     <div className="min-w-[165px] bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.35)] overflow-hidden flex flex-col justify-between group transition-colors">

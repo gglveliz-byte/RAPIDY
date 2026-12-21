@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
-import { isWebPushEndpoint } from "./admin-web-push";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getAdminPushKeys, isWebPushEndpoint, sendAdminOrderPush } from "./admin-web-push";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("Admin Web Push", () => {
   it("accepts canonical HTTPS vendor URLs only", () => {
@@ -10,16 +12,56 @@ describe("Admin Web Push", () => {
     expect(isWebPushEndpoint("https://web.push.apple.com/token-example")).toBe(true);
     expect(isWebPushEndpoint("https://example.com/fcm/send/token")).toBe(false);
     expect(isWebPushEndpoint("https://fcm.googleapis.com/other/token")).toBe(false);
+    expect(isWebPushEndpoint("http://fcm.googleapis.com/fcm/send/token")).toBe(false);
+    expect(isWebPushEndpoint("https://user:pass@fcm.googleapis.com/fcm/send/token")).toBe(false);
+    expect(isWebPushEndpoint("https://fcm.googleapis.com:443/fcm/send/token")).toBe(false);
+    expect(isWebPushEndpoint("https://FCM.googleapis.com/fcm/send/token")).toBe(false);
+    expect(isWebPushEndpoint("https://fcm.googleapis.com/fcm/send/token?x=1")).toBe(false);
+    expect(isWebPushEndpoint("https://fcm.googleapis.com/fcm/send/token#x")).toBe(false);
+    expect(isWebPushEndpoint("https://web.push.apple.com/a/b")).toBe(false);
+    expect(isWebPushEndpoint("https://fcm.googleapis.com/fcm/send/" + "a".repeat(2100))).toBe(false);
+  });
+
+  it("validates VAPID configuration before exposing or using it", () => {
+    const publicKey = Buffer.alloc(65, 1).toString("base64url");
+    const privateKey = Buffer.alloc(32, 2).toString("base64url");
+    vi.stubEnv("WEB_PUSH_VAPID_PUBLIC_KEY", "");
+    vi.stubEnv("WEB_PUSH_VAPID_PRIVATE_KEY", "");
+    vi.stubEnv("WEB_PUSH_VAPID_SUBJECT", "");
+    expect(getAdminPushKeys()).toBeNull();
+    vi.stubEnv("WEB_PUSH_VAPID_PUBLIC_KEY", ` ${publicKey} `);
+    vi.stubEnv("WEB_PUSH_VAPID_PRIVATE_KEY", privateKey);
+    vi.stubEnv("WEB_PUSH_VAPID_SUBJECT", " mailto:soporte@rapidy.app ");
+    expect(getAdminPushKeys()).toEqual({
+      publicKey, privateKey, subject: "mailto:soporte@rapidy.app",
+    });
+    vi.stubEnv("WEB_PUSH_VAPID_PUBLIC_KEY", "short");
+    expect(getAdminPushKeys()).toBeNull();
+    vi.stubEnv("WEB_PUSH_VAPID_PUBLIC_KEY", publicKey);
+    vi.stubEnv("WEB_PUSH_VAPID_SUBJECT", "https://rapidy.app");
+    expect(getAdminPushKeys()).toBeNull();
+    vi.stubEnv("WEB_PUSH_VAPID_SUBJECT", "mailto:");
+    expect(getAdminPushKeys()).toBeNull();
+  });
+
+  it("is a safe no-op without valid VAPID configuration", async () => {
+    vi.stubEnv("WEB_PUSH_VAPID_PUBLIC_KEY", "");
+    await expect(sendAdminOrderPush("new_transfer", 42)).resolves.toBeUndefined();
   });
 
   it("delivers generic notifications without any open tabs and opens Admin Pedidos", async () => {
-    const handlers = new Map<string, (event: any) => void>();
+    type SwEvent = {
+      data?: { json: () => unknown };
+      waitUntil?: (promise: Promise<unknown>) => void;
+      notification?: { close: () => void };
+    };
+    const handlers = new Map<string, (event: SwEvent) => void>();
     const showNotification = vi.fn().mockResolvedValue(undefined);
     const openWindow = vi.fn().mockResolvedValue(undefined);
     runInNewContext(readFileSync("public/sw.js", "utf8"), {
       URL,
       self: {
-        addEventListener: (name: string, handler: (event: any) => void) => handlers.set(name, handler),
+        addEventListener: (name: string, handler: (event: SwEvent) => void) => handlers.set(name, handler),
         location: { origin: "https://rapidy.example" },
         registration: { showNotification },
         clients: { matchAll: async () => [], openWindow },

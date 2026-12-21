@@ -1,8 +1,12 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import pg from "pg";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+const ORIGIN = new URL(BASE_URL).origin;
+const REQUEST_TIMEOUT_MS = 20_000;
 // Driver dedicado al smoke para no interferir con sesiones o pedidos reales.
 const DRIVER_PHONE = "0990000001";
 const DRIVER_PASSWORD = "smoke1234";
@@ -33,9 +37,11 @@ async function post(path, input, jar) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      Origin: ORIGIN,
       ...(jar ? { cookie: cookieHeader(jar) } : {}),
     },
     body: JSON.stringify({ json: input }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   jarFrom(response, jar);
   const text = await response.text();
@@ -50,7 +56,10 @@ async function post(path, input, jar) {
 async function get(path, input, jar) {
   const response = await fetch(
     `${BASE_URL}/api/trpc/${path}?input=${encodeURIComponent(JSON.stringify({ json: input ?? {} }))}`,
-    { headers: jar ? { cookie: cookieHeader(jar) } : {} },
+    {
+      headers: jar ? { cookie: cookieHeader(jar) } : {},
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
   );
   jarFrom(response, jar);
   const text = await response.text();
@@ -65,6 +74,8 @@ async function get(path, input, jar) {
 const payload = (result) => result.data?.result?.data?.json;
 
 async function main() {
+  assertLocalTargets({ baseUrl: BASE_URL });
+  assert(process.env.DATABASE_URL, "DATABASE_URL es obligatorio para driver-api-smoke.");
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   const passwordHash = await bcrypt.hash(DRIVER_PASSWORD, 10);
   const existingDriver = (
@@ -275,7 +286,10 @@ async function main() {
     const logout = await post("driver.logoutSession", {}, logoutJar);
     const oldSessionCheck = await fetch(
       `${BASE_URL}/api/trpc/login.checkAuth?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`,
-      { headers: { cookie: oldCookieHeader } },
+      {
+        headers: { cookie: oldCookieHeader },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
     );
     const oldSessionPayload = await oldSessionCheck.json().catch(() => null);
     record(

@@ -5,6 +5,7 @@ import { ArrowLeft, Bike, CheckCircle2, Store } from "lucide-react";
 import PhoneInput from "@/components/PhoneInput";
 import { trpc } from "@/providers/trpc";
 import { getAddressFromCoords } from "@/lib/locationUtils";
+import { parsePhone } from "@contracts/phone";
 import { readPartnerPoint, type PartnerPoint } from "@contracts/partner-location";
 
 const inputStyle = "min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-orange-500 dark:border-white/20 dark:bg-zinc-800 dark:text-white";
@@ -74,7 +75,8 @@ export default function Apply() {
       "No pude extraer coordenadas. Pega el enlace completo de Google Maps o las coordenadas del punto.");
   }
 
-  async function useLocation() {
+  async function locateMe() {
+    if (locating) return;
     if (!navigator.geolocation) { setMapNotice("Aquí no está disponible la ubicación."); return; }
     setLocating(true);
     setMapNotice("");
@@ -95,14 +97,16 @@ export default function Apply() {
 
   async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (preparing || submit.isPending) return;
     setError("");
     if (!kind) return;
     const data = new FormData(e.currentTarget);
     const get = (key: string) => String(data.get(key) ?? "").trim();
     const password = String(data.get("password") ?? "");
     if (password !== data.get("repeatPassword")) { setError("Las contraseñas no coinciden."); return; }
-    if (!phone || !data.get("accepted")) { setError("Completa tu WhatsApp y acepta la revisión de la solicitud."); return; }
-    const base = { name: get("name"), phone, zone: get("zone"), password, accepted: true as const };
+    const validPhone = parsePhone(phone);
+    if (!validPhone || !data.get("accepted")) { setError("Completa un WhatsApp válido y acepta la revisión de la solicitud."); return; }
+    const base = { name: get("name"), phone: validPhone.number, zone: get("zone"), password, accepted: true as const };
     setPreparing(true);
     try {
       const selectedPhoto = data.get("photo");
@@ -177,7 +181,7 @@ export default function Apply() {
                   </label>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">
                     <button type="button" className="min-h-10 underline" onClick={readMap}>Leer punto</button>
-                    <button type="button" className="min-h-10 underline" onClick={() => void useLocation()} disabled={locating}>{locating ? "Buscando ubicación…" : "Usar mi ubicación"}</button>
+                    <button type="button" className="min-h-10 underline" onClick={() => void locateMe()} disabled={locating}>{locating ? "Buscando ubicación…" : "Usar mi ubicación"}</button>
                     <a className="inline-flex min-h-10 items-center underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address || "Mapa")}`} target="_blank" rel="noopener noreferrer">Abrir Google Maps</a>
                   </div>
                   {mapNotice && <p role="status" className="text-xs">{mapNotice}</p>}

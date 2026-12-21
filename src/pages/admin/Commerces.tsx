@@ -148,11 +148,12 @@ export default function AdminCommerces() {
 
   const handleCreateMerchant = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     try {
       await trpcMutate("admin.createMerchant", {
-        name: merchantForm.name,
-        email: merchantForm.email,
+        name: merchantForm.name.trim(),
+        email: merchantForm.email.trim(),
         password: merchantForm.password,
         categoryId: Number(merchantForm.categoryId),
       });
@@ -195,6 +196,7 @@ export default function AdminCommerces() {
 
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     try {
       const payload: any = { id: editing.id, ...editForm };
@@ -218,6 +220,7 @@ export default function AdminCommerces() {
   };
 
   const handleResetMerchantPassword = async () => {
+    if (resettingPassword) return;
     if (!editing?.merchantUserId) {
       setResetPasswordError("Este comercio no tiene un merchant asignado.");
       return;
@@ -671,6 +674,7 @@ export default function AdminCommerces() {
                       {editForm.logo ? "Cambiar" : "Subir"}
                       <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                         const f = e.target.files?.[0];
+                        e.target.value = "";
                         if (!f) return;
                         try {
                           const image = await readImageAsCompressedDataURL(f);
@@ -699,6 +703,7 @@ export default function AdminCommerces() {
                       {editForm.coverImage ? "Cambiar" : "Subir"}
                       <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                         const f = e.target.files?.[0];
+                        e.target.value = "";
                         if (!f) return;
                         try {
                           const image = await readImageAsCompressedDataURL(f);

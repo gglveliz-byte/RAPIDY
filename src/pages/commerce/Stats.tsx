@@ -27,6 +27,7 @@ import {
   Award,
   BarChart2,
 } from "lucide-react";
+import { Store } from "lucide-react";
 import { useCommerceStats, useMerchantCommerceId } from "@/hooks/useDeliveryData";
 import CommerceLayout from "@/components/CommerceLayout";
 
@@ -79,6 +80,22 @@ export default function CommerceStats() {
     );
   }
 
+  if (!commerceId) {
+    return (
+      <CommerceLayout>
+        <div className="flex min-h-[50vh] flex-col items-center justify-center p-6 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/40">
+            <Store className="h-6 w-6" />
+          </div>
+          <h2 className="text-sm font-bold text-zinc-800 dark:text-white">Comercio sin asignar</h2>
+          <p className="mt-1 max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
+            Tu usuario no tiene un comercio vinculado. Contacta a soporte para completar la configuración.
+          </p>
+        </div>
+      </CommerceLayout>
+    );
+  }
+
   if (!stats) {
     return (
       <CommerceLayout>
@@ -90,6 +107,13 @@ export default function CommerceStats() {
           <p className="text-xs text-zinc-500 max-w-xs">
             No se pudieron cargar las estadísticas del comercio o aún no hay datos disponibles.
           </p>
+          <button
+            type="button"
+            onClick={() => { void refreshCommerce(); void refresh(); }}
+            className="mt-4 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-zinc-950"
+          >
+            Reintentar
+          </button>
         </div>
       </CommerceLayout>
     );

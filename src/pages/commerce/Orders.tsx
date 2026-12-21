@@ -20,9 +20,10 @@
  *   - `trpc` (src/providers/trpc.ts)
  */
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router";
-import { ArrowLeft, Search, ShoppingBag } from "lucide-react";
+import { toast } from "sonner";
+import { ArrowLeft, Search, ShoppingBag, Store } from "lucide-react";
 import {
   useMerchantCommerceId,
   useCommerceOrders,
@@ -61,10 +62,11 @@ export default function CommerceOrders() {
   const orders = rawOrders;
 
   const handleMarkReady = async (orderId: number) => {
+    if (!commerceId || markCommerceReady.isPending) return;
     try {
-      await markCommerceReady.mutateAsync({ orderId, commerceId: commerceId! });
+      await markCommerceReady.mutateAsync({ orderId, commerceId });
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "No se pudo marcar el pedido como listo.");
     }
   };
 
@@ -75,12 +77,31 @@ export default function CommerceOrders() {
       setCancelError(null);
       return;
     }
+    if (updateOrderStatus.isPending) return;
     try {
       await updateOrderStatus.mutateAsync({ id: orderId, status });
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "No se pudo actualizar el pedido.");
     }
   };
+
+  useEffect(() => {
+    if (cancelTarget === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !updateOrderStatus.isPending) {
+        setCancelTarget(null);
+        setCancelReason("");
+        setCancelError(null);
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cancelTarget, updateOrderStatus.isPending]);
 
   const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
@@ -156,6 +177,22 @@ export default function CommerceOrders() {
     { key: "delivered", label: "Entregados", count: counts.delivered },
     { key: "cancelled", label: "Cancelados", count: counts.cancelled },
   ];
+
+  if (!commerceLoading && !commerceError && !commerceId) {
+    return (
+      <CommerceLayout>
+        <div className="flex min-h-[50vh] flex-col items-center justify-center p-6 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/40">
+            <Store className="h-6 w-6" />
+          </div>
+          <h2 className="text-sm font-bold text-zinc-800 dark:text-white">Comercio sin asignar</h2>
+          <p className="mt-1 max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
+            Tu usuario no tiene un comercio vinculado. Contacta a soporte para completar la configuración.
+          </p>
+        </div>
+      </CommerceLayout>
+    );
+  }
 
   return (
     <CommerceLayout>
@@ -324,8 +361,12 @@ export default function CommerceOrders() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="cancel-order-title"
+          onClick={() => { if (!updateOrderStatus.isPending) { setCancelTarget(null); setCancelReason(""); setCancelError(null); } }}
         >
-          <div className="w-full max-w-sm bg-white dark:bg-[#16161B] rounded-3xl border border-zinc-200/80 dark:border-white/10 shadow-2xl p-5">
+          <div
+            className="w-full max-w-sm bg-white dark:bg-[#16161B] rounded-3xl border border-zinc-200/80 dark:border-white/10 shadow-2xl p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
             <h2 id="cancel-order-title" className="text-sm font-extrabold text-zinc-900 dark:text-white">
               Rechazar pedido #{cancelTarget}
             </h2>

@@ -3,7 +3,7 @@ import { getDb } from "./queries/connection";
 import { users } from "@db/schema";
 import { eq } from "drizzle-orm";
 import { env } from "./lib/env";
-import { getSessionCookieOptions } from "./lib/cookies";
+import { getSessionCookieOptions, serializeSessionCookie } from "./lib/cookies";
 
 const JWT_ALG = "HS256";
 const ACCESS_EXPIRY = "15 minutes";
@@ -12,7 +12,7 @@ const REFRESH_MAX_AGE = 7 * 24 * 60 * 60;
 
 export interface AdminTokenPayload {
   userId: number;
-  sessionVersion: number | null;
+  sessionVersion: number;
 }
 
 export async function signAdminToken(userId: number, sessionVersion = 0) {
@@ -48,14 +48,14 @@ export async function verifyAdminTokenPayload(
     if (
       payload.type !== "access" ||
       payload.role !== "admin" ||
-      typeof payload.userId !== "number"
+      typeof payload.userId !== "number" ||
+      typeof payload.sessionVersion !== "number"
     ) {
       return null;
     }
     return {
       userId: payload.userId,
-      sessionVersion:
-        typeof payload.sessionVersion === "number" ? payload.sessionVersion : null,
+      sessionVersion: payload.sessionVersion,
     };
   } catch {
     return null;
@@ -71,14 +71,14 @@ export async function verifyAdminRefreshTokenPayload(
     if (
       payload.type !== "refresh" ||
       payload.role !== "admin" ||
-      typeof payload.userId !== "number"
+      typeof payload.userId !== "number" ||
+      typeof payload.sessionVersion !== "number"
     ) {
       return null;
     }
     return {
       userId: payload.userId,
-      sessionVersion:
-        typeof payload.sessionVersion === "number" ? payload.sessionVersion : null,
+      sessionVersion: payload.sessionVersion,
     };
   } catch {
     return null;
@@ -93,32 +93,29 @@ export async function verifyAdminRefreshToken(token: string): Promise<number | n
   return (await verifyAdminRefreshTokenPayload(token))?.userId ?? null;
 }
 
-function serializeCookie(name: string, value: string, opts: Record<string, string | number | boolean | Date>): string {
-  let str = `${encodeURIComponent(name)}=${encodeURIComponent(value)}`;
-  if (opts.maxAge) str += `; Max-Age=${opts.maxAge}`;
-  if (opts.path) str += `; Path=${opts.path}`;
-  if (opts.httpOnly) str += "; HttpOnly";
-  if (opts.secure) str += "; Secure";
-  if (opts.sameSite) str += `; SameSite=${opts.sameSite}`;
-  if (opts.expires) str += `; Expires=${(opts.expires as Date).toUTCString()}`;
-  return str;
-}
-
-export async function setAdminCookie(resHeaders: Headers, reqHeaders: Headers, userId: number) {
+export async function setAdminCookie(
+  resHeaders: Headers,
+  reqHeaders: Headers,
+  userId: number,
+  expectedSessionVersion?: number,
+) {
   const db = getDb();
   const result = await db.select().from(users).where(eq(users.id, userId));
   if (result.length === 0 || result[0].role !== "admin") return null;
   const sessionVersion = result[0].sessionVersion ?? 0;
+  if (expectedSessionVersion !== undefined && sessionVersion !== expectedSessionVersion) {
+    return null;
+  }
   const token = await signAdminToken(userId, sessionVersion);
   const refreshToken = await signAdminRefreshToken(userId, sessionVersion);
   const cookieOpts = getSessionCookieOptions(reqHeaders);
-  resHeaders.append("Set-Cookie", serializeCookie("quickgo_admin_token", token, {
+  resHeaders.append("Set-Cookie", serializeSessionCookie("quickgo_admin_token", token, {
     ...cookieOpts,
     maxAge: 15 * 60,
     path: "/",
     httpOnly: true,
   }));
-  resHeaders.append("Set-Cookie", serializeCookie("quickgo_admin_refresh", refreshToken, {
+  resHeaders.append("Set-Cookie", serializeSessionCookie("quickgo_admin_refresh", refreshToken, {
     ...cookieOpts,
     maxAge: REFRESH_MAX_AGE,
     path: "/",
@@ -127,11 +124,28 @@ export async function setAdminCookie(resHeaders: Headers, reqHeaders: Headers, u
   return result[0];
 }
 
-export async function clearAdminCookie(resHeaders: Headers) {
-  resHeaders.append("Set-Cookie", `quickgo_admin_token=; Path=/; Max-Age=0; HttpOnly`);
-  resHeaders.append("Set-Cookie", `quickgo_admin_refresh=; Path=/; Max-Age=0; HttpOnly`);
+export async function clearAdminCookie(resHeaders: Headers, reqHeaders?: Headers) {
+  const cookieOpts = getSessionCookieOptions(reqHeaders ?? new Headers());
+  resHeaders.append("Set-Cookie", serializeSessionCookie("quickgo_admin_token", "", {
+    ...cookieOpts,
+    maxAge: 0,
+    path: "/",
+    httpOnly: true,
+  }));
+  resHeaders.append("Set-Cookie", serializeSessionCookie("quickgo_admin_refresh", "", {
+    ...cookieOpts,
+    maxAge: 0,
+    path: "/",
+    httpOnly: true,
+  }));
 }
 
-export async function clearAdminRefreshCookie(resHeaders: Headers) {
-  resHeaders.append("Set-Cookie", `quickgo_admin_refresh=; Path=/; Max-Age=0; HttpOnly`);
+export async function clearAdminRefreshCookie(resHeaders: Headers, reqHeaders?: Headers) {
+  const cookieOpts = getSessionCookieOptions(reqHeaders ?? new Headers());
+  resHeaders.append("Set-Cookie", serializeSessionCookie("quickgo_admin_refresh", "", {
+    ...cookieOpts,
+    maxAge: 0,
+    path: "/",
+    httpOnly: true,
+  }));
 }

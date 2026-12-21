@@ -1,6 +1,8 @@
 import "dotenv/config";
+import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import pg from "pg";
+import { assertLocalTargets } from "./lib/safety.mjs";
 
 /**
  * E2E de producción — flujo Repartidor.
@@ -17,7 +19,9 @@ import pg from "pg";
  *   E2E_DRIVER_PASSWORD, DATABASE_URL
  */
 
-const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+const ORIGIN = new URL(BASE_URL).origin;
+const REQUEST_TIMEOUT_MS = 20_000;
 const RUN_TAG = String(Date.now()).slice(-7);
 const DRIVER_PHONE = (process.env.E2E_DRIVER_PHONE || `099${RUN_TAG}`).replace(/\D/g, "");
 const OTHER_DRIVER_PHONE = (
@@ -67,9 +71,11 @@ async function post(path, input, jar) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      Origin: ORIGIN,
       ...(jar ? { cookie: cookieHeader(jar) } : {}),
     },
     body: JSON.stringify({ json: input ?? {} }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   return parseResponse(response, jar);
 }
@@ -79,7 +85,10 @@ async function get(path, input, jar) {
     `${BASE_URL}/api/trpc/${path}?input=${encodeURIComponent(
       JSON.stringify({ json: input ?? {} }),
     )}`,
-    { headers: jar ? { cookie: cookieHeader(jar) } : {} },
+    {
+      headers: jar ? { cookie: cookieHeader(jar) } : {},
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
   );
   return parseResponse(response, jar);
 }
@@ -89,7 +98,10 @@ async function getRaw(path, cookie) {
     `${BASE_URL}/api/trpc/${path}?input=${encodeURIComponent(
       JSON.stringify({ json: {} }),
     )}`,
-    { headers: cookie ? { cookie } : {} },
+    {
+      headers: cookie ? { cookie } : {},
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
   );
   return parseResponse(response);
 }
@@ -180,9 +192,11 @@ async function orderRow(pool, orderId) {
 }
 
 async function main() {
-  if (!process.env.DATABASE_URL) {
-    throw new Error("DATABASE_URL es obligatorio para crear y limpiar los datos E2E.");
-  }
+  assert(
+    process.env.DATABASE_URL,
+    "DATABASE_URL es obligatorio para crear y limpiar los datos E2E.",
+  );
+  assertLocalTargets({ baseUrl: BASE_URL });
   if (DRIVER_PHONE === OTHER_DRIVER_PHONE) {
     throw new Error("E2E_DRIVER_PHONE y E2E_OTHER_DRIVER_PHONE deben ser distintos.");
   }

@@ -1,4 +1,5 @@
-import superjson from "superjson";
+import superjson, { type SuperJSONResult } from "superjson";
+import { fetchTextWithTimeout } from "./fetchTimeout";
 
 export interface CachedCustomer {
   id: number;
@@ -17,6 +18,7 @@ interface AuthCacheEntry {
 const TTL_MS = 30_000;
 let cached: AuthCacheEntry | null = null;
 let inFlight: Promise<CachedCustomer | null> | null = null;
+let inFlightController: AbortController | null = null;
 let generation = 0;
 
 /**
@@ -33,19 +35,22 @@ export async function checkCustomerAuth(force = false): Promise<CachedCustomer |
 
   const serialized = superjson.serialize({});
   const revision = generation;
-  const request = fetch(
+  const controller = new AbortController();
+  const request = fetchTextWithTimeout(
     `/api/trpc/customer.checkAuth?input=${encodeURIComponent(JSON.stringify(serialized))}`,
-    { method: "GET", credentials: "include" },
+    { method: "GET", credentials: "include", signal: controller.signal },
+    10_000,
   )
-    .then((response) => {
+    .then(({ response, text }) => {
       if (!response.ok) throw new Error(`No se pudo verificar la sesión (${response.status})`);
-      return response.json();
+      return JSON.parse(text) as { result?: { data?: SuperJSONResult } };
     })
     .then((data) => {
       if (revision !== generation) return cached?.customer ?? null;
-      const deserialized = superjson.deserialize<{ customer: CachedCustomer | null } | undefined>(
-        data?.result?.data,
-      );
+      const payload = data?.result?.data;
+      const deserialized = payload
+        ? superjson.deserialize<{ customer: CachedCustomer | null } | undefined>(payload)
+        : undefined;
       const customer = deserialized?.customer ?? null;
       cached = { customer, at: Date.now() };
       return customer;
@@ -56,21 +61,31 @@ export async function checkCustomerAuth(force = false): Promise<CachedCustomer |
       throw error;
     })
     .finally(() => {
-      if (inFlight === request) inFlight = null;
+      if (inFlight === request) {
+        inFlight = null;
+        inFlightController = null;
+      }
     });
 
   inFlight = request;
+  inFlightController = controller;
   return request;
+}
+
+function abortInFlight() {
+  inFlightController?.abort();
+  inFlightController = null;
+  inFlight = null;
 }
 
 export function invalidateCustomerAuthCache() {
   generation++;
   cached = null;
-  inFlight = null;
+  abortInFlight();
 }
 
 export function primeCustomerAuthCache(customer: CachedCustomer | null) {
   generation++;
-  inFlight = null;
+  abortInFlight();
   cached = { customer, at: Date.now() };
 }

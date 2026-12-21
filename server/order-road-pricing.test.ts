@@ -17,12 +17,17 @@ const orderInput = {
   idempotencyKey: "test-quote-key",
 };
 
-function setup(mode: "fixed" | "road_km", customerId = 901, restriction = false) {
+function setup(
+  mode: "fixed" | "road_km",
+  customerId = 901,
+  restriction = false,
+  overrides: { product?: Record<string, unknown>; commerce?: Record<string, unknown>; deliveryFee?: string } = {},
+) {
   const fixture = new Map<unknown, unknown[]>([
-    [products, [{ id: 23, commerceId: 13, name: "Prueba", unitType: "unit", isAvailable: "yes", price: "6" }]],
-    [commerces, [{ id: 13, name: "Comercio ficticio", status: "active", isOpen: "open", lat: "-0.20", lng: "-78.50" }]],
+    [products, [{ id: 23, commerceId: 13, name: "Prueba", unitType: "unit", isAvailable: "yes", adminPaused: false, price: "6", ...overrides.product }]],
+    [commerces, [{ id: 13, name: "Comercio ficticio", status: "active", isOpen: "open", lat: "-0.20", lng: "-78.50", commissionRate: "10.00", minOrder: "0.00", ...overrides.commerce }]],
     [appSettings, [
-      { key: "delivery_fee", value: "2.50" },
+      { key: "delivery_fee", value: overrides.deliveryFee ?? "2.50" },
       { key: "delivery_pricing_mode", value: mode },
       { key: "delivery_rate_per_km", value: "1.50" },
       ...(restriction ? [{key:"service-zone:fixture", value:JSON.stringify({
@@ -100,5 +105,25 @@ describe("customer road fee via order procedures", () => {
       .rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("rechaza productos pausados por admin, comisiones inválidas y envío cero", async () => {
+    const paused = setup("fixed", 906, false, { product: { adminPaused: true } });
+    await expect(paused.caller.quote({ items })).resolves.toMatchObject({
+      issues: expect.arrayContaining([expect.stringContaining("agotado")]),
+    });
+    await expect(paused.caller.create(orderInput)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(paused.transaction).not.toHaveBeenCalled();
+
+    const badRate = setup("fixed", 907, false, { commerce: { commissionRate: "150" } });
+    await expect(badRate.caller.quote({ items })).resolves.toMatchObject({
+      issues: expect.arrayContaining([expect.stringContaining("comisión")]),
+    });
+    await expect(badRate.caller.create(orderInput)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    const zeroFee = setup("fixed", 908, false, { deliveryFee: "0" });
+    await expect(zeroFee.caller.quote({ items })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
   });
 });

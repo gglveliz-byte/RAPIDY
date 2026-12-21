@@ -141,6 +141,8 @@ async function handlePushNotification(channel: string, data: any) {
 
   // Notify Customer (via Order)
   if (channel.startsWith("order:")) {
+    if (!["status_update", "chat_message", "commerce_ready"].includes(data.type)) return;
+    if (data.type === "commerce_ready" && data.allReady === false) return;
     const orderId = parseInt(channel.split(":")[1]);
     const orderRows = await db.select().from(orders).where(eq(orders.id, orderId));
     if (orderRows.length === 0) return;
@@ -193,7 +195,10 @@ async function handlePushNotification(channel: string, data: any) {
     }
 
     if (data.type === "commerce_ready") {
-      if (!shouldPush(`order:${orderId}:ready`)) return;
+      // En pedidos multi-comercio solo se avisa al cliente cuando todos
+      // terminaron; compartimos la clave con status_update para no duplicar.
+      if (data.allReady === false) return;
+      if (!shouldPush(`order:${orderId}:status:ready_for_pickup`)) return;
       const result = await sendPushNotification(
         token,
         "Pedido listo",

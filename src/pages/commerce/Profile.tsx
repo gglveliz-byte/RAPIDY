@@ -22,6 +22,7 @@
 import { SupportLink } from "@/pages/Support";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import { ArrowLeft, Camera, Store, LocateFixed, MapPin, Save, LogOut, Power } from "lucide-react";
 import { safeImage } from "@/lib/imageUtils";
 import { fileToCompressedDataUrl } from "@/lib/imageUpload";
@@ -72,6 +73,8 @@ export default function CommerceProfile() {
   const markerRef = useRef<L.Marker | null>(null);
   const hydratedCommerceRef = useRef<number | null>(null);
   const geocodeAbortRef = useRef<AbortController | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mapInitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const merchantUser = getRoleUser<{ email?: string }>("merchant");
   const registeredEmail = merchantUser?.email || "";
@@ -134,10 +137,19 @@ export default function CommerceProfile() {
     if (mapInstanceRef.current) mapInstanceRef.current.setView([lat, lng], 15);
   }, []);
 
+  useEffect(() => () => {
+    if (mapInitTimerRef.current) clearTimeout(mapInitTimerRef.current);
+    geocodeAbortRef.current?.abort();
+    if (mapInstanceRef.current) {
+      try { mapInstanceRef.current.remove(); } catch { /* mapa ya removido */ }
+      mapInstanceRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!commerce) return;
     // Solo hidratar al cambiar de comercio; un refetch no debe borrar
-    // cambios locales que el usuario todavía no guardó.
+    // cambios locales ni destruir el mapa ya montado.
     if (hydratedCommerceRef.current === commerce.id) return;
     hydratedCommerceRef.current = commerce.id;
 
@@ -155,22 +167,20 @@ export default function CommerceProfile() {
       lat: hasCoords ? String(commerce.lat) : "",
       lng: hasCoords ? String(commerce.lng) : "",
     });
-    const t = setTimeout(() => initMap(clat, clng), 150);
-    return () => {
-      clearTimeout(t);
-      geocodeAbortRef.current?.abort();
-      if (mapInstanceRef.current) {
-        try { mapInstanceRef.current.remove(); } catch {}
-        mapInstanceRef.current = null;
-      }
-    };
+    geocodeAbortRef.current?.abort();
+    if (mapInitTimerRef.current) clearTimeout(mapInitTimerRef.current);
+    mapInitTimerRef.current = setTimeout(() => initMap(clat, clng), 150);
   }, [commerce, initMap]);
+
+  useEffect(() => () => {
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+  }, []);
 
   const updateCommerceProfile = useUpdateCommerceProfile(commerceId || 0);
   const toggleCommerceStatus = useToggleCommerceStatus(commerceId || 0);
 
   const handleSave = async () => {
-    if (!commerceId) return;
+    if (!commerceId || saving) return;
     setSaving(true);
     setSaved(false);
     try {
@@ -181,50 +191,61 @@ export default function CommerceProfile() {
       if (!payload.lng) delete payload.lng;
       await updateCommerceProfile.mutateAsync(payload);
       setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
     } catch (err) {
-      console.error(err);
-      alert(err instanceof Error ? err.message : "Error al guardar el perfil");
+      toast.error(err instanceof Error ? err.message : "Error al guardar el perfil");
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleOpen = async () => {
-    if (!commerceId) return;
+    if (!commerceId || toggleCommerceStatus.isPending) return;
     try {
       await toggleCommerceStatus.mutateAsync();
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "No se pudo cambiar el estado del local.");
     }
   };
 
   const handleLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
+    e.target.value = "";
+    if (!file) return;
+    try {
       const dataUrl = await fileToCompressedDataUrl(file, {
         maxWidth: 640,
         maxHeight: 640,
         quality: 0.82,
       });
       setForm((prev) => ({ ...prev, logo: dataUrl }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo procesar el logo.");
     }
   };
 
   const handleCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
+    e.target.value = "";
+    if (!file) return;
+    try {
       const dataUrl = await fileToCompressedDataUrl(file, {
         maxWidth: 1600,
         maxHeight: 900,
         quality: 0.8,
       });
       setForm((prev) => ({ ...prev, coverImage: dataUrl }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo procesar la portada.");
     }
   };
 
   const handleGetLocation = async () => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      toast.error("Tu navegador no soporta geolocalización.");
+      return;
+    }
     setGeoLoading(true);
     try {
       const pos = await new Promise<GeolocationPosition>((res, rej) =>
@@ -240,7 +261,9 @@ export default function CommerceProfile() {
       setForm((prev) => ({ ...prev, address: addr, lat: lat.toFixed(6), lng: lng.toFixed(6) }));
       updateMarker(lat, lng);
       if (geocodeAbortRef.current === controller) geocodeAbortRef.current = null;
-    } catch {} finally {
+    } catch {
+      toast.error("No pudimos obtener tu ubicación. Activa el permiso o escribe la dirección.");
+    } finally {
       setGeoLoading(false);
     }
   };

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ArrowLeft, Banknote, Landmark, Receipt, Wallet } from "lucide-react";
 import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 import { trpcCall, trpcMutate, useDriverSession } from "@/hooks/useDeliveryData";
 
 type AccountType = "savings" | "checking";
@@ -62,11 +63,15 @@ export default function DriverWallet() {
     gcTime: 0,
   });
 
+  if (!driver) {
+    return <DriverSessionMissing title="Billetera" />;
+  }
+
   return (
     <DriverLayout title="Billetera" subtitle="Retiros y cobros en efectivo">
       <div className="mx-auto w-full max-w-2xl space-y-3 px-3 py-4 sm:px-5">
         <Link to="/driver/earnings" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"><ArrowLeft size={16} aria-hidden /> Volver a Ganancias</Link>
-        {!driver || query.isPending ? <p role="status">Cargando billetera…</p> :
+        {query.isPending ? <p role="status">Cargando billetera…</p> :
           !query.data ? <div role="alert" className={panel}>
             <p>No pudimos cargar la billetera.</p>
             <button className={action + " mt-3"} type="button" onClick={() => void query.refetch()}>Reintentar</button>
@@ -93,6 +98,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
   const [feedback, setFeedback] = useState<{scope:"account"|"withdrawal"|"debt"; text:string; error:boolean} | null>(null);
   const retry = useRef<{ withdrawal?: {cents:number; key:string}; debt?: {cents:number; reference:string; file:File; key:string} }>({});
   const [shownProof, setShownProof] = useState<{id:string; src?:string; error?:string} | null>(null);
+  const [pendingDebtRetry, setPendingDebtRetry] = useState(false);
   const proofVersion = useRef(0);
   const reportableCents = Math.max(0, wallet.debtCents - wallet.pendingDebtCents);
 
@@ -120,6 +126,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
 
   function saveAccount(event: FormEvent) {
     event.preventDefault();
+    if (busyRef.current) return;
     const clean = { ...account, bank:account.bank.trim(), holderName:account.holderName.trim(), accountNumber:account.accountNumber.trim() };
     if (clean.bank.length < 2 || clean.holderName.length < 3 || !/^\d{4,24}$/.test(clean.accountNumber)) {
       setFeedback({scope:"account", text:"Completa todos los datos y escribe el número de cuenta solo con dígitos.", error:true});
@@ -133,12 +140,20 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
   }
   function requestWithdrawal(event: FormEvent) {
     event.preventDefault();
+    if (busyRef.current) return;
     const cents = amountInCents(withdrawal);
     if (!cents || cents > 10_000_000 || (cents > wallet.availableCents && retry.current.withdrawal?.cents !== cents)) {
       setFeedback({scope:"withdrawal", text:"Ingresa un importe válido dentro de tu saldo disponible.", error:true});
       return;
     }
-    if (!wallet.bankAccount || wallet.withdrawalFrozen) return;
+    if (!wallet.bankAccount) {
+      setFeedback({scope:"withdrawal", text:"Agrega una cuenta bancaria antes de solicitar un retiro.", error:true});
+      return;
+    }
+    if (wallet.withdrawalFrozen) {
+      setFeedback({scope:"withdrawal", text:"Los retiros están en pausa hasta resolver el saldo pendiente.", error:true});
+      return;
+    }
     const key = retry.current.withdrawal?.cents === cents ? retry.current.withdrawal.key : crypto.randomUUID();
     retry.current.withdrawal = {cents,key};
     void submit("withdrawal", async () => {
@@ -149,6 +164,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
   }
   function reportDeposit(event: FormEvent) {
     event.preventDefault();
+    if (busyRef.current) return;
     const cents = amountInCents(deposit);
     const ref = reference.trim();
     const previous = retry.current.debt;
@@ -162,9 +178,11 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
     if (!wallet.platformBankDetails?.trim()) return;
     const key = sameAttempt && previous ? previous.key : crypto.randomUUID();
     retry.current.debt = {cents, reference:ref, file:proofFile, key};
+    setPendingDebtRetry(true);
     void submit("debt", async () => {
       await trpcMutate("wallet.reportDebtPayment", {amountCents:cents,idempotencyKey:key,reference:ref,proof:await fileData(proofFile)});
       delete retry.current.debt;
+      setPendingDebtRetry(false);
       setDeposit("");
       setReference("");
       setProofFile(null);
@@ -235,7 +253,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
       {wallet.pendingDebtCents > 0 && <p className="mt-1 text-sm">{money(wallet.pendingDebtCents)} en comprobantes pendientes de revisión. No vuelvas a transferir ese monto.</p>}
       {wallet.debtDueAt && wallet.debtCents > 0 && <p className="mt-1 text-sm">Vencimiento: {formatDate(wallet.debtDueAt)} (Ecuador continental)</p>}
       {wallet.ordersBlocked && <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">Tienes pedidos nuevos bloqueados por deuda vencida. Puedes terminar entregas en curso y reportar el pago.</p>}
-      {(reportableCents > 0 || !!retry.current.debt) && (wallet.platformBankDetails?.trim()
+      {(reportableCents > 0 || pendingDebtRetry) && (wallet.platformBankDetails?.trim()
         ? <details className="mt-3 rounded-xl bg-zinc-100 p-3 dark:bg-white/5">
           <summary className="min-h-9 cursor-pointer font-bold">Pagar ahora</summary>
           <p className="mt-2 text-sm">Haz la transferencia fuera de la app y luego adjunta el comprobante para revisión.</p>

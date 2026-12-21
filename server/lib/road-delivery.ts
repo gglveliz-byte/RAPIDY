@@ -26,6 +26,10 @@ export async function routeMeters(pickups: DeliveryLocation[], destination: Deli
   const apiKey = process.env.GOOGLE_ROUTES_API_KEY?.trim();
   if (!apiKey) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El cálculo de rutas no está configurado." });
   if (!pickups.length || pickups.length > 26) throw new TRPCError({ code: "BAD_REQUEST", message: "No podemos cotizar esta cantidad de paradas." });
+  if (!deliveryLocationSchema.safeParse(destination).success ||
+      pickups.some(pickup => !deliveryLocationSchema.safeParse(pickup).success)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Las ubicaciones de la ruta no son válidas." });
+  }
   limit(customerId);
   const waypoint = ({ lat, lng }: DeliveryLocation) => ({ location: { latLng: { latitude: lat, longitude: lng } } });
   try {
@@ -42,11 +46,21 @@ export async function routeMeters(pickups: DeliveryLocation[], destination: Deli
       redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) throw new Error("Routes request failed");
-    const data = await response.json() as { routes?: Array<{ distanceMeters?: unknown }> };
-    const meters = data?.routes?.[0]?.distanceMeters;
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      console.warn(`[Road] Google Routes respondió HTTP ${response.status}`);
+      throw new Error("Routes request failed");
+    }
+    const data: unknown = await response.json().catch(() => null);
+    const routes = data && typeof data === "object" && "routes" in data
+      ? (data as { routes?: unknown }).routes
+      : undefined;
+    const first = Array.isArray(routes) ? routes[0] : undefined;
+    const meters = first && typeof first === "object" && "distanceMeters" in first
+      ? (first as { distanceMeters?: unknown }).distanceMeters
+      : undefined;
     if (typeof meters !== "number" || !Number.isSafeInteger(meters) || meters < 0 || meters > 10_000_000) throw new Error("Invalid route distance");
-    return meters as number;
+    return meters;
   } catch {
     throw new TRPCError({
       code: "SERVICE_UNAVAILABLE",

@@ -171,8 +171,14 @@ export const chatRouter = createRouter({
     .query(async ({ input, ctx }) => {
       const access = await assertOrderAccess(ctx, input.orderId);
       const viewer = input.as
-        ? (await resolveViewerForRole(ctx, access.order, access.items, input.as)) ?? access.viewer
+        ? await resolveViewerForRole(ctx, access.order, access.items, input.as)
         : access.viewer;
+      if (!viewer) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No puedes leer el chat con un rol que no te corresponde.",
+        });
+      }
       const db = getDb();
       const rows = await db
         .select({ message: chatMessages, mime: chatMedia.mime, driverId: chatMedia.driverId })
@@ -219,8 +225,14 @@ export const chatRouter = createRouter({
     .mutation(async ({ input, ctx }) => {
       const access = await assertOrderAccess(ctx, input.orderId);
       const viewer = input.as
-        ? (await resolveViewerForRole(ctx, access.order, access.items, input.as)) ?? access.viewer
+        ? await resolveViewerForRole(ctx, access.order, access.items, input.as)
         : access.viewer;
+      if (!viewer) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No puedes marcar como leído con un rol que no te corresponde.",
+        });
+      }
       if (viewer.role === "admin") return { success: true };
 
       const db = getDb();

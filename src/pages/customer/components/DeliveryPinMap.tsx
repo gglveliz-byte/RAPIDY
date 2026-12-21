@@ -6,7 +6,9 @@ import type { DeliveryLocation } from "@contracts/deliveryLocation";
 export function DeliveryPinMap({ selected, onSelect }: { selected?: DeliveryLocation; onSelect: (point: DeliveryLocation) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const callback = useRef(onSelect);
-  callback.current = onSelect;
+  useEffect(() => {
+    callback.current = onSelect;
+  }, [onSelect]);
   const map = useRef<L.Map | null>(null);
   const marker = useRef<L.CircleMarker | null>(null);
   const initial = useRef(selected);
@@ -15,7 +17,7 @@ export function DeliveryPinMap({ selected, onSelect }: { selected?: DeliveryLoca
     const point = initial.current;
     const instance = L.map(container.current, { scrollWheelZoom: false }).setView(
       point ? [point.lat, point.lng] : [-1.65, -78.63], point ? 17 : 7);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
     }).addTo(instance);

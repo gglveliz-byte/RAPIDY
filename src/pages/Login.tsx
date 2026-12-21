@@ -30,6 +30,7 @@ import { useNavigate } from "react-router";
 import { Mail, Lock, ArrowLeft, Shield, Briefcase, Eye, EyeOff } from "lucide-react";
 import PhoneInput from "@/components/PhoneInput";
 import RapidyCanvas from "@/components/RapidyCanvas";
+import { parsePhone } from "@contracts/phone";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import {
   clearRoleUser,
@@ -51,6 +52,7 @@ export default function Login() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError("");
     if (!password.trim()) {
       setError("La contraseña es obligatoria");
@@ -58,7 +60,7 @@ export default function Login() {
     }
     setLoading(true);
     try {
-      const input: any = { password };
+      const input: { password: string; email?: string; phone?: string } = { password };
       if (loginType === "email") {
         if (!email.trim()) {
           setError("El correo electrónico es requerido");
@@ -67,12 +69,13 @@ export default function Login() {
         }
         input.email = email.trim();
       } else {
-        if (!phone.trim()) {
-          setError("El número de teléfono es requerido");
+        const validPhone = parsePhone(phone);
+        if (!validPhone) {
+          setError("Ingresa un número de teléfono válido o selecciona el país correcto.");
           setLoading(false);
           return;
         }
-        input.phone = phone.trim();
+        input.phone = validPhone.number;
       }
 
       const result = await trpcMutate<any>("login.login", input);

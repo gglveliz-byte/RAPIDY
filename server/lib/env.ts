@@ -226,8 +226,9 @@ if (isProduction) {
 }
 
 // En producción el fallback de OTP nunca puede quedar activo, ni siquiera si
-// NEUROCHAT_API_KEY falta. En desarrollo se mantiene el comportamiento previo:
-// sin API Key se imprime el código en consola.
+// NEUROCHAT_API_KEY falta. En desarrollo, sin API Key o con OTP_DEV_FALLBACK=true,
+// se emite un OTP local y el código viaja solo en la respuesta (`devCode`); no
+// se imprime en consola ni en logs.
 const otpDevFallback = isProduction
   ? false
   : otpDevFallbackFlag || !neurochatApiKey;

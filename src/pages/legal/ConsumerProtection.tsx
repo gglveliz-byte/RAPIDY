@@ -2,7 +2,7 @@
  * @archivo src/pages/legal/ConsumerProtection.tsx
  * @modulo Legal & Defensa del Consumidor
  * @proposito
- *   Portal oficial y Libro Digital de Reclamos y Mediación de Rapidy en la República del Ecuador.
+ *   Guía de derechos del consumidor y borrador local de reclamo en la República del Ecuador.
  *   Provee información transparente sobre los derechos del consumidor bajo la Ley Orgánica
  *   de Defensa del Consumidor (LODC), canales directos a organismos estatales (Defensoría del
  *   Pueblo del Ecuador - DPE y Ministerio de Producción, Comercio Exterior, Inversiones y Pesca - MPCEIP),
@@ -11,9 +11,9 @@
  * @resumen_contenido
  *   - Cabecera fija Dark Velvet (#0E0E12) con borde border-white/10, botón volver y badge ecuatoriano.
  *   - Módulo informativo de derechos y marco legal ecuatoriano (LODC, DPE, MPCEIP, 1800-DEFENSA).
- *   - Libro Digital de Reclamos y Mediación con validaciones para Cédula/RUC y móvil ecuatoriano (+593).
- *   - Generación de ticket formal ecuatoriano (`REC-EC-${año}-${random}`) y almacenamiento en `rapidy_consumer_claims`.
- *   - Compromiso de resolución en un máximo de 5 días hábiles conforme al estándar de mediación.
+ *   - Borrador local de reclamo con validaciones para Cédula/RUC y móvil ecuatoriano (+593).
+ *   - Generación de una referencia local (`LOCAL-...`) sin persistencia ni envío al backend.
+ *   - Aviso explícito de que no constituye un reclamo formal ni un ticket oficial.
  *   - Estética oficial Rapidy: Flame Orange (#FF6A00), tarjetas rounded-3xl / rounded-2xl y fondo #F7F7FA.
  *
  * @dependencias_externas
@@ -32,7 +32,6 @@ import {
   Building2,
   ShieldCheck,
   Scale,
-  Clock,
   Send,
   AlertCircle,
   FileText,
@@ -48,11 +47,19 @@ interface ClaimFormState {
   details: string;
 }
 
-interface StoredClaim extends ClaimFormState {
-  ticket: string;
-  country: "ec";
-  date: string;
-  status: "en_revision";
+interface LocalDraft {
+  reference: string;
+  createdAt: string;
+  contact: string;
+}
+
+function maskContact(phone: string, email: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const maskedPhone = digits.length <= 4 ? "****" : `****${digits.slice(-4)}`;
+  if (!email) return maskedPhone;
+  const [user, domain] = email.split("@");
+  if (!domain) return `${maskedPhone} • ${email}`;
+  return `${maskedPhone} • ${user.slice(0, 2)}***@${domain}`;
 }
 
 const INCIDENT_OPTIONS = [
@@ -85,9 +92,8 @@ export default function ConsumerProtection() {
     details: "",
   });
 
-  const [ticketId, setTicketId] = useState<string | null>(null);
+  const [localDraft, setLocalDraft] = useState<LocalDraft | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleClaimSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,33 +116,23 @@ export default function ConsumerProtection() {
       return;
     }
 
-    setIsSubmitting(true);
-    try {
-      const year = new Date().getFullYear();
-      const randomTicketNum = Math.floor(10000 + Math.random() * 90000);
-      const generatedTicket = `REC-EC-${year}-${randomTicketNum}`;
-
-      const stored: StoredClaim[] = JSON.parse(localStorage.getItem("rapidy_consumer_claims") || "[]");
-      const newClaim: StoredClaim = {
-        ticket: generatedTicket,
-        country: "ec",
-        ...form,
-        date: new Date().toISOString(),
-        status: "en_revision",
-      };
-
-      stored.push(newClaim);
-      localStorage.setItem("rapidy_consumer_claims", JSON.stringify(stored));
-      setTicketId(generatedTicket);
-    } catch {
-      setErrorMessage("Ocurrió un error al registrar el reclamo. Intenta nuevamente.");
-    } finally {
-      setIsSubmitting(false);
-    }
+    // No se persiste nada: ni en localStorage ni en backend. La referencia es
+    // solo para identificar este borrador mientras la pantalla siga abierta.
+    const reference = `LOCAL-${Date.now().toString(36).toUpperCase()}`;
+    const createdAt = new Date().toLocaleString("es-EC", {
+      timeZone: "America/Guayaquil",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    setLocalDraft({
+      reference,
+      createdAt,
+      contact: maskContact(form.phone, form.email),
+    });
   };
 
   const handleResetForm = () => {
-    setTicketId(null);
+    setLocalDraft(null);
     setErrorMessage(null);
     setForm({ name: "", idNumber: "", phone: "", email: "", orderId: "", incidentType: INCIDENT_OPTIONS[0], details: "" });
   };
@@ -147,6 +143,7 @@ export default function ConsumerProtection() {
       <header className="sticky top-0 z-30 bg-[#0E0E12] border-b border-white/10 px-4 py-3 shadow-md">
         <div className="max-w-2xl mx-auto flex items-center justify-between">
           <button
+            type="button"
             onClick={() => navigate(-1)}
             aria-label="Volver"
             className="flex items-center gap-1.5 text-white/90 hover:text-white transition-colors py-1 px-2 -ml-2 rounded-xl hover:bg-white/5 active:scale-95"
@@ -174,7 +171,7 @@ export default function ConsumerProtection() {
             Defensa del Consumidor
           </h1>
           <p className="text-xs sm:text-sm text-gray-300 leading-relaxed max-w-xl">
-            Tus derechos en Rapidy están amparados por la legislación ecuatoriana. Disponemos de canal directo de mediación y acceso a entidades reguladoras nacionales.
+            Tus derechos como consumidor están amparados por la legislación ecuatoriana. Aquí puedes preparar un borrador local de tu reclamo y encontrar los canales oficiales de las entidades reguladoras nacionales.
           </p>
         </div>
       </div>
@@ -294,7 +291,7 @@ export default function ConsumerProtection() {
           </div>
         </section>
 
-        {/* Tarjeta 3: Libro Digital de Reclamos y Mediación Rapidy Ecuador */}
+        {/* Tarjeta 3: Borrador local de reclamo Rapidy Ecuador */}
         <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -302,43 +299,52 @@ export default function ConsumerProtection() {
                 <MessageSquare className="w-5 h-5 text-[#FF6A00]" />
               </div>
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-gray-900">Libro Digital de Reclamos y Mediación</h2>
-                <p className="text-xs text-gray-500">Formulario oficial de mediación directa con Rapidy Ecuador</p>
+                <h2 className="text-sm sm:text-base font-bold text-gray-900">Borrador local de reclamo</h2>
+                <p className="text-xs text-gray-500">Formulario solo local: no envía tu reclamo a Rapidy ni a una autoridad</p>
               </div>
             </div>
-            <div className="hidden sm:flex items-center gap-1 text-[11px] text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full font-medium">
-              <Clock className="w-3.5 h-3.5 text-[#FF6A00]" />
-              <span>Respuesta máx. 5 días hábiles</span>
+            <div className="hidden sm:flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-medium">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Sin envío automático</span>
             </div>
           </div>
 
-          <div className="sm:hidden flex items-center gap-1.5 p-2 rounded-xl bg-orange-50 border border-orange-100 text-[11px] text-[#FF6A00] font-medium">
-            <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span>Compromiso de resolución en un máximo de 5 días hábiles.</span>
+          <div className="flex items-start gap-1.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Este formulario no constituye un reclamo formal ni un canal oficial. Solo genera una
+              constancia local en esta pantalla; no se guarda en tu dispositivo ni se envía al servidor.
+            </span>
           </div>
 
-          {ticketId ? (
+          {localDraft ? (
             <div className="p-6 rounded-2xl bg-orange-50/60 border border-orange-200/80 text-center space-y-3">
               <div className="w-12 h-12 bg-[#FF6A00] text-white rounded-full flex items-center justify-center mx-auto shadow-md shadow-[#FF6A00]/25">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-gray-900">¡Reclamo Registrado con Éxito!</h3>
+                <h3 className="text-base font-bold text-gray-900">Constancia local generada (no enviada)</h3>
                 <p className="text-xs text-gray-600 mt-1 max-w-md mx-auto">
-                  Tu reclamo ha sido incorporado formalmente en nuestro Libro Digital bajo el marco de la LODC.
+                  Este borrador solo existe en esta pantalla. No fue incorporado a ningún registro
+                  oficial ni recibido por Rapidy o una autoridad; si recargas o cierras la página, se perderá.
                 </p>
               </div>
               <div className="my-3 p-3 bg-white rounded-xl border border-orange-200 max-w-sm mx-auto shadow-2xs">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">
-                  Código Único de Ticket Ecuatoriano
+                  Referencia local (no oficial)
                 </span>
                 <span className="font-mono text-base font-extrabold text-[#FF6A00] tracking-wider block mt-0.5">
-                  {ticketId}
+                  {localDraft.reference}
                 </span>
               </div>
               <div className="text-[11px] text-gray-600 space-y-1 max-w-md mx-auto">
-                <p><strong>Contacto:</strong> {form.phone} {form.email ? `• ${form.email}` : ""}</p>
-                <p><strong>Compromiso:</strong> Recibirás resolución en un plazo máximo de <strong>5 días hábiles</strong>.</p>
+                <p><strong>Contacto registrado en el borrador:</strong> {localDraft.contact}</p>
+                <p><strong>Fecha del borrador:</strong> {localDraft.createdAt}</p>
+                <p>
+                  Para presentar tu reclamo formalmente, envía estos datos por un canal de atención de
+                  Rapidy o acude a la Defensoría del Pueblo. Consulta también nuestra{" "}
+                  <a href="/politica-de-privacidad" className="underline font-semibold">Política de Privacidad</a>.
+                </p>
               </div>
               <div className="pt-2">
                 <button
@@ -346,7 +352,7 @@ export default function ConsumerProtection() {
                   onClick={handleResetForm}
                   className="px-5 py-2.5 bg-[#0E0E12] hover:bg-black text-white text-xs font-semibold rounded-xl shadow-xs transition-all active:scale-95"
                 >
-                  Registrar otro reporte
+                  Crear otro borrador
                 </button>
               </div>
             </div>
@@ -448,30 +454,34 @@ export default function ConsumerProtection() {
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-md shadow-[#FF6A00]/25 transition-all flex items-center justify-center gap-2 active:scale-[0.99] disabled:opacity-50"
+                className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-md shadow-[#FF6A00]/25 transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
               >
                 <Send className="w-4 h-4" />
-                <span>{isSubmitting ? "Registrando Reclamo..." : "Enviar Reclamo al Libro Digital"}</span>
+                <span>Generar constancia local</span>
               </button>
 
-              <div className="flex items-center justify-center gap-2 pt-1 text-gray-500 text-[11px]">
-                <FileText className="w-3.5 h-3.5 text-[#FF6A00]" />
-                <span>Emisión inmediata de comprobante REC-EC conforme a la normativa ecuatoriana</span>
+              <div className="flex items-start justify-center gap-2 pt-1 text-gray-500 text-[11px]">
+                <FileText className="w-3.5 h-3.5 text-[#FF6A00] shrink-0 mt-0.5" />
+                <span>
+                  No se guarda en localStorage ni se envía al servidor. Los datos permanecen solo en
+                  esta pantalla.
+                </span>
               </div>
             </form>
           )}
         </section>
 
-        {/* Tarjeta 4: Compromiso de Rapidy Ecuador */}
+        {/* Tarjeta 4: Aviso de alcance del formulario */}
         <section className="bg-gradient-to-r from-[#0E0E12] to-[#1B1B22] text-white rounded-3xl p-5 shadow-sm border border-white/10 flex flex-col sm:flex-row items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-[#FF6A00]/15 border border-[#FF6A00]/30 flex items-center justify-center shrink-0 text-[#FF6A00]">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div className="text-center sm:text-left space-y-1">
-            <h3 className="text-xs sm:text-sm font-bold text-white">Garantía de Transparencia y Atención Directa</h3>
+            <h3 className="text-xs sm:text-sm font-bold text-white">Este borrador no es un reclamo formal</h3>
             <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed">
-              En Rapidy creemos en la mediación ágil. Todos los reclamos recibidos en el Libro Digital son auditados por nuestro equipo legal en Ecuador para asegurar una solución justa y oportuna.
+              Rapidy no recibe ni audita reclamos enviados desde este formulario. Para una reclamación
+              formal, usa los canales de atención publicados o acude a los organismos oficiales
+              listados en esta página.
             </p>
           </div>
         </section>

@@ -8,7 +8,9 @@ type Db = ReturnType<typeof getDb>;
 const statuses = { sent: 1, failed: 2, delivered: 3, read: 4 } as const;
 type Status = keyof typeof statuses;
 type Update = { id: string; status: Status; at: Date };
-const validId = /^wamid\.[\w+\/=.-]{1,480}$/;
+const validId = /^wamid\.[\w+/=.-]{1,480}$/;
+const maxBodyBytes = 256 * 1024;
+const maxUpdates = 250;
 
 export async function recordWhatsAppAccepted(db: Db, input: { driverId: number; deadline: Date; messageId: string }) {
   if (!validId.test(input.messageId)) return;
@@ -19,11 +21,12 @@ export async function recordWhatsAppAccepted(db: Db, input: { driverId: number; 
 }
 
 async function updateKnownMessage(db: Db, item: Update) {
+  const at = item.at.toISOString();
   await db.execute(sql`update wallet_debt_notices
-    set provider_status = ${item.status}, provider_status_at = ${item.at.toISOString()}::timestamptz
+    set provider_status = ${item.status}, provider_status_at = ${at}::timestamptz
     where provider_message_id = ${item.id} and stage = 'whatsapp_overdue'
-      and (provider_status is null or (
-        provider_status_at <= ${item.at.toISOString()}::timestamptz and
+      and (provider_status is null or provider_status_at is null or (
+        provider_status_at <= ${at}::timestamptz and
         case provider_status when 'sent' then 1 when 'failed' then 2 when 'delivered' then 3 when 'read' then 4 else 0 end
           < ${statuses[item.status]}))`);
 }
@@ -34,15 +37,22 @@ function object(value: unknown): Record<string, unknown> {
 
 export function createWalletWhatsAppWebhook(write = async (item: Update) => updateKnownMessage(getDb(), item)) {
   const webhook = new Hono();
-  webhook.post("/", bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+  webhook.post("/", bodyLimit({ maxSize: maxBodyBytes }), async (c) => {
     const secret = process.env.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET;
     const sender = process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID;
     if (!secret || secret.length < 32 || !sender || !/^\d+$/.test(sender)) return c.body(null, 404);
     const header = c.req.header("x-hub-signature-256");
     if (!header || !/^sha256=[a-f0-9]{64}$/i.test(header)) return c.body(null, 401);
-    const raw = Buffer.from(await c.req.arrayBuffer());
+    let raw: Buffer;
+    try {
+      raw = Buffer.from(await c.req.arrayBuffer());
+    } catch {
+      return c.body(null, 400);
+    }
+    if (raw.length > maxBodyBytes) return c.body(null, 413);
     const signature = createHmac("sha256", secret).update(raw).digest();
-    if (!timingSafeEqual(signature, Buffer.from(header.slice(7), "hex"))) return c.body(null, 401);
+    const provided = Buffer.from(header.slice(7), "hex");
+    if (provided.length !== signature.length || !timingSafeEqual(signature, provided)) return c.body(null, 401);
     let payload: Record<string, unknown>;
     try { payload = object(JSON.parse(raw.toString("utf8"))); } catch { return c.body(null, 400); }
     if (!Array.isArray(payload.entry)) return c.body(null, 204);
@@ -57,7 +67,7 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
           const { id, status, timestamp } = object(record);
           if (typeof id !== "string" || !validId.test(id) || typeof status !== "string" ||
               !Object.hasOwn(statuses, status) || typeof timestamp !== "string" || !/^\d{10}$/.test(timestamp)) continue;
-          if (updates.length >= 250) return c.body(null, 413);
+          if (updates.length >= maxUpdates) return c.body(null, 413);
           updates.push({ id, status: status as Status, at: new Date(Number(timestamp) * 1000) });
         }
       }

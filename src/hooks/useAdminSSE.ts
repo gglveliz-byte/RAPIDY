@@ -17,8 +17,13 @@ export function useAdminSSE(onUpdate: (data?: any) => void) {
 
   useEffect(() => {
     mountedRef.current = true;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     function connect() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       const es = new EventSource(SSE_URL);
       esRef.current = es;
 
@@ -64,7 +69,9 @@ export function useAdminSSE(onUpdate: (data?: any) => void) {
           }, FALLBACK_INTERVAL);
         }
 
-        setTimeout(() => {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
           if (mountedRef.current && !esRef.current) {
             connect();
           }
@@ -76,6 +83,10 @@ export function useAdminSSE(onUpdate: (data?: any) => void) {
 
     return () => {
       mountedRef.current = false;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (esRef.current) {
         esRef.current.close();
         esRef.current = null;
@@ -84,7 +95,6 @@ export function useAdminSSE(onUpdate: (data?: any) => void) {
         clearInterval(fallbackRef.current);
         fallbackRef.current = undefined;
       }
-      setConnected(false);
     };
   }, []);
 

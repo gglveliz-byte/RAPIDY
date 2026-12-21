@@ -33,6 +33,7 @@ import {
   safeDriver,
 } from "./lib/order-access";
 import { markCommerceReadyForOrder } from "./lib/order-ready";
+import { driverHasOtherActiveOrders, releaseDriverIfIdle } from "./lib/driver-assignment";
 import { guayaquilDateKey } from "./lib/dates";
 import {
   syncAllCommerceStatuses,
@@ -98,10 +99,10 @@ async function readPricing() {
   const minOrder = Number(map.get("min_order_amount") ?? "5.00");
   if (
     !Number.isFinite(deliveryFee) ||
-    deliveryFee < 0 ||
+    deliveryFee <= 0 ||
     deliveryFee > 100_000 ||
     !Number.isFinite(minOrder) ||
-    minOrder < 0 ||
+    minOrder <= 0 ||
     minOrder > 100_000
   ) {
     throw new TRPCError({
@@ -162,7 +163,7 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, custome
       issues.push(`"${product.name}" no está disponible porque el comercio está cerrado.`);
       continue;
     }
-    if (product.isAvailable !== "yes") {
+    if (product.isAvailable !== "yes" || product.adminPaused) {
       issues.push(`"${product.name}" está agotado.`);
       continue;
     }
@@ -206,6 +207,10 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, custome
   for (const [commerceId, total] of groupTotals) {
     const commerce = commerceMap.get(commerceId);
     const commerceMin = Number(commerce?.minOrder ?? "0");
+    if (!Number.isFinite(commerceMin) || commerceMin < 0) {
+      issues.push(`El mínimo de ${commerce?.name ?? "este comercio"} es inválido.`);
+      continue;
+    }
     if (commerceMin > 0 && total < commerceMin) {
       issues.push(
         `El mínimo de ${commerce?.name ?? "este comercio"} es $${commerceMin.toFixed(2)}.`,
@@ -221,10 +226,19 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, custome
   }
 
   let commission = 0;
+  const commerceCommissions: Array<{ commerceId: number; commissionAmount: string }> = [];
   for (const [commerceId, total] of groupTotals) {
     const commerce = commerceMap.get(commerceId);
     const rate = Number(commerce?.commissionRate ?? "10");
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      issues.push(`La comisión de ${commerce?.name ?? "este comercio"} es inválida.`);
+      continue;
+    }
     commission += total * (rate / 100);
+    commerceCommissions.push({
+      commerceId,
+      commissionAmount: (total * (rate / 100)).toFixed(2),
+    });
   }
   commission = Number(commission.toFixed(2));
 
@@ -256,6 +270,7 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, custome
     requiresDeliveryLocation: pricing.roadPricing || pricing.zones.length > 0,
     zoneError,
     commission,
+    commerceCommissions,
     total,
     minOrder: pricing.minOrder,
     meetsMinOrder: issues.length === 0,
@@ -263,14 +278,49 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, custome
   };
 }
 
-type SanitizedOrder = Omit<typeof orders.$inferSelect, "paymentReceipt" | "deliveryLat" | "deliveryLng">;
+type SanitizedOrder = Omit<
+  typeof orders.$inferSelect,
+  "paymentReceipt" | "deliveryLat" | "deliveryLng" | "idempotencyKey"
+>;
+type CustomerOrder = Omit<
+  SanitizedOrder,
+  "commission" | "commerceSettled" | "driverSettled" | "driverCommissionRate"
+>;
+type DriverOrder = Omit<
+  SanitizedOrder,
+  "commission" | "commerceSettled" | "driverSettled"
+>;
 
 function sanitizeOrder(order: typeof orders.$inferSelect): SanitizedOrder {
-  const safe = { ...order } as Partial<typeof orders.$inferSelect>;
-  delete safe.paymentReceipt;
-  delete safe.deliveryLat;
-  delete safe.deliveryLng;
-  return safe as SanitizedOrder;
+  const {
+    paymentReceipt: _paymentReceipt,
+    deliveryLat: _deliveryLat,
+    deliveryLng: _deliveryLng,
+    idempotencyKey: _idempotencyKey,
+    ...safe
+  } = order;
+  return safe;
+}
+
+function sanitizeCustomerOrder(order: typeof orders.$inferSelect): CustomerOrder {
+  const {
+    commission: _commission,
+    commerceSettled: _commerceSettled,
+    driverSettled: _driverSettled,
+    driverCommissionRate: _driverCommissionRate,
+    ...safe
+  } = sanitizeOrder(order);
+  return safe;
+}
+
+function sanitizeDriverOrder(order: typeof orders.$inferSelect): DriverOrder {
+  const {
+    commission: _commission,
+    commerceSettled: _commerceSettled,
+    driverSettled: _driverSettled,
+    ...safe
+  } = sanitizeOrder(order);
+  return safe;
 }
 
 async function notifyReadyDrivers(orderId: number) {
@@ -333,6 +383,9 @@ async function updateMerchantOrderStatus(
       throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
     }
 
+    if (order.status === input.status) {
+      return { order, globalChanged: false, releasedDriverId: null as number | null };
+    }
     if (isTerminalStatus(order.status)) {
       throw new TRPCError({
         code: "PRECONDITION_FAILED",
@@ -372,8 +425,14 @@ async function updateMerchantOrderStatus(
       });
       await syncAllCommerceStatuses(tx, order.id, "cancelled");
 
+      let releasedDriverId: number | null = null;
+      if (order.driverId) {
+        await releaseDriverIfIdle(tx, order.driverId, order.id);
+        releasedDriverId = order.driverId;
+      }
+
       const rows = await tx.select().from(orders).where(eq(orders.id, order.id));
-      return { order: rows[0], globalChanged: true };
+      return { order: rows[0], globalChanged: true, releasedDriverId };
     }
 
     if (!["received", "accepted", "preparing"].includes(order.status)) {
@@ -439,12 +498,19 @@ async function updateMerchantOrderStatus(
     }
 
     const rows = await tx.select().from(orders).where(eq(orders.id, order.id));
-    return { order: rows[0], globalChanged };
+    return { order: rows[0], globalChanged, releasedDriverId: null as number | null };
   });
 
   if (result.globalChanged) {
     emit(`order:${input.id}`, { type: "status_update", status: input.status });
     emit("admin:dashboard", { type: "dashboard_update" });
+    if (result.releasedDriverId) {
+      emit(`driver:${result.releasedDriverId}`, {
+        type: "order_status",
+        orderId: input.id,
+        status: input.status,
+      });
+    }
   }
   for (const commerceId of ownedIds) {
     emit(`commerce:${commerceId}`, {
@@ -479,7 +545,7 @@ export const orderRouter = createRouter({
         )
         .limit(1);
       if (existing[0]) {
-        return { success: true, order: sanitizeOrder(existing[0]), idempotent: true };
+        return { success: true, order: sanitizeCustomerOrder(existing[0]), idempotent: true };
       }
 
       if (input.paymentMethod === "transfer") assertReceipt(input.paymentReceipt);
@@ -563,28 +629,15 @@ export const orderRouter = createRouter({
                 : "Pedido recibido",
           });
 
-          const commerceIds = [...new Set(quote.lines.map((line) => line.commerceId))];
-          const commerceRateRows = await tx
-            .select({ id: commerces.id, commissionRate: commerces.commissionRate })
-            .from(commerces)
-            .where(inArray(commerces.id, commerceIds));
-          const commerceRateMap = new Map(
-            commerceRateRows.map((row) => [
-              row.id,
-              Number(row.commissionRate ?? "10"),
-            ]),
+          const snapshotMap = new Map(
+            quote.commerceCommissions.map((entry) => [entry.commerceId, entry.commissionAmount]),
           );
-
-          for (const commerceId of commerceIds) {
-            const commerceTotal = quote.lines
-              .filter((line) => line.commerceId === commerceId)
-              .reduce((sum, line) => sum + line.total, 0);
-            const rate = commerceRateMap.get(commerceId) ?? 10;
+          for (const [commerceId, commissionAmount] of snapshotMap) {
             await tx.insert(orderCommerceStatus).values({
               orderId: order.id,
               commerceId,
               status: initialStatus,
-              commissionAmount: (commerceTotal * (rate / 100)).toFixed(2),
+              commissionAmount,
             });
           }
 
@@ -609,9 +662,10 @@ export const orderRouter = createRouter({
         }
         emit("admin:dashboard", { type: "dashboard_update" });
 
-        return { success: true, order: sanitizeOrder(newOrder), idempotent: false };
-      } catch (err: any) {
-        const code = err?.code ?? err?.cause?.code;
+        return { success: true, order: sanitizeCustomerOrder(newOrder), idempotent: false };
+      } catch (err) {
+        const pg = err as { code?: string; cause?: { code?: string } };
+        const code = pg?.code ?? pg?.cause?.code;
         if (code === "23505") {
           const duplicate = await db
             .select()
@@ -624,7 +678,7 @@ export const orderRouter = createRouter({
             )
             .limit(1);
           if (duplicate[0]) {
-            return { success: true, order: sanitizeOrder(duplicate[0]), idempotent: true };
+            return { success: true, order: sanitizeCustomerOrder(duplicate[0]), idempotent: true };
           }
         }
         throw err;
@@ -638,12 +692,13 @@ export const orderRouter = createRouter({
       const db = getDb();
       const { order, items, viewer } = access;
 
+      const terminal = isTerminalStatus(order.status);
       let driver = null;
       if (order.driverId) {
         const driverRows = await db.select().from(drivers).where(eq(drivers.id, order.driverId));
         if (driverRows[0]) {
           driver = safeDriver(driverRows[0]);
-          if (isTerminalStatus(order.status)) {
+          if (terminal) {
             driver = { ...driver, phone: null, currentLat: null, currentLng: null };
           }
         }
@@ -679,13 +734,31 @@ export const orderRouter = createRouter({
         .orderBy(orderStatusHistory.createdAt)
         .limit(50);
 
+      const baseOrder =
+        viewer.role === "admin"
+          ? sanitizeOrder(order)
+          : viewer.role === "driver"
+            ? sanitizeDriverOrder(order)
+            : sanitizeCustomerOrder(order);
+      const safeStatuses =
+        viewer.role === "admin"
+          ? statuses
+          : statuses.map(({ commerceId, status, updatedAt }) => ({
+            commerceId,
+            status,
+            updatedAt,
+          }));
+
       return {
-        ...sanitizeOrder(order),
+        ...baseOrder,
+        driverCommissionRate:
+          viewer.role === "driver" || viewer.role === "admin" ? order.driverCommissionRate : null,
+        customerPhone: viewer.role === "driver" && terminal ? null : order.customerPhone,
         items,
         history,
         driver,
         commerces: commerceStatuses,
-        commerceStatuses: statuses,
+        commerceStatuses: safeStatuses,
         deliveryLat: viewer.role === "merchant" ? null : order.deliveryLat,
         deliveryLng: viewer.role === "merchant" ? null : order.deliveryLng,
         viewerRole: viewer.role,
@@ -727,7 +800,7 @@ export const orderRouter = createRouter({
         .where(inArray(orderItems.orderId, list.map((order) => order.id)));
 
       return list.map((order) => ({
-        ...sanitizeOrder(order),
+        ...sanitizeCustomerOrder(order),
         items: items.filter((item) => item.orderId === order.id),
       }));
     }),
@@ -742,7 +815,10 @@ export const orderRouter = createRouter({
         .where(eq(orders.driverId, ctx.driver!.id))
         .orderBy(desc(orders.createdAt))
         .limit(input.limit);
-      return rows.map(sanitizeOrder);
+      return rows.map((order) => ({
+        ...sanitizeDriverOrder(order),
+        customerPhone: isTerminalStatus(order.status) ? null : order.customerPhone,
+      }));
     }),
 
   getAvailableForDriver: driverQuery.query(async ({ ctx }) => {
@@ -906,8 +982,14 @@ export const orderRouter = createRouter({
         });
       }
 
+      const sanitizeForViewer = (target: typeof order) => {
+        if (viewer.role === "admin") return sanitizeOrder(target);
+        if (viewer.role === "driver") return sanitizeDriverOrder(target);
+        return sanitizeCustomerOrder(target);
+      };
+
       if (order.status === input.status) {
-        return sanitizeOrder(order);
+        return sanitizeForViewer(order);
       }
 
       if (!canTransition(order.status, input.status as OrderStatus, viewer.role)) {
@@ -917,22 +999,19 @@ export const orderRouter = createRouter({
         });
       }
 
-      let assignedDriverId = order.driverId;
-      if (viewer.role === "admin" && input.driverId) {
-        const driverRows = await db.select({ id: drivers.id }).from(drivers).where(eq(drivers.id, input.driverId));
-        if (!driverRows[0]) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Repartidor no encontrado" });
-        }
-        assignedDriverId = input.driverId;
-      }
-      if (viewer.role === "driver") {
-        if (order.driverId !== ctx.driver!.id) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Este pedido no está asignado a ti" });
-        }
-        assignedDriverId = ctx.driver!.id;
+      if (
+        viewer.role === "admin" &&
+        input.driverId !== undefined &&
+        input.driverId !== order.driverId &&
+        !["driver_assigned", "picked_up"].includes(input.status)
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "El repartidor solo puede asignarse al pasar a repartidor asignado o retirado.",
+        });
       }
 
-      const updated = await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const lockedRows = await tx
           .select()
           .from(orders)
@@ -949,11 +1028,144 @@ export const orderRouter = createRouter({
             message: "El pedido cambió mientras lo actualizabas. Recarga e inténtalo de nuevo.",
           });
         }
+        if (viewer.role === "customer" && current.customerId !== ctx.customer!.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "No tienes acceso a este pedido" });
+        }
+        if (viewer.role === "driver" && current.driverId !== ctx.driver!.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Este pedido no está asignado a ti" });
+        }
         if (input.status === "delivered" && current.status !== "on_the_way") {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message: "El pedido debe estar en camino antes de marcarlo entregado.",
           });
+        }
+
+        const allCommerceIds = [...new Set(access.items.map((item) => item.commerceId))];
+        const commerceStatusRows = await tx
+          .select()
+          .from(orderCommerceStatus)
+          .where(eq(orderCommerceStatus.orderId, order.id));
+
+        let assignedDriverId = current.driverId;
+        let previousDriverId: number | null = null;
+        let driverCommissionRatePatch: string | null = null;
+
+        if (
+          viewer.role === "admin" &&
+          input.driverId !== undefined &&
+          input.driverId !== current.driverId
+        ) {
+          if (["picked_up", "on_the_way"].includes(current.status)) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "No se puede cambiar el repartidor de un pedido retirado.",
+            });
+          }
+          const driverRows = await tx
+            .select()
+            .from(drivers)
+            .where(eq(drivers.id, input.driverId))
+            .for("update")
+            .limit(1);
+          const driver = driverRows[0];
+          if (!driver) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Repartidor no encontrado" });
+          }
+          if (driver.status !== "online") {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "El repartidor no está en línea para recibir pedidos.",
+            });
+          }
+          await assertWalletCanAccept(tx, driver.id);
+          if (await driverHasOtherActiveOrders(tx, driver.id, current.id)) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "El repartidor ya tiene otro pedido activo.",
+            });
+          }
+          previousDriverId = current.driverId;
+          if (previousDriverId) {
+            await releaseDriverIfIdle(tx, previousDriverId, current.id);
+          }
+          assignedDriverId = driver.id;
+          driverCommissionRatePatch = driver.commissionRate;
+        }
+        if (viewer.role === "driver") {
+          assignedDriverId = ctx.driver!.id;
+        }
+
+        if (viewer.role === "admin") {
+          if (input.status === "driver_assigned") {
+            if (!assignedDriverId) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message: "El pedido necesita un repartidor asignado.",
+              });
+            }
+            const allReady =
+              allCommerceIds.length > 0 &&
+              allCommerceIds.every((commerceId) =>
+                commerceStatusRows.some(
+                  (row) => row.commerceId === commerceId && row.status === "ready_for_pickup",
+                ),
+              );
+            if (!allReady) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message: "Todos los comercios deben estar listos antes de asignar un repartidor.",
+              });
+            }
+          }
+          if (input.status === "picked_up") {
+            if (!assignedDriverId) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message: "Asigna un repartidor antes de marcar el retiro.",
+              });
+            }
+            const allReady =
+              allCommerceIds.length > 0 &&
+              allCommerceIds.every((commerceId) =>
+                commerceStatusRows.some(
+                  (row) =>
+                    row.commerceId === commerceId &&
+                    (row.status === "ready_for_pickup" || row.status === "picked_up"),
+                ),
+              );
+            if (!allReady) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message: "Todos los comercios deben estar listos antes de marcar el retiro.",
+              });
+            }
+          }
+          if (input.status === "delivered") {
+            const pickedSet = new Set(current.pickedUpCommerceIds ?? []);
+            const allPicked =
+              allCommerceIds.length > 0 &&
+              allCommerceIds.every((commerceId) => pickedSet.has(commerceId));
+            if (!allPicked) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message: "No se puede entregar: falta el retiro por comercio en el checklist.",
+              });
+            }
+          }
+        }
+
+        if (input.status === "delivered") {
+          const pickedSet = new Set(current.pickedUpCommerceIds ?? []);
+          const allPicked =
+            allCommerceIds.length > 0 &&
+            allCommerceIds.every((commerceId) => pickedSet.has(commerceId));
+          if (!allPicked) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Debes retirar el pedido en todos los comercios antes de entregarlo.",
+            });
+          }
         }
 
         if (input.status === "delivered" && assignedDriverId) {
@@ -968,7 +1180,7 @@ export const orderRouter = createRouter({
             )
             .limit(1);
 
-          if (existingEarning.length === 0 && order.deliveryFee) {
+          if (existingEarning.length === 0 && current.deliveryFee) {
             const driverRows = await tx
               .select()
               .from(drivers)
@@ -977,7 +1189,7 @@ export const orderRouter = createRouter({
             const rate = Number(
               current.driverCommissionRate ?? driver?.commissionRate ?? "75",
             );
-            const amount = Number(order.deliveryFee) * (rate / 100);
+            const amount = Number(current.deliveryFee) * (rate / 100);
             const today = guayaquilDateKey();
             await tx
               .insert(driverEarnings)
@@ -990,33 +1202,50 @@ export const orderRouter = createRouter({
               })
               .onConflictDoNothing();
           }
-          await tx
-            .update(drivers)
-            .set({ status: "online" })
-            .where(eq(drivers.id, assignedDriverId));
         }
 
-        if (assignedDriverId && assignedDriverId !== current.driverId) {
-          await assertWalletCanAccept(tx, assignedDriverId);
+        let releasedDriverId: number | null = null;
+        if (
+          assignedDriverId &&
+          ["delivered", "cancelled"].includes(input.status)
+        ) {
+          await releaseDriverIfIdle(tx, assignedDriverId, current.id);
+          releasedDriverId = assignedDriverId;
         }
 
-        if (assignedDriverId && ["ready_for_pickup", "picked_up", "on_the_way"].includes(input.status)) {
+        if (
+          assignedDriverId &&
+          ["driver_assigned", "picked_up", "on_the_way"].includes(input.status)
+        ) {
           await tx.update(drivers).set({ status: "busy" }).where(eq(drivers.id, assignedDriverId));
         }
 
-        const patch: Record<string, unknown> = {
+        const patch: Partial<typeof orders.$inferInsert> = {
           status: input.status,
           updatedAt: new Date(),
         };
         if (input.status === "delivered") patch.deliveredAt = new Date();
         if (assignedDriverId) patch.driverId = assignedDriverId;
+        if (driverCommissionRatePatch !== null) {
+          patch.driverCommissionRate = driverCommissionRatePatch;
+        }
+        if (input.status === "picked_up" && viewer.role === "admin") {
+          patch.pickedUpCommerceIds = allCommerceIds;
+        }
         if (input.status === "cancelled") {
-          patch.cancellationReason = input.cancellationReason ?? input.notes ?? "Cancelado";
+          patch.cancellationReason =
+            input.cancellationReason?.trim() || input.notes?.trim() || "Cancelado";
           patch.cancelledBy = viewer.role;
         }
 
         await tx.update(orders).set(patch).where(eq(orders.id, order.id));
         await syncAllCommerceStatuses(tx, order.id, input.status);
+        if (input.status === "picked_up" && viewer.role === "admin") {
+          await tx
+            .update(orderCommerceStatus)
+            .set({ status: "picked_up", updatedAt: new Date() })
+            .where(eq(orderCommerceStatus.orderId, order.id));
+        }
         await tx.insert(orderStatusHistory).values({
           orderId: order.id,
           status: input.status,
@@ -1032,15 +1261,37 @@ export const orderRouter = createRouter({
           await accrueDeliveryWallet(tx, current, assignedDriverId, rows[0].deliveredAt);
           await awardDeliveryCampaignBonus(tx, { order: current, driverId: assignedDriverId, deliveredAt: rows[0].deliveredAt });
         }
-        return rows[0];
+        return {
+          order: rows[0],
+          assignedDriverId,
+          previousDriverId,
+          releasedDriverId,
+          assignedChanged: assignedDriverId !== current.driverId,
+        };
       });
 
       emit(`order:${order.id}`, {
         type: "status_update",
         status: input.status,
-        driverId: assignedDriverId ?? undefined,
+        driverId: result.assignedDriverId ?? undefined,
       });
       emit("admin:dashboard", { type: "dashboard_update" });
+      if (result.assignedDriverId) {
+        emit(`driver:${result.assignedDriverId}`, {
+          type:
+            viewer.role === "admin" && input.status === "driver_assigned" && result.assignedChanged
+              ? "order_assigned"
+              : "order_status",
+          orderId: order.id,
+          status: input.status,
+        });
+      }
+      if (result.previousDriverId) {
+        emit(`driver:${result.previousDriverId}`, {
+          type: "order_unassigned",
+          orderId: order.id,
+        });
+      }
 
       const commerceRows = await db
         .select({ commerceId: orderItems.commerceId })
@@ -1058,7 +1309,7 @@ export const orderRouter = createRouter({
         await notifyReadyDrivers(order.id);
       }
 
-      return sanitizeOrder(updated);
+      return sanitizeForViewer(result.order);
     }),
 
   markCommerceReady: merchantQuery
@@ -1167,15 +1418,11 @@ export const orderRouter = createRouter({
               : commerceTotal * (commissionRate / 100);
 
           // Proyección explícita: sin comprobante, sin idempotencyKey, sin
-          // flags de liquidación y sin dirección completa.
+          // montos globales de otros comercios ni flags de liquidación.
           return {
             id: order.id,
             status: order.status,
             paymentMethod: order.paymentMethod,
-            subtotal: order.subtotal,
-            deliveryFee: order.deliveryFee,
-            commission: order.commission,
-            orderTotal: order.total,
             total: commerceTotal.toFixed(2),
             customerPhone: customer?.phone ?? order.customerPhone,
             notes: order.notes,
@@ -1216,6 +1463,25 @@ export const orderRouter = createRouter({
 
       const db = getDb();
       const updated = await db.transaction(async (tx) => {
+        const lockedRows = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, input.orderId))
+          .for("update")
+          .limit(1);
+        const current = lockedRows[0];
+        if (!current) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Pedido no encontrado" });
+        }
+        if (current.customerId !== ctx.customer!.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "No puedes modificar este pedido" });
+        }
+        if (!["pending_payment", "payment_rejected"].includes(current.status)) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Solo puedes subir un comprobante mientras el pago está pendiente o fue rechazado.",
+          });
+        }
         const rows = await tx
           .update(orders)
           .set({
@@ -1225,6 +1491,7 @@ export const orderRouter = createRouter({
           })
           .where(eq(orders.id, input.orderId))
           .returning();
+        await syncAllCommerceStatuses(tx, input.orderId, "pending_payment");
         await tx.insert(orderStatusHistory).values({
           orderId: input.orderId,
           status: "pending_payment",
@@ -1234,6 +1501,17 @@ export const orderRouter = createRouter({
       });
 
       emit(`order:${input.orderId}`, { type: "status_update", status: "pending_payment" });
+      const commerceRows = await db
+        .select({ commerceId: orderItems.commerceId })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, input.orderId));
+      for (const commerceId of new Set(commerceRows.map((row) => row.commerceId))) {
+        emit(`commerce:${commerceId}`, {
+          type: "order_status",
+          orderId: input.orderId,
+          status: "pending_payment",
+        });
+      }
       emit("admin:dashboard", {
         type: "new_transfer",
         orderId: input.orderId,
@@ -1243,7 +1521,7 @@ export const orderRouter = createRouter({
         isResubmit: true,
       });
       emit("admin:dashboard", { type: "dashboard_update" });
-      return sanitizeOrder(updated);
+      return sanitizeCustomerOrder(updated);
     }),
 
   list: adminQuery

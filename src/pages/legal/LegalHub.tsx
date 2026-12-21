@@ -16,7 +16,7 @@
  *       5. Defensa del Consumidor (/defensa-del-consumidor) - Defensoría del Pueblo del Ecuador (DPE) y MPCEIP.
  *       6. Eliminación de Cuenta y Datos (/eliminar-cuenta) - LOPDP Ecuador y Google Play Data Safety.
  *   - Definición de intermediación tecnológica neutral en Ecuador (Quito, Guayaquil, Cuenca y cobertura nacional).
- *   - Canales oficiales de atención: soporte@rapidy.app, 1800-DEFENSA (1800 333 367) y mediación arbitral.
+ *   - Canales oficiales de atención: buzón de privacidad compartido, 1800-DEFENSA (1800 333 367) y mediación arbitral.
  *   - Sistema de diseño oficial Rapidy: Cabecera Dark Velvet (#0E0E12), fondo #F7F7FA y acentos Flame Orange (#FF6A00).
  *
  * @dependencias_internas
@@ -42,6 +42,7 @@ import {
   MapPin,
   Building2,
 } from "lucide-react";
+import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 
 /**
  * Representa la metadata técnica y jurídica de cada documento legal en Rapidy Ecuador.
@@ -100,7 +101,7 @@ export default function LegalHub() {
       badge: "Art. 45 LODC",
       path: "/boton-de-arrepentimiento",
       description:
-        "Facultad de revocación y desistimiento para contrataciones electrónicas en plazo legal de 3 días hábiles.",
+        "Facultad de revocación y desistimiento para contrataciones electrónicas en el plazo legal vigente de 15 días hábiles.",
       legalBasis: "Art. 45 de la LODC para compras a distancia y canales digitales en Ecuador.",
       icon: Undo2,
     },
@@ -271,7 +272,7 @@ export default function LegalHub() {
 
             {/* Soporte Legal Rapidy */}
             <a
-              href="mailto:soporte@rapidy.app"
+              href={PRIVACY_MAILTO}
               className="p-3 rounded-2xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-100 flex items-center justify-between transition-colors group"
             >
               <div className="flex items-center gap-2.5 min-w-0">
@@ -280,10 +281,10 @@ export default function LegalHub() {
                 </div>
                 <div className="min-w-0">
                   <span className="text-[11px] font-bold text-zinc-900 block truncate">
-                    Soporte & Legalidad
+                    Privacidad & Legalidad
                   </span>
-                  <span className="text-[10px] text-zinc-500 font-semibold block">
-                    soporte@rapidy.app
+                  <span className="text-[10px] text-zinc-500 font-semibold block break-all">
+                    {APP_DELETION_EMAIL}
                   </span>
                 </div>
               </div>

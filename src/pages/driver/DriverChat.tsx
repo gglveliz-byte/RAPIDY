@@ -8,6 +8,8 @@ import { useChatMessages, useSendChatMessage, trpcMutate } from "@/hooks/useDeli
 import { useOrderEvents } from "@/hooks/useOrderEvents";
 import { trpc } from "@/providers/trpc";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 
 const quickMessages = [
   "Hola, ya voy en camino",
@@ -39,10 +41,11 @@ export default function DriverChat() {
   const navigate = useNavigate();
   const driverSession = useDriverSession();
   const chatOrderId = Number(orderId);
-  const { data: messages, loading, refresh, error } = useChatMessages(chatOrderId, "driver");
-  const sendChat = useSendChatMessage(chatOrderId);
+  const validOrderId = Number.isSafeInteger(chatOrderId) && chatOrderId > 0;
+  const { data: messages, loading, refresh, error } = useChatMessages(validOrderId ? chatOrderId : 0, "driver");
+  const sendChat = useSendChatMessage(validOrderId ? chatOrderId : 0);
   const utils = trpc.useUtils();
-  const { connected } = useOrderEvents(chatOrderId || undefined, utils);
+  const { connected } = useOrderEvents(validOrderId ? chatOrderId : undefined, utils);
   const [text, setText] = useState("");
   const sendingRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -58,14 +61,29 @@ export default function DriverChat() {
     : null;
 
   useEffect(() => {
-    if (chatOrderId && driverSession && lastMessageId) {
+    if (validOrderId && driverSession && lastMessageId) {
       trpcMutate("chat.markAsRead", { orderId: chatOrderId, as: "driver" }).catch(() => {});
     }
-  }, [chatOrderId, driverSession, lastMessageId]);
+  }, [validOrderId, chatOrderId, driverSession, lastMessageId]);
+
+  if (!driverSession) {
+    return <DriverSessionMissing title="Chat" />;
+  }
+
+  if (!validOrderId) {
+    return (
+      <DriverLayout title="Chat">
+        <section className="flex min-h-[55vh] flex-col items-center justify-center gap-4 px-5 text-center">
+          <h1 className="font-bold">Pedido no encontrado</h1>
+          <button type="button" className="rounded-xl border px-5 py-3" onClick={() => navigate("/driver")}>Volver a pedidos</button>
+        </section>
+      </DriverLayout>
+    );
+  }
 
   const handleSend = async (msg: string, fromInput = false) => {
     const message = msg.trim();
-    if (!message || !driverSession || !Number.isSafeInteger(chatOrderId) || chatOrderId < 1 || sendingRef.current) return;
+    if (!message || !driverSession || !validOrderId || sendingRef.current) return;
     sendingRef.current = true;
     try {
       await sendChat.mutateAsync({

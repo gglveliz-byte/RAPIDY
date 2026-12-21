@@ -2,15 +2,15 @@
  * @archivo src/pages/legal/RegretButton.tsx
  * @modulo Legal / Devolución y Desistimiento Ecuador (LODC Art. 45)
  * @proposito
- *   Implementa el canal oficial y digital para el ejercicio del Derecho a la
- *   Devolución y Desistimiento en Ventas Electrónicas y Comercio por Internet,
- *   conforme al Artículo 45 de la Ley Orgánica de Defensa del Consumidor (LODC)
- *   de la República del Ecuador.
+ *   Ofrece un borrador local para preparar una solicitud de devolución o
+ *   desistimiento en compras electrónicas, conforme al Artículo 45 de la Ley
+ *   Orgánica de Defensa del Consumidor (LODC) de la República del Ecuador.
+ *   No envía la solicitud a Rapidy ni a ninguna autoridad.
  *
  * @resumen_contenido
- *   - Formulario de solicitud ecuatoriano (Cédula de 10 dígitos o RUC de 13 dígitos, teléfono +593, pedido, motivo).
- *   - Generación instantánea de código oficial de radicación `DEV-EC-${año}-${número_aleatorio}` con copiado al portapapeles.
- *   - Almacenamiento local persistente bajo la clave `rapidy_devolution_requests`.
+ *   - Formulario de borrador local (Cédula de 10 dígitos o RUC de 13 dígitos, teléfono +593, pedido, motivo).
+ *   - Generación de una referencia local `LOCAL-...` con copiado al portapapeles, sin persistencia.
+ *   - Aviso explícito de que no es una constancia oficial ni un reclamo radicado.
  *   - Información pedagógica sobre el alcance legal y excepción técnica en alimentos preparados perecibles.
  *   - Sistema de diseño oficial Rapidy: cabecera Dark Velvet `#0E0E12`, fondo luminoso `#F7F7FA`, acentos Flame Orange `#FF6A00`.
  *
@@ -19,8 +19,8 @@
  *   - Iconos de `lucide-react`
  */
 
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import {
   ArrowLeft,
   Undo2,
@@ -43,6 +43,19 @@ interface DevolutionFormData {
   details: string;
 }
 
+function maskDigits(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length <= 4 ? "****" : `${"*".repeat(digits.length - 4)}${digits.slice(-4)}`;
+}
+
+function maskId(value: string): string {
+  return maskDigits(value);
+}
+
+function maskPhone(value: string): string {
+  return maskDigits(value);
+}
+
 export default function RegretButton() {
   const navigate = useNavigate();
 
@@ -57,8 +70,13 @@ export default function RegretButton() {
 
   const [error, setError] = useState<string | null>(null);
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
+  const [submittedAt, setSubmittedAt] = useState("");
   const [copied, setCopied] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+  }, []);
 
   const reasonsList = [
     "El pedido aún no entra en cocción / preparación y solicito desistir",
@@ -101,48 +119,35 @@ export default function RegretButton() {
       return;
     }
 
-    setLoading(true);
-
-    setTimeout(() => {
-      const currentYear = new Date().getFullYear();
-      const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-      const code = `DEV-EC-${currentYear}-${randomSuffix}`;
-
-      setSubmittedCode(code);
-      setLoading(false);
-
-      try {
-        const stored = JSON.parse(
-          localStorage.getItem("rapidy_devolution_requests") || "[]"
-        );
-        stored.push({
-          code,
-          fullName: form.fullName.trim(),
-          idNumber: cleanId,
-          phone: form.phone.trim(),
-          orderId: form.orderId.trim(),
-          reason: form.reason,
-          details: form.details.trim(),
-          timestamp: new Date().toISOString(),
-          jurisdiction: "Ecuador 🇪🇨",
-          legalBasis: "Artículo 45 LODC - Devolución y Desistimiento en Ventas Electrónicas",
-        });
-        localStorage.setItem("rapidy_devolution_requests", JSON.stringify(stored));
-      } catch (err) {
-        console.error("No se pudo guardar la constancia localmente:", err);
-      }
-    }, 500);
+    // Constancia solo local: no se persiste en localStorage ni se envía al backend.
+    const reference = `LOCAL-${Date.now().toString(36).toUpperCase()}`;
+    setSubmittedCode(reference);
+    setSubmittedAt(
+      new Date().toLocaleString("es-EC", {
+        timeZone: "America/Guayaquil",
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    );
   };
 
   const copyCode = () => {
-    if (!submittedCode) return;
-    navigator.clipboard.writeText(submittedCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (!submittedCode || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard.writeText(submittedCode).then(() => {
+      setCopied(true);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    }).catch(() => { /* portapapeles no disponible */ });
   };
 
   const handleReset = () => {
     setSubmittedCode(null);
+    setSubmittedAt("");
+    setCopied(false);
+    if (copiedTimerRef.current) {
+      clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
     setForm({
       fullName: "",
       idNumber: "",
@@ -213,22 +218,22 @@ export default function RegretButton() {
         </section>
 
         {submittedCode ? (
-          /* Vista de Solicitud Exitosa */
+          /* Vista de Constancia Local */
           <section className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8 text-center animate-in fade-in duration-300">
             <div className="w-14 h-14 bg-orange-50 text-[#FF6A00] rounded-2xl flex items-center justify-center mx-auto mb-3 border border-orange-100">
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h2 className="text-lg font-black text-gray-900 mb-1">
-              Solicitud de Desistimiento Radicada
+              Borrador local de desistimiento
             </h2>
             <p className="text-xs text-gray-600 mb-4 max-w-md mx-auto">
-              Se ha generado tu constancia oficial de trámite de conformidad con el Artículo 45 de la LODC del Ecuador:
+              Se generó una referencia local en esta pantalla. No es una constancia oficial ni fue enviada a Rapidy o a una autoridad:
             </p>
 
             <div className="bg-orange-50/60 border-2 border-dashed border-[#FF6A00]/40 rounded-2xl p-4 flex items-center justify-between mb-4">
               <div className="text-left">
                 <span className="text-[10px] uppercase font-bold text-gray-500 block tracking-wider">
-                  Código Oficial de Trámite
+                  Referencia local (no oficial)
                 </span>
                 <span className="text-base sm:text-lg font-mono font-black text-gray-950 tracking-wider">
                   {submittedCode}
@@ -238,7 +243,7 @@ export default function RegretButton() {
                 type="button"
                 onClick={copyCode}
                 className="px-3 py-2 rounded-xl bg-white border border-orange-200 text-[#FF6A00] hover:bg-orange-100/50 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs"
-                title="Copiar código oficial"
+                title="Copiar referencia local"
               >
                 {copied ? (
                   <>
@@ -259,10 +264,10 @@ export default function RegretButton() {
                 <strong className="text-gray-900">Titular solicitante:</strong> {form.fullName}
               </p>
               <p>
-                <strong className="text-gray-900">Cédula / RUC (Ecuador):</strong> {form.idNumber}
+                <strong className="text-gray-900">Cédula / RUC (Ecuador):</strong> {maskId(form.idNumber)}
               </p>
               <p>
-                <strong className="text-gray-900">Teléfono celular:</strong> {form.phone}
+                <strong className="text-gray-900">Teléfono celular:</strong> {maskPhone(form.phone)}
               </p>
               <p>
                 <strong className="text-gray-900">Número de Pedido:</strong> #{form.orderId}
@@ -276,18 +281,19 @@ export default function RegretButton() {
                 </p>
               )}
               <p className="text-gray-500 text-[11px] pt-1 border-t border-gray-200/60">
-                <strong>Fecha y hora legal:</strong>{" "}
-                {new Date().toLocaleString("es-EC", {
-                  timeZone: "America/Guayaquil",
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}{" "}
-                (Hora continental de Ecuador)
+                <strong>Fecha y hora de la constancia local:</strong>{" "}
+                {submittedAt} (Hora continental de Ecuador)
               </p>
             </div>
 
             <p className="text-[11.5px] text-gray-500 mb-5 leading-relaxed">
-              Tu solicitud ha quedado radicada formalmente. Nuestro equipo de soporte y mediación en Ecuador verificará con el restaurante asociado el estado de preparación en un plazo máximo de 24 horas laborables para coordinar el reembolso a tu cuenta o medio de pago original.
+              Este borrador solo existe en esta pantalla y no fue enviado a Rapidy ni a ninguna autoridad.
+              Tampoco se guardó en el almacenamiento del dispositivo. Para presentar tu solicitud
+              formalmente, envía estos datos por un canal de atención de Rapidy o acude a la
+              Defensoría del Pueblo. Consulta nuestro{" "}
+              <Link to="/politica-de-privacidad" className="underline font-semibold">
+                aviso de privacidad
+              </Link>.
             </p>
 
             <button
@@ -303,8 +309,21 @@ export default function RegretButton() {
           <section className="bg-white rounded-3xl shadow-sm border border-gray-100 p-5 sm:p-6">
             <h2 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-[#FF6A00]" />
-              Formulario de Radicación de Desistimiento
+              Borrador local de solicitud de desistimiento
             </h2>
+
+            <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-[11.5px] text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Este formulario no envía tu solicitud a Rapidy ni a ninguna autoridad. Solo genera una
+                constancia local en esta pantalla; si recargas o cierras, se pierde. Para presentarla
+                formalmente, usa un canal de atención de Rapidy o acude a la{" "}
+                <Link to="/defensa-del-consumidor" className="underline font-semibold">
+                  Defensoría del Pueblo
+                </Link>
+                . No guardaremos tus datos en localStorage.
+              </span>
+            </div>
 
             {error && (
               <div className="mb-4 p-3.5 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-xs flex items-center gap-2">
@@ -413,13 +432,10 @@ export default function RegretButton() {
 
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] text-white font-bold rounded-2xl text-xs sm:text-sm shadow-md shadow-[#FF6A00]/25 transition-all active:scale-[0.99] disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] text-white font-bold rounded-2xl text-xs sm:text-sm shadow-md shadow-[#FF6A00]/25 transition-all active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Undo2 className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-                <span>
-                  {loading ? "Radicando constancia oficial..." : "Enviar Solicitud de Desistimiento"}
-                </span>
+                <Undo2 className="w-4 h-4" />
+                <span>Generar constancia local</span>
               </button>
             </form>
           </section>

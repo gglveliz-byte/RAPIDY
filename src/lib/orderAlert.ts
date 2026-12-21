@@ -13,9 +13,23 @@ function unlockOrderAudio() {
   } catch { /* A visual notification still works. */ }
 }
 
+export function disposeOrderAlert() {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("pointerdown", unlockOrderAudio);
+    window.removeEventListener("keydown", unlockOrderAudio);
+  }
+  if (audio) {
+    void audio.close().catch(() => undefined);
+    audio = undefined;
+  }
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("pointerdown", unlockOrderAudio, { passive: true });
   window.addEventListener("keydown", unlockOrderAudio);
+}
+if (import.meta.hot) {
+  import.meta.hot.dispose(disposeOrderAlert);
 }
 
 export function playOrderAlert() {

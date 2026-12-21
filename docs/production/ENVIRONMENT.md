@@ -39,7 +39,7 @@ Leyenda: **Sí** = obligatoria; **No** = opcional; **—** = no aplica.
 | `NEUROCHAT_API_KEY` | No | Sí para OTP productivo | `""` | Sin clave, el envío de OTP falla (no hay fallback en producción). `env.ts` avisa al arrancar, no bloquea. |
 | `NEUROCHAT_OTP_FROM` | No | No | `""` | `phone_number_id` o teléfono conectado. |
 | `NEUROCHAT_BASE_URL` | No | No | `https://api.neurochat.com.ec/api/v1` | URL `http(s)`; en producción debe ser `https`. |
-| `NEUROCHAT_TIMEOUT_MS` | No | No | `8000` | Timeout por intento de OTP, entero 2 000–20 000 ms. Lo acota `server/lib/otp.ts` (no lo valida `env.ts`). |
+| `NEUROCHAT_TIMEOUT_MS` | No | No | `8000` | Timeout por intento de OTP, entero 2 000–20 000 ms. Lo valida y acota `server/lib/env.ts` (`neurochatTimeoutMs`) y lo usa `server/lib/otp.ts`. |
 | `OTP_LENGTH` | No | No | `6` | Entero 4–8. En producción un valor inválido aborta el arranque; en desarrollo se recorta. |
 | `OTP_EXPIRY_MINUTES` | No | No | `5` | Entero 1–30. Misma política que `OTP_LENGTH`. |
 | `OTP_DEV_FALLBACK` | No | **Prohibida activa** | `false` | Si vale `true`/`1`/`yes`/`on` en producción, el arranque falla. En desarrollo se activa con la variable o automáticamente si no hay `NEUROCHAT_API_KEY`. |
@@ -66,6 +66,27 @@ Leyenda: **Sí** = obligatoria; **No** = opcional; **—** = no aplica.
 | Healthcheck | `HEALTH_BASE_URL`, `HEALTH_PATH`, `HEALTH_TIMEOUT_MS`, `HEALTH_MAX_LATENCY_MS` | `scripts/production-health-smoke.mjs`; defaults `/api/health`, 10 s, 2 s. |
 | Carga | `LOAD_TEST_BASE_URL`, `LOAD_TEST_COOKIE` | `scripts/load-test.mjs`; la cookie es una sesión real, no commitearla. |
 | Respaldos | `BACKUP_DATABASE_URL`, `BACKUP_DIR`, `BACKUP_FORMAT`, `PGPASSWORD`, `RESTORE_CHECK_ADMIN_URL`, `RESTORE_CHECK_TIMEOUT_MS` | `scripts/db-backup.mjs` y `db-restore-check.mjs`; `BACKUP_DATABASE_URL` permite saltar el pooler y `PGPASSWORD` es de libpq. Ver `docs/production/BACKUP_DR.md`. |
+
+### Variables añadidas/actualizadas en la auditoría 2026-12-21
+
+Consulta `.env.example` como fuente de detalles; todas son opcionales salvo indicación:
+
+| Variable | Descripción |
+|---|---|
+| `HOST` | Interfaz de escucha del servidor (por defecto `0.0.0.0`). |
+| `DB_POOL_MAX`, `DB_IDLE_TIMEOUT_MS`, `DB_CONNECT_TIMEOUT_MS`, `DB_STATEMENT_TIMEOUT_MS` | Pool/conexión PostgreSQL (`server/queries/connection.ts`). |
+| `GOOGLE_ROUTES_API_KEY` | Google Routes API para distancia/ruta real (`server/lib/road-delivery.ts`). |
+| `GEOAPIFY_API_KEY` | Cliente de ruteo del repartidor (`server/lib/driverRouting.ts`; el comentario anterior lo asociaba a geocoding). |
+| `METRICS_TOKEN` | Bearer token para `GET /api/metrics`; si falta, el endpoint no se expone. |
+| `CRON_SECRET` | ≥16 caracteres; protege `GET/POST /api/cron/maintenance` (cron Vercel). |
+| `TRUST_PROXY_HOPS` | Saltos de proxy confiables para `X-Forwarded-For` (por defecto `1`; `0` ignora cabeceras). |
+| `RAPIDY_ALLOW_DESTRUCTIVE_SEED` | `1` obligatorio en scripts destructivos de BD (`db/seed`, `empty-db`, `clean-test-data`) además de host loopback y `NODE_ENV!=production`. |
+| `RAPIDY_RESET_TEST_ADMIN` | `1` para permitir que `db:users` actualice un admin existente (y revoque sus sesiones). |
+| `E2E_ALLOW_REMOTE_DB`, `E2E_STRICT_UI_DELETE`, `E2E_CUSTOMER_ID`, `ENV_FILE`, `CHROME_PATH`, `PILOT_*` | Variables de scripts E2E/smoke/operación. |
+| `WEB_PUSH_VAPID_SUBJECT`, `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` | Web Push admin; ahora se valida formato/longitudes al usarse. |
+| `BACKUP_DIR/FORMAT/DATABASE_URL`, `PG*_BIN`, `RESTORE_CHECK_*`, `HEALTH_*`, `LOAD_TEST_*` | Scripts de backup/restore/health/carga. |
+
+Variables de wallet (`RAPIDY_WALLET_*`) y `NEUROCHAT_TIMEOUT_MS` ya documentadas arriba; `NEUROCHAT_TIMEOUT_MS` lo valida/acota `server/lib/env.ts`.
 
 ## Reglas de validación en producción
 
@@ -174,5 +195,7 @@ npx tsx -e "Object.assign(process.env,{APP_ID:'rapidy-app',APP_SECRET:'012345678
 
 Los valores del paso 3 son solo de prueba. Abrir una terminal nueva después de
 las pruebas negativas para no contaminar el entorno. En desarrollo,
-`npm run dev` debe seguir arrancando sin `APP_SECRET` y mostrar el código OTP en
-consola cuando no haya `NEUROCHAT_API_KEY`.
+`npm run dev` debe seguir arrancando sin `APP_SECRET` y, cuando no haya
+`NEUROCHAT_API_KEY`, devolver el código OTP de desarrollo (`devCode`) en la
+respuesta de desarrollo (nunca se imprime el código en consola ni se expone en
+producción/staging).

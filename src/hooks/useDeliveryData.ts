@@ -1,9 +1,10 @@
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
-import superjson from "superjson";
+import superjson, { type SuperJSONResult } from "superjson";
 import { useState, useEffect } from "react";
 import { useLocation } from "react-router";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { invalidateCustomerAuthCache } from "@/lib/customerAuthCache";
+import { fetchTextWithTimeout, fetchWithTimeout } from "@/lib/fetchTimeout";
 import {
   getRoleUser,
   setRoleUser,
@@ -15,8 +16,45 @@ import {
 
 const API_URL = "/api/trpc";
 
-function isAuthError(data: any): boolean {
-  return data?.error?.json?.code === "UNAUTHORIZED"
+type TrpcErrorShape = {
+  message?: string;
+  code?: string | number;
+  data?: { code?: string; httpStatus?: number };
+};
+type TrpcErrorEnvelope = {
+  error?: {
+    json?: TrpcErrorShape;
+    message?: string;
+    code?: string | number;
+    data?: { code?: string };
+  };
+};
+
+function getErrorEnvelope(data: unknown): TrpcErrorEnvelope["error"] | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const maybe = data as TrpcErrorEnvelope;
+  return maybe.error && typeof maybe.error === "object" ? maybe.error : undefined;
+}
+
+function getTrpcErrorCode(data: unknown): string | undefined {
+  const error = getErrorEnvelope(data);
+  const code =
+    error?.json?.data?.code ??
+    (typeof error?.json?.code === "string" ? error.json.code : undefined) ??
+    error?.data?.code ??
+    (typeof error?.code === "string" ? error.code : undefined);
+  return typeof code === "string" ? code : undefined;
+}
+
+function getResultPayload(data: unknown): SuperJSONResult | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const result = (data as { result?: unknown }).result;
+  if (!result || typeof result !== "object") return undefined;
+  return (result as { data?: SuperJSONResult }).data;
+}
+
+function isAuthError(data: unknown): boolean {
+  return getTrpcErrorCode(data) === "UNAUTHORIZED"
 }
 
 function handleAuthError() {
@@ -27,12 +65,12 @@ function handleAuthError() {
 
   // Logout role-scoped: un 401 del negocio no debe cerrar la sesión del
   // cliente ni vaciar su carrito.
-  fetch("/api/trpc/login.logout", {
+  void fetchWithTimeout("/api/trpc/login.logout", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ json: { scope: role } }),
     credentials: "include",
-  }).catch(() => {})
+  }, 8_000).catch(() => undefined)
 
   clearRoleUser(role)
   clearSession(role)
@@ -45,27 +83,30 @@ function handleAuthError() {
   window.location.href = role === "customer" ? "/customer-login" : "/login"
 }
 
-function extractTrpcError(data: any, status: number): Error {
-  const errorJson = data?.error?.json;
+function extractTrpcError(data: unknown, status: number): Error {
+  const envelope = getErrorEnvelope(data);
+  const errorJson = envelope?.json;
   const message =
     errorJson?.message ||
-    data?.error?.message ||
+    envelope?.message ||
     (status ? `HTTP ${status}` : "Error de conexión");
-  const error = new Error(message) as Error & { code?: string; data?: unknown };
-  error.code = errorJson?.code;
-  error.data = errorJson?.data;
+  const error = new Error(message) as Error & { code?: string | number; data?: unknown };
+  error.code =
+    errorJson?.data?.code ??
+    errorJson?.code ??
+    (typeof envelope?.code === "string" ? envelope.code : undefined);
+  error.data = errorJson?.data ?? envelope?.data;
   return error;
 }
 
 export async function trpcCall<T>(path: string, input?: Record<string, unknown>): Promise<T> {
   const serialized = input ? superjson.serialize(input) : superjson.serialize({});
   const url = `${API_URL}/${path}?input=${encodeURIComponent(JSON.stringify(serialized))}`;
-  const res = await fetch(url, {
+  const { response: res, text } = await fetchTextWithTimeout(url, {
     method: "GET",
     credentials: "include",
   });
-  const text = await res.text();
-  let data: any
+  let data: unknown = null
   try { data = JSON.parse(text) } catch { data = null }
   if (isAuthError(data)) {
     handleAuthError()
@@ -74,19 +115,19 @@ export async function trpcCall<T>(path: string, input?: Record<string, unknown>)
   if (!res.ok) {
     throw extractTrpcError(data, res.status);
   }
-  return superjson.deserialize(data?.result?.data);
+  const payload = getResultPayload(data);
+  return superjson.deserialize<T>(payload as SuperJSONResult);
 }
 
 export async function trpcMutate<T>(path: string, input: Record<string, unknown>): Promise<T> {
   const serialized = superjson.serialize(input);
-  const res = await fetch(`${API_URL}/${path}`, {
+  const { response: res, text } = await fetchTextWithTimeout(`${API_URL}/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(serialized),
     credentials: "include",
   });
-  const text = await res.text();
-  let data: any
+  let data: unknown = null
   try { data = JSON.parse(text) } catch { data = null }
   if (isAuthError(data)) {
     handleAuthError()
@@ -95,7 +136,8 @@ export async function trpcMutate<T>(path: string, input: Record<string, unknown>
   if (!res.ok) {
     throw extractTrpcError(data, res.status);
   }
-  return superjson.deserialize(data?.result?.data);
+  const payload = getResultPayload(data);
+  return superjson.deserialize<T>(payload as SuperJSONResult);
 }
 
 // ========== CATEGORIES ==========
@@ -104,7 +146,12 @@ export function useCategories() {
     queryKey: ["category.list"],
     queryFn: () => trpcCall<Array<{ id: number; name: string; icon: string; color: string }>>("category.list"),
   });
-  return { data: query.data ?? [], loading: query.isLoading };
+  return {
+    data: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error as Error | null,
+    refetch: query.refetch,
+  };
 }
 
 // ========== COMMERCES ==========
@@ -113,7 +160,12 @@ export function useCommerces() {
     queryKey: ["commerce.list"],
     queryFn: () => trpcCall<any[]>("commerce.list"),
   });
-  return { data: query.data ?? [], loading: query.isLoading };
+  return {
+    data: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error as Error | null,
+    refetch: query.refetch,
+  };
 }
 
 export function useCommerce(id: number) {
@@ -187,7 +239,12 @@ export function useFeaturedProducts() {
     queryKey: ["product.getFeatured"],
     queryFn: () => trpcCall<any[]>("product.getFeatured"),
   });
-  return { data: query.data ?? [], loading: query.isLoading };
+  return {
+    data: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error as Error | null,
+    refetch: query.refetch,
+  };
 }
 
 export function useCatalogProducts() {
@@ -196,7 +253,12 @@ export function useCatalogProducts() {
     queryFn: () => trpcCall<any[]>("product.list"),
     staleTime: 60_000,
   });
-  return { data: query.data ?? [], loading: query.isLoading, error: query.error as Error | null };
+  return {
+    data: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error as Error | null,
+    refetch: query.refetch,
+  };
 }
 
 export function useProductSearch(searchTerm: string) {
@@ -216,7 +278,12 @@ export function useTopOrderedProducts() {
     queryKey: ["product.getTopOrdered"],
     queryFn: () => trpcCall<any[]>("product.getTopOrdered"),
   });
-  return { data: query.data ?? [], loading: query.isLoading };
+  return {
+    data: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error as Error | null,
+    refetch: query.refetch,
+  };
 }
 
 export function useProductsByCommerce(commerceId: number) {
@@ -637,7 +704,18 @@ export function useDriverSession() {
     try {
       const session =
         localStorage.getItem("driver_user") || localStorage.getItem("qs_driver_user");
-      return session ? JSON.parse(session) : null;
+      if (!session) return null;
+      const parsed: unknown = JSON.parse(session);
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        typeof (parsed as { id?: unknown }).id !== "number" ||
+        !Number.isSafeInteger((parsed as { id: number }).id) ||
+        (parsed as { id: number }).id <= 0
+      ) {
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }

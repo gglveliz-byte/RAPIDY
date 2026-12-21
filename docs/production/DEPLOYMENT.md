@@ -1,8 +1,9 @@
 # Despliegue en producción — Rapidy
 
-Runbook del frente 2 (despliegue real). La imagen es un único contenedor Node 20
-que sirve la SPA, la API tRPC y los streams SSE. El TLS lo termina un reverse
-proxy delante del contenedor.
+Runbook del frente 2 (despliegue real). La imagen es un único contenedor Node 24
+(requiere `engines.node >=22.12.0`; actualizado en auditoría 2026-12-21) que
+sirve la SPA, la API tRPC y los streams SSE. El TLS lo termina un reverse proxy
+delante del contenedor.
 
 Inventario completo de variables: `docs/production/ENVIRONMENT.md`. Postura de
 seguridad, cookies y CSRF: `docs/production/SECURITY.md`. OTP: `OTP.md`.
@@ -59,11 +60,11 @@ docker tag "rapidy:${IMAGE_TAG}" rapidy:latest
 
 Etapas del `Dockerfile`:
 
-1. `build` (`node:20-bookworm-slim`): `npm ci --include=dev`, copia el contexto y
+1. `build` (`node:24-bookworm-slim`): `npm ci --include=dev`, copia el contexto y
    ejecuta `npm run build`. Ese script corre `vite build` (→ `dist/public`) y
    `esbuild server/boot.ts --bundle --format=esm` (→ `dist/boot.js`). Después
    `npm prune --omit=dev`.
-2. `runtime` (`node:20-bookworm-slim`): copia `dist/`, `node_modules` de
+2. `runtime` (`node:24-bookworm-slim`): copia `dist/`, `node_modules` de
    producción y `package*.json`; crea el usuario `app` (uid/gid 1001) y ejecuta
    como no root. Expone `3000`, define `NODE_ENV=production`, `PORT=3000`,
    `STOPSIGNAL SIGTERM`, healthcheck y `CMD ["node", "dist/boot.js"]`.
@@ -523,11 +524,17 @@ Después:
 
 ## 14. Limitaciones conocidas de este frente
 
-- `/api/health` es liveness, no readiness: no consulta la base de datos.
+- `/api/health` es liveness; `/api/health/ready` sí verifica la base con `select 1` (200/503).
+- `/api/metrics` solo se expone si `METRICS_TOKEN` está configurado (Bearer, tiempo constante).
 - El bus SSE es en memoria: **no escalar horizontalmente** sin pub/sub.
 - No hay graceful shutdown explícito; se depende de SIGTERM y reconexión SSE.
-- Las migraciones son un paso externo; la imagen no incluye `drizzle-kit`.
-- Node 20 está fuera de soporte desde abril de 2026. Se mantiene por requisito de
-  este frente; planifica la migración a Node 22/24 y vuelve a validar la imagen.
+- Las migraciones son un paso externo; la imagen no incluye `drizzle-kit`. El
+  arranque del contenedor ejecuta `ensure-partner-schema`/`ensure-release-schema`
+  (ver `Dockerfile`), así que no corras `drizzle-kit migrate` sobre una BD ya
+  migrada por el contenedor sin revisar el historial legacy (`rapidy_release_migrations`).
+- **Actualización auditoría 2026-12-21:** Docker usa `node:24-bookworm-slim` y
+  `package.json` exige `engines.node >=22.12.0` (Node 20 estaba EOL e incompatible
+  con firebase-admin 14/Capacitor 8). En Vercel, `vercel.json` programa el cron
+  horario `/api/cron/maintenance` (requiere `CRON_SECRET`).
 - `seedAdmin()` no se espera antes de `serve()`; si la DB no está lista en el
   primer arranque, reinicia el contenedor después de corregir la conexión.

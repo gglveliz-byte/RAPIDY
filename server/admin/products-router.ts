@@ -195,7 +195,19 @@ export const adminProductsProcedures = {
         });
       }
 
-      await db.delete(products).where(eq(products.id, input.id));
+      try {
+        await db.delete(products).where(eq(products.id, input.id));
+      } catch (err) {
+        const pg = err as { code?: string; cause?: { code?: string } };
+        if (pg.code === "23503" || pg.cause?.code === "23503") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "El producto tiene ventas registradas. Pausarlo en lugar de borrarlo para conservar el historial.",
+          });
+        }
+        throw err;
+      }
 
       emit(`commerce:${product.commerceId}`, { type: "catalog_update", productId: input.id });
       emit("products:global", {

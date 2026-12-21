@@ -37,12 +37,31 @@ export type PushDeliveryResult =
   | { status: "invalid-token"; code: string }
   | { status: "error"; code: string };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function readErrorCode(error: unknown): string {
   if (error && typeof error === "object" && "code" in error) {
     const code = (error as { code?: unknown }).code;
-    if (typeof code === "string" && code.length > 0) return code;
+    if (typeof code === "string" && /^[A-Za-z0-9_./:-]{1,100}$/.test(code)) return code;
   }
   return "unknown";
+}
+
+const PUSH_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(Object.assign(new Error("Push timeout"), { code: "messaging/timeout" }));
+    }, ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 function disable(reason: string) {
@@ -59,20 +78,25 @@ function initFirebase(): boolean {
   if (initState === "disabled") return false;
 
   try {
-    if (getApps().length > 0) {
+    if (getApps().some((app) => app.name === "[DEFAULT]")) {
       initState = "ready";
       return true;
     }
 
     const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
     if (rawServiceAccount) {
-      let parsed: Record<string, unknown>;
+      let decoded: unknown;
       try {
-        parsed = JSON.parse(rawServiceAccount) as Record<string, unknown>;
+        decoded = JSON.parse(rawServiceAccount);
       } catch {
         disable("FIREBASE_SERVICE_ACCOUNT_JSON no es JSON válido");
         return false;
       }
+      if (!isRecord(decoded)) {
+        disable("credenciales incompletas (project_id/client_email/private_key)");
+        return false;
+      }
+      const parsed = decoded;
 
       const projectId =
         typeof parsed.project_id === "string" ? parsed.project_id.trim() : "";
@@ -123,7 +147,7 @@ function toDataPayload(data?: Record<string, unknown>): Record<string, string> {
   if (!data) return payload;
 
   for (const [key, value] of Object.entries(data)) {
-    if (!key || RESERVED_DATA_KEYS.has(key)) continue;
+    if (!key || RESERVED_DATA_KEYS.has(key) || key.startsWith("google.") || key.startsWith("gcm.")) continue;
     if (value === undefined || value === null) continue;
 
     let text: string;
@@ -150,7 +174,8 @@ export async function sendPushNotification(
   body: string,
   data?: Record<string, unknown>,
 ): Promise<PushDeliveryResult> {
-  if (!token || token.trim().length === 0) {
+  const trimmedToken = token?.trim();
+  if (!trimmedToken) {
     return { status: "skipped", reason: "no-token" };
   }
 
@@ -159,11 +184,17 @@ export async function sendPushNotification(
   }
 
   try {
-    const target = resolvePushToken(token);
-    const messageId = await getMessaging().send({
+    const target = resolvePushToken(trimmedToken);
+    const deliveryToken = target.token.trim();
+    if (!deliveryToken) {
+      const code = "messaging/invalid-registration-token";
+      console.warn(`[Push] Token inválido (${code}); se eliminará del usuario.`);
+      return { status: "invalid-token", code };
+    }
+    const messageId = await withTimeout(getMessaging().send({
       notification: { title, body },
       data: toDataPayload(data),
-      token: target.token,
+      token: deliveryToken,
       android: {
         priority: "high",
         ttl: 60 * 60 * 1000,
@@ -175,7 +206,7 @@ export async function sendPushNotification(
       apns: {
         payload: { aps: { sound: "default" } },
       },
-    });
+    }), PUSH_TIMEOUT_MS);
 
     return { status: "sent", messageId };
   } catch (error) {

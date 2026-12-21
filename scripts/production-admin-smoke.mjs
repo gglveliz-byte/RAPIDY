@@ -27,7 +27,8 @@ import { chromium } from "playwright-core";
 const BASE_URL = (process.env.E2E_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const IS_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(?:\/|$)/i.test(BASE_URL);
+const IS_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(?:\/|$)/i.test(BASE_URL);
+const ORIGIN = new URL(BASE_URL).origin;
 const ALLOW_WRITES = process.env.E2E_ADMIN_ALLOW_WRITES === "1" || IS_LOCAL;
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const WRITE_TESTS = ALLOW_WRITES && HAS_DB;
@@ -108,6 +109,7 @@ async function api(pathname, options = {}) {
     url += `?input=${encodeURIComponent(JSON.stringify({ json: input ?? {} }))}`;
   } else {
     headers["content-type"] = "application/json";
+    headers.origin = ORIGIN;
   }
   const cookie = rawCookie ?? (jar ? cookieHeader(jar) : "");
   if (cookie) headers.cookie = cookie;

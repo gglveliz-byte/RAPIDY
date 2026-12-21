@@ -5,7 +5,7 @@
  *   Gestionar el estado de autenticación y perfil del cliente en el frontend.
  *   Persiste la sesión en localStorage para inicialización inmediata en 0ms
  *   (sin pantallas en blanco ni esperas innecesarias) y sincroniza con el backend
- *   mediante tokens JWT y validación en segundo plano.
+ *   mediante cookies HttpOnly y validación en segundo plano.
  *
  * @resumen_contenido
  *   - `CustomerSessionProvider`: Contexto global de cliente con hidratación instantánea.
@@ -13,24 +13,22 @@
  *   - `useCustomerSession`: Hook para consumir la sesión activa.
  *
  * @dependencias_internas
- *   - Ninguna
+ *   - `checkCustomerAuth`, `invalidateCustomerAuthCache`, `primeCustomerAuthCache`
  *
  * @dependencias_externas
- *   - `react` (`useState`, `useEffect`, `useCallback`, `createContext`, `useContext`)
+ *   - `react` (`useState`, `useEffect`, `useCallback`, `useRef`, `createContext`, `useContext`)
  *   - `superjson`
- *
- * @tablas_bd_o_redis
- *   - Ninguna (Estado de cliente en React & localStorage)
  */
 
 import { useState, useEffect, useCallback, useRef, createContext, useContext, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import superjson from "superjson";
+import superjson, { type SuperJSONResult } from "superjson";
 import {
   checkCustomerAuth,
   invalidateCustomerAuthCache,
   primeCustomerAuthCache,
 } from "@/lib/customerAuthCache";
+import { fetchTextWithTimeout, fetchWithTimeout } from "@/lib/fetchTimeout";
 
 export interface CustomerSession {
   id: number;
@@ -41,6 +39,42 @@ export interface CustomerSession {
 }
 
 const CUSTOMER_STORAGE_KEY = "customer_session";
+
+function isCustomerSession(value: unknown): value is CustomerSession {
+  if (!value || typeof value !== "object") return false;
+  const customer = value as Record<string, unknown>;
+  return (
+    typeof customer.id === "number" &&
+    Number.isSafeInteger(customer.id) &&
+    customer.id > 0 &&
+    typeof customer.firstName === "string" &&
+    typeof customer.lastName === "string" &&
+    typeof customer.phone === "string" &&
+    typeof customer.address === "string"
+  );
+}
+
+function readStoredCustomer(): CustomerSession | null {
+  try {
+    const raw = localStorage.getItem(CUSTOMER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (isCustomerSession(parsed)) return parsed;
+    localStorage.removeItem(CUSTOMER_STORAGE_KEY);
+  } catch {
+    try {
+      localStorage.removeItem(CUSTOMER_STORAGE_KEY);
+    } catch { /* sin acción */ }
+  }
+  return null;
+}
+
+function persistStoredCustomer(customer: CustomerSession | null) {
+  try {
+    if (customer) localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customer));
+    else localStorage.removeItem(CUSTOMER_STORAGE_KEY);
+  } catch { /* sin acción */ }
+}
 
 const CustomerSessionContext = createContext<{
   customer: CustomerSession | null;
@@ -53,45 +87,91 @@ const CustomerSessionContext = createContext<{
 export function CustomerSessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   // Hidratación instantánea desde localStorage para carga en 0ms
-  const [customer, setCustomer] = useState<CustomerSession | null>(() => {
-    try {
-      const stored = localStorage.getItem(CUSTOMER_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [customer, setCustomer] = useState<CustomerSession | null>(readStoredCustomer);
   const customerRef = useRef<CustomerSession | null>(customer);
+  const refreshAbortRef = useRef<AbortController | null>(null);
 
   const clearLocalSession = useCallback(() => {
     customerRef.current = null;
     setCustomer(null);
     invalidateCustomerAuthCache();
-    try {
-      localStorage.removeItem(CUSTOMER_STORAGE_KEY);
-    } catch { /* sin acción */ }
+    persistStoredCustomer(null);
     // Solo el rol cliente reacciona a este evento. Un logout de cliente no
     // debe cerrar la sesión del negocio ni vaciar su caché de React Query.
     window.dispatchEvent(new CustomEvent("rapidy:logout", { detail: { role: "customer" } }));
     queryClient.clear();
   }, [queryClient]);
 
+  // Sincroniza logout/401 de otros componentes y cambios entre pestañas.
+  useEffect(() => {
+    const onLogout = (event: Event) => {
+      const detail = (event as CustomEvent<{ role?: string }>).detail;
+      if (detail?.role && detail.role !== "customer") return;
+      customerRef.current = null;
+      setCustomer(null);
+      invalidateCustomerAuthCache();
+      persistStoredCustomer(null);
+      queryClient.clear();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== CUSTOMER_STORAGE_KEY) return;
+      if (event.key === null || !event.newValue) {
+        customerRef.current = null;
+        setCustomer(null);
+        invalidateCustomerAuthCache();
+        queryClient.clear();
+        return;
+      }
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(event.newValue);
+      } catch {
+        parsed = null;
+      }
+      if (isCustomerSession(parsed)) {
+        customerRef.current = parsed;
+        primeCustomerAuthCache(parsed);
+        setCustomer(parsed);
+        queryClient.clear();
+      } else {
+        customerRef.current = null;
+        setCustomer(null);
+        invalidateCustomerAuthCache();
+        queryClient.clear();
+      }
+    };
+    window.addEventListener("rapidy:logout", onLogout);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("rapidy:logout", onLogout);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [queryClient]);
+
+  useEffect(() => () => {
+    refreshAbortRef.current?.abort();
+    refreshAbortRef.current = null;
+  }, []);
+
   // Verificación en segundo plano sin bloquear la UI (deduplicada y cacheada).
   useEffect(() => {
     let cancelled = false;
     checkCustomerAuth()
-      .then((customer) => {
+      .then((checked) => {
         if (cancelled) return;
-        if (customer) {
-          customerRef.current = customer;
-          setCustomer(customer);
-          localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customer));
-        } else if (!customerRef.current) {
+        if (checked && isCustomerSession(checked)) {
+          customerRef.current = checked;
+          setCustomer(checked);
+          persistStoredCustomer(checked);
+        } else {
+          // La cookie es la fuente de verdad: si el backend confirma que no
+          // hay sesión, se limpia cualquier caché local obsoleta.
+          customerRef.current = null;
           setCustomer(null);
-          localStorage.removeItem(CUSTOMER_STORAGE_KEY);
+          persistStoredCustomer(null);
         }
       })
-      .catch(() => { /* sin acción */ });
+      .catch(() => { /* fallo de red: no borrar sesión ni carrito */ });
     return () => {
       cancelled = true;
     };
@@ -101,41 +181,56 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
     customerRef.current = customerData;
     primeCustomerAuthCache(customerData);
     setCustomer(customerData);
-    try {
-      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customerData));
-    } catch { /* sin acción */ }
+    persistStoredCustomer(customerData);
   }, []);
 
   const logout = useCallback(async () => {
     // Limpieza local inmediata: no dejar PII ni carrito visibles durante el request.
     clearLocalSession();
     try {
-      await fetch("/api/trpc/customer.logout", {
+      await fetchWithTimeout("/api/trpc/customer.logout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(superjson.serialize({})),
         credentials: "include",
-      });
+      }, 10_000);
     } catch { /* sin acción */ }
   }, [clearLocalSession]);
 
   const refreshToken = useCallback(async () => {
+    refreshAbortRef.current?.abort();
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
     try {
-      const res = await fetch("/api/trpc/customer.refresh", {
+      const { response: res, text } = await fetchTextWithTimeout("/api/trpc/customer.refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(superjson.serialize({})),
         credentials: "include",
-      });
-      const data = await res.json();
-      const deserialized = superjson.deserialize<{ customer: CustomerSession | null } | undefined>(data.result?.data);
-      if (deserialized?.customer) {
+        signal: controller.signal,
+      }, 15_000);
+      if (!res.ok) return false;
+      const data: unknown = JSON.parse(text);
+      const result = data && typeof data === "object"
+        ? (data as { result?: { data?: SuperJSONResult } }).result
+        : undefined;
+      const deserialized = superjson.deserialize<{ customer?: unknown } | undefined>(
+        result?.data as SuperJSONResult,
+      );
+      if (isCustomerSession(deserialized?.customer)) {
         customerRef.current = deserialized.customer;
         primeCustomerAuthCache(deserialized.customer);
         setCustomer(deserialized.customer);
-        localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(deserialized.customer));
+        persistStoredCustomer(deserialized.customer);
         return true;
       }
-      clearLocalSession();
-    } catch { /* sin acción */ }
+      if (deserialized && "customer" in deserialized) {
+        clearLocalSession();
+      }
+    } catch { /* error de red: conservar la sesión local */ }
+    finally {
+      if (refreshAbortRef.current === controller) refreshAbortRef.current = null;
+    }
     return false;
   }, [clearLocalSession]);
 

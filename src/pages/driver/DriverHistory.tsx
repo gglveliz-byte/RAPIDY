@@ -5,6 +5,7 @@ import { useDriverSession } from "@/hooks/useDeliveryData";
 import { useDriverEvents } from "@/hooks/useOrderEvents";
 import { getOrderStatusMeta } from "@contracts/orderStatus";
 import DriverLayout from "@/components/DriverLayout";
+import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 
 export default function DriverHistory() {
   const navigate = useNavigate();
@@ -19,6 +20,10 @@ export default function DriverHistory() {
   );
 
   const count = history?.length ?? 0;
+
+  if (!driverId) {
+    return <DriverSessionMissing title="Historial" />;
+  }
 
   return (
     <DriverLayout

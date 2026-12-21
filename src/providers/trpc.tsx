@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import superjson from "superjson";
 import { invalidateCustomerAuthCache } from "@/lib/customerAuthCache";
+import { fetchBufferedResponseWithTimeout, fetchWithTimeout } from "@/lib/fetchTimeout";
 import {
   roleForPath,
   clearRoleUser,
@@ -20,12 +21,12 @@ function handleAuthError() {
   const role = roleForPath(window.location.pathname)
   if (!role) return
 
-  fetch("/api/trpc/login.logout", {
+  void fetchWithTimeout("/api/trpc/login.logout", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ json: { scope: role } }),
     credentials: "include",
-  }).catch(() => {})
+  }, 8_000).catch(() => undefined)
 
   clearRoleUser(role)
   clearSession(role)
@@ -70,7 +71,7 @@ const trpcClient = trpc.createClient({
       url: "/api/trpc",
       transformer: superjson,
       fetch(input, init) {
-        return globalThis.fetch(input, {
+        return fetchBufferedResponseWithTimeout(input, {
           ...(init ?? {}),
           credentials: "include",
         });

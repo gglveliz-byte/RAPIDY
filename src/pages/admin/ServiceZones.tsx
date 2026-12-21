@@ -24,11 +24,17 @@ function ZoneMap({ zone, onPick }: { zone: ZoneInput; onPick: (p: DeliveryPoint)
   const map = useRef<L.Map>(null);
   const layers = useRef<L.LayerGroup>(null);
   const onPickRef = useRef(onPick);
+  const defined = isDefined(zone);
+  const swLat = zone.southWest.lat;
+  const swLng = zone.southWest.lng;
+  const neLat = zone.northEast.lat;
+  const neLng = zone.northEast.lng;
+
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
   useEffect(() => {
     if (!el.current) return;
     const instance = L.map(el.current, { scrollWheelZoom: false }).setView([-1.8, -79.2], 8);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19,
     }).addTo(instance);
     instance.on("click", e => onPickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
@@ -40,12 +46,11 @@ function ZoneMap({ zone, onPick }: { zone: ZoneInput; onPick: (p: DeliveryPoint)
   }, []);
   useEffect(() => {
     layers.current?.clearLayers();
-    if (!isDefined(zone) || !layers.current) return;
-    const { southWest: a, northEast: b } = zone;
-    const rectangle = L.rectangle([[a.lat, a.lng], [b.lat, b.lng]], { color: "#d97706", interactive: false });
+    if (!defined || !layers.current) return;
+    const rectangle = L.rectangle([[swLat, swLng], [neLat, neLng]], { color: "#d97706", interactive: false });
     rectangle.addTo(layers.current);
     map.current?.fitBounds(rectangle.getBounds(), { padding: [28, 28], maxZoom: 16 });
-  }, [zone.southWest, zone.northEast]);
+  }, [defined, swLat, swLng, neLat, neLng]);
   return <div ref={el} className="relative z-0 h-64 overflow-hidden rounded-xl border" aria-label="Mapa para delimitar el sector" />;
 }
 
@@ -56,6 +61,12 @@ export default function ServiceZones() {
   const [draft, setDraft] = useState<ZoneInput | null>(null);
   const [id, setId] = useState<string>();
   const [first, setFirst] = useState<DeliveryPoint | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const update = (v: Partial<ZoneInput>) => setDraft(previous => previous ? { ...previous, ...v } : null);
   const pick = (p: DeliveryPoint) => {
     if (!first) { setFirst(p); return; }
@@ -105,7 +116,7 @@ export default function ServiceZones() {
           <strong>{zone.name}</strong>
           <span className="block text-sm text-muted-foreground">
             {zone.enabled ? "Activo" : "Desactivado"} · {zone.opensAt === zone.closesAt ? "24 horas" : `${zone.opensAt}–${zone.closesAt}`}
-            {zone.enabled && zone.weatherUntil && Date.parse(zone.weatherUntil) > Date.now() ? " · Cierre temporal" : ""}
+            {zone.enabled && zone.weatherUntil && Date.parse(zone.weatherUntil) > now ? " · Cierre temporal" : ""}
           </span>
         </button>)}
       </div>

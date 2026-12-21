@@ -25,8 +25,10 @@ export function DeliveryMap({ orderId, stop, gps, gpsError, places }: Props) {
   const offRouteCount = useRef(0);
   const lastFix = useRef<Point | null>(null);
   const requestVersion = useRef(0);
+  const mountedRef = useRef(false);
   const client = trpc.useUtils().client;
   const [retry, setRetry] = useState(0);
+  const lastFitKeyRef = useRef("");
   const stopId = stop?.id;
   const destination = route?.destination ?? stop?.point;
 
@@ -37,13 +39,15 @@ export function DeliveryMap({ orderId, stop, gps, gpsError, places }: Props) {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(instance);
     map.current = instance;
+    mountedRef.current = true;
     const observer = new ResizeObserver(() => instance.invalidateSize());
     observer.observe(container.current);
     return () => {
+      mountedRef.current = false;
       observer.disconnect();
-      requestVersion.current++;
       lastAttempt.current = 0;
       lastFix.current = null;
+      lastFitKeyRef.current = "";
       instance.remove();
       map.current = null;
       driver.current = null;
@@ -72,13 +76,13 @@ export function DeliveryMap({ orderId, stop, gps, gpsError, places }: Props) {
     const version = ++requestVersion.current;
     setLoading(true);
     client.driver.roadRoute.mutate({ orderId, stopId, origin: gps }).then(result => {
-      if (requestVersion.current !== version) return;
+      if (!mountedRef.current || requestVersion.current !== version) return;
       setRoute(result);
       setFailed(!result);
     }).catch(() => {
-      if (requestVersion.current === version) { setRoute(null); setFailed(true); }
+      if (mountedRef.current && requestVersion.current === version) { setRoute(null); setFailed(true); }
     }).finally(() => {
-      if (requestVersion.current === version) setLoading(false);
+      if (mountedRef.current && requestVersion.current === version) setLoading(false);
     });
   }, [client, gps, orderId, stopId, route, loading, failed, retry]);
 
@@ -114,7 +118,17 @@ export function DeliveryMap({ orderId, stop, gps, gpsError, places }: Props) {
       bounds.extend(L.latLngBounds(route.path));
     }
     if (driver.current) bounds.extend(driver.current.getLatLng());
-    if (bounds.isValid()) instance.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+    const fitKey = JSON.stringify({
+      markers: markers.map((marker) => [marker.title, marker.point]),
+      destination,
+      route: route?.path,
+    });
+    // No recentrar el mapa en cada refetch de la orden; solo cuando cambia el
+    // destino, los comercios o la ruta calculada.
+    if (bounds.isValid() && lastFitKeyRef.current !== fitKey) {
+      instance.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+      lastFitKeyRef.current = fitKey;
+    }
     return () => { layer.remove(); };
   }, [destination, places, route, stop]);
 

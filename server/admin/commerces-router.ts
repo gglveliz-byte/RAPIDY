@@ -15,6 +15,7 @@
  *   - `listCategories`: Catálogo de rubros ordenado por prioridad.
  */
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminQuery } from "../middleware";
@@ -104,7 +105,7 @@ export const adminCommercesProcedures = {
 
       const safeResult = await db.transaction(async (tx) => {
         const userResult = await tx.insert(users).values({
-          unionId: `merchant-${Date.now()}`,
+          unionId: `merchant-${randomUUID()}`,
           name: input.name,
           email,
           passwordHash: hash,
@@ -121,6 +122,7 @@ export const adminCommercesProcedures = {
 
         await tx.insert(commerces).values({
           name: input.name,
+          email,
           address: "Dirección pendiente",
           phone: "0000000000",
           categoryId: targetCategoryId,
@@ -209,7 +211,11 @@ export const adminCommercesProcedures = {
     .mutation(async ({ input }) => {
       const db = getDb();
       const email = input.email.trim().toLowerCase();
-      const existing = await db.select().from(users).where(eq(users.email, email));
+      const existing = await db
+        .select()
+        .from(users)
+        .where(sql`lower(${users.email}) = ${email}`)
+        .limit(1);
       const merchant = existing[0];
       if (!merchant || merchant.role !== "merchant") {
         throw new TRPCError({
@@ -309,11 +315,14 @@ export const adminCommercesProcedures = {
           const merchantUserId = existing.merchantUserId;
           if (
             !address ||
+            !address.trim() ||
             address.toLowerCase().includes("pendiente") ||
             phone.length < 7 ||
             phone === "0000000000" ||
             lat === null ||
             lng === null ||
+            !lat.trim() ||
+            !lng.trim() ||
             !merchantUserId
           ) {
             throw new TRPCError({
@@ -329,6 +338,9 @@ export const adminCommercesProcedures = {
         if (data.name !== undefined) updateData.name = data.name;
         if (data.status !== undefined) updateData.status = data.status;
         if (data.isOpen !== undefined) updateData.isOpen = data.isOpen;
+        if (data.status === "inactive" || data.status === "suspended") {
+          updateData.isOpen = "closed";
+        }
         if (data.commissionRate !== undefined) {
           updateData.commissionRate = Number(data.commissionRate).toFixed(2);
         }
@@ -351,7 +363,7 @@ export const adminCommercesProcedures = {
           }
           updateData.phone = normalized;
         }
-        if (data.email !== undefined) updateData.email = data.email || null;
+        if (data.email !== undefined) updateData.email = data.email ? data.email.toLowerCase() : null;
         if (data.address !== undefined) updateData.address = data.address;
         if (data.description !== undefined) updateData.description = data.description || null;
         if (data.logo !== undefined) updateData.logo = data.logo || null;
@@ -359,6 +371,19 @@ export const adminCommercesProcedures = {
 
         if (Object.keys(updateData).length > 0) {
           await tx.update(commerces).set(updateData).where(eq(commerces.id, id));
+        }
+
+        if (data.status === "inactive") {
+          await tx
+            .update(products)
+            .set({ isAvailable: "no", adminPaused: true })
+            .where(eq(products.commerceId, id));
+        }
+        if ((data.status === "inactive" || data.status === "suspended") && existing.merchantUserId) {
+          await tx
+            .update(users)
+            .set({ sessionVersion: sql`coalesce(${users.sessionVersion}, 0) + 1` })
+            .where(eq(users.id, existing.merchantUserId));
         }
 
         const updated = await tx.select().from(commerces).where(eq(commerces.id, id));
