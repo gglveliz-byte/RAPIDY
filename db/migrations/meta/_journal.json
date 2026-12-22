@@ -141,6 +141,13 @@
       "when": 1797455959172,
       "tag": "0019_wallet_whatsapp_status",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797940293406,
+      "tag": "0020_legal_requests",
+      "breakpoints": true
     }
   ]
 }

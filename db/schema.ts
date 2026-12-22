@@ -336,12 +336,42 @@ export const accountDeletionRequests = pgTable("account_deletion_requests", {
   role: varchar("role", { length: 20 }).default("customer").notNull(),
   reason: text("reason"),
   status: varchar("status", { length: 20 }).default("pending").notNull(),
+  adminNote: text("admin_note"),
+  processedBy: integer("processed_by").references(() => users.id, { onDelete: "set null" }),
   ip: varchar("ip", { length: 64 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   processedAt: timestamp("processed_at", { withTimezone: true }),
 }, (table) => [
   index("account_deletion_requests_phone_idx").on(table.phone),
   index("account_deletion_requests_status_idx").on(table.status),
+]);
+
+// ============= LEGAL REQUESTS (consumer claims & withdrawal/regret) =============
+export const legalRequests = pgTable("legal_requests", {
+  id: serial("id").primaryKey(),
+  ticketId: varchar("ticket_id", { length: 40 }).notNull().unique(),
+  kind: varchar("kind", { length: 16 }).notNull(),
+  fullName: varchar("full_name", { length: 200 }).notNull(),
+  idNumberEncrypted: text("id_number_encrypted").notNull(),
+  idNumberLast4: varchar("id_number_last4", { length: 4 }).notNull(),
+  phone: varchar("phone", { length: 30 }).notNull(),
+  email: varchar("email", { length: 254 }),
+  orderReference: varchar("order_reference", { length: 160 }),
+  incidentType: varchar("incident_type", { length: 160 }),
+  reason: varchar("reason", { length: 200 }),
+  details: text("details").notNull(),
+  status: varchar("status", { length: 20 }).default("pending").notNull(),
+  adminReply: text("admin_reply"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  resolvedBy: integer("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  ip: varchar("ip", { length: 64 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("legal_requests_kind_check", sql`${table.kind} in ('claim', 'regret')`),
+  check("legal_requests_status_check", sql`${table.status} in ('pending', 'in_review', 'resolved', 'rejected')`),
+  index("legal_requests_kind_status_idx").on(table.kind, table.status),
+  index("legal_requests_phone_idx").on(table.phone),
+  index("legal_requests_created_at_idx").on(table.createdAt),
 ]);
 
 // ============= APP SETTINGS =============

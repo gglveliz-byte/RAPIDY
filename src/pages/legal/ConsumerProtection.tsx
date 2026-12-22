@@ -2,18 +2,18 @@
  * @archivo src/pages/legal/ConsumerProtection.tsx
  * @modulo Legal & Defensa del Consumidor
  * @proposito
- *   Guía de derechos del consumidor y borrador local de reclamo en la República del Ecuador.
+ *   Guía de derechos del consumidor y registro de reclamo en la República del Ecuador.
  *   Provee información transparente sobre los derechos del consumidor bajo la Ley Orgánica
  *   de Defensa del Consumidor (LODC), canales directos a organismos estatales (Defensoría del
  *   Pueblo del Ecuador - DPE y Ministerio de Producción, Comercio Exterior, Inversiones y Pesca - MPCEIP),
- *   y un borrador local de reclamo sin ticket oficial ni envío al backend.
+ *   y un reclamo persistido en el backend con folio y revisión por soporte.
  *
  * @resumen_contenido
  *   - Cabecera fija Dark Velvet (#0E0E12) con borde border-white/10, botón volver y badge ecuatoriano.
  *   - Módulo informativo de derechos y marco legal ecuatoriano (LODC, DPE, MPCEIP, 1800-DEFENSA).
- *   - Borrador local de reclamo con validaciones para Cédula/RUC y móvil ecuatoriano (+593).
- *   - Generación de una referencia local (`LOCAL-...`) sin persistencia ni envío al backend.
- *   - Aviso explícito de que no constituye un reclamo formal ni un ticket oficial.
+ *   - Registro de reclamo con validaciones para Cédula/RUC y móvil ecuatoriano (+593).
+ *   - Persistencia en `legal_requests` con folio único y cola de revisión admin.
+ *   - Aviso explícito de que el registro es en Rapidy y no sustituye canales oficiales.
  *   - Estética oficial Rapidy: Flame Orange (#FF6A00), tarjetas rounded-3xl / rounded-2xl y fondo #F7F7FA.
  *
  * @dependencias_externas
@@ -23,6 +23,7 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { trpcMutate } from "@/hooks/useDeliveryData";
 import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 import {
   ArrowLeft,
@@ -95,9 +96,11 @@ export default function ConsumerProtection() {
 
   const [localDraft, setLocalDraft] = useState<LocalDraft | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  const handleClaimSubmit = (e: React.FormEvent) => {
+  const handleClaimSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErrorMessage(null);
 
     const cleanId = form.idNumber.trim();
@@ -117,19 +120,32 @@ export default function ConsumerProtection() {
       return;
     }
 
-    // No se persiste nada: ni en localStorage ni en backend. La referencia es
-    // solo para identificar este borrador mientras la pantalla siga abierta.
-    const reference = `LOCAL-${Date.now().toString(36).toUpperCase()}`;
-    const createdAt = new Date().toLocaleString("es-EC", {
-      timeZone: "America/Guayaquil",
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-    setLocalDraft({
-      reference,
-      createdAt,
-      contact: maskContact(form.phone, form.email),
-    });
+    setLoading(true);
+    try {
+      const result = await trpcMutate<{ success: boolean; ticketId: string; createdAt: string }>("legal.createClaim", {
+        fullName: form.name.trim(),
+        idNumber: cleanId,
+        phone: cleanPhone,
+        email: form.email.trim(),
+        orderReference: form.orderId.trim(),
+        incidentType: form.incidentType,
+        details: form.details.trim(),
+      });
+      const createdAt = new Date(result.createdAt).toLocaleString("es-EC", {
+        timeZone: "America/Guayaquil",
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      setLocalDraft({
+        reference: result.ticketId,
+        createdAt,
+        contact: maskContact(form.phone, form.email),
+      });
+    } catch (error) {
+      setErrorMessage(error instanceof Error && error.message ? error.message : "No pudimos registrar tu reclamo. Inténtalo de nuevo.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleResetForm = () => {
@@ -172,7 +188,7 @@ export default function ConsumerProtection() {
             Defensa del Consumidor
           </h1>
           <p className="text-xs sm:text-sm text-gray-300 leading-relaxed max-w-xl">
-            Tus derechos como consumidor están amparados por la legislación ecuatoriana. Aquí puedes preparar un borrador local de tu reclamo y encontrar los canales oficiales de las entidades reguladoras nacionales.
+            Tus derechos como consumidor están amparados por la legislación ecuatoriana. Aquí puedes registrar tu reclamo en Rapidy para revisión de soporte y encontrar los canales oficiales de las entidades reguladoras nacionales.
           </p>
         </div>
       </div>
@@ -292,7 +308,7 @@ export default function ConsumerProtection() {
           </div>
         </section>
 
-        {/* Tarjeta 3: Borrador local de reclamo Rapidy Ecuador */}
+        {/* Tarjeta 3: Registro de reclamo del consumidor */}
         <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -300,22 +316,22 @@ export default function ConsumerProtection() {
                 <MessageSquare className="w-5 h-5 text-[#FF6A00]" />
               </div>
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-gray-900">Borrador local de reclamo</h2>
-                <p className="text-xs text-gray-500">Formulario solo local: no envía tu reclamo a Rapidy ni a una autoridad</p>
+                <h2 className="text-sm sm:text-base font-bold text-gray-900">Reclamo de consumidor</h2>
+                <p className="text-xs text-gray-500">Tu reclamo se registra en Rapidy con folio para revisión de soporte</p>
               </div>
             </div>
             <div className="hidden sm:flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-medium">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>Sin envío automático</span>
+              <span>Registro con folio</span>
             </div>
           </div>
 
           <div className="flex items-start gap-1.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              Este formulario no constituye un reclamo formal ni un canal oficial. Solo genera una
-              constancia local en esta pantalla; no se guarda en tu dispositivo ni se envía al servidor.
-              Para presentar un reclamo usa Soporte dentro de la app o escribe a{" "}
+              Este formulario registra tu reclamo en Rapidy para revisión de soporte; no reemplaza la
+              presentación ante una autoridad. Conserva tu folio y consulta el estado en Soporte. También
+              puedes escribir a{" "}
               <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>.
             </span>
           </div>
@@ -326,28 +342,28 @@ export default function ConsumerProtection() {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-gray-900">Constancia local generada (no enviada)</h3>
+                <h3 className="text-base font-bold text-gray-900">Reclamo registrado</h3>
                 <p className="text-xs text-gray-600 mt-1 max-w-md mx-auto">
-                  Este borrador solo existe en esta pantalla. No fue incorporado a ningún registro
-                  oficial ni recibido por Rapidy o una autoridad; si recargas o cierras la página, se perderá.
+                  Recibimos tu reclamo en Rapidy con el folio de seguimiento. El equipo de soporte lo
+                  revisará y responderá en el plazo legal de hasta 15 días.
                 </p>
               </div>
               <div className="my-3 p-3 bg-white rounded-xl border border-orange-200 max-w-sm mx-auto shadow-2xs">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">
-                  Referencia local (no oficial)
+                  Folio de seguimiento
                 </span>
                 <span className="font-mono text-base font-extrabold text-[#FF6A00] tracking-wider block mt-0.5">
                   {localDraft.reference}
                 </span>
               </div>
               <div className="text-[11px] text-gray-600 space-y-1 max-w-md mx-auto">
-                <p><strong>Contacto registrado en el borrador:</strong> {localDraft.contact}</p>
-                <p><strong>Fecha del borrador:</strong> {localDraft.createdAt}</p>
+                <p><strong>Contacto registrado:</strong> {localDraft.contact}</p>
+                <p><strong>Fecha de registro:</strong> {localDraft.createdAt}</p>
                 <p>
-                  Para presentar tu reclamo formalmente, envía estos datos por un canal de atención de
-                  Rapidy (Soporte en la app o{" "}
+                  Tu reclamo queda guardado en Rapidy para seguimiento por soporte. Para consultar el
+                  estado, usa Soporte en la app o escribe a{" "}
                   <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>)
-                  o acude a la Defensoría del Pueblo. Consulta también nuestra{" "}
+                  . Conoce también nuestra{" "}
                   <a href="/politica-de-privacidad" className="underline font-semibold">Política de Privacidad</a>.
                 </p>
               </div>
@@ -357,7 +373,7 @@ export default function ConsumerProtection() {
                   onClick={handleResetForm}
                   className="px-5 py-2.5 bg-[#0E0E12] hover:bg-black text-white text-xs font-semibold rounded-xl shadow-xs transition-all active:scale-95"
                 >
-                  Crear otro borrador
+                  Registrar otro reclamo
                 </button>
               </div>
             </div>
@@ -459,17 +475,17 @@ export default function ConsumerProtection() {
 
               <button
                 type="submit"
-                className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-md shadow-[#FF6A00]/25 transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+                disabled={loading}
+                className="w-full h-12 bg-[#FF6A00]/ hover:bg-[#e65f00] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-md shadow-[#FF6A00]/25 transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
               >
                 <Send className="w-4 h-4" />
-                <span>Generar constancia local</span>
+                <span>{loading ? "Enviando reclamo…" : "Enviar reclamo"}</span>
               </button>
 
               <div className="flex items-start justify-center gap-2 pt-1 text-gray-500 text-[11px]">
                 <FileText className="w-3.5 h-3.5 text-[#FF6A00] shrink-0 mt-0.5" />
                 <span>
-                  No se guarda en localStorage ni se envía al servidor. Los datos permanecen solo en
-                  esta pantalla.
+                  Tus datos se guardan en Rapidy únicamente para gestionar este reclamo y cumplir la LOPDP.
                 </span>
               </div>
             </form>
@@ -482,10 +498,10 @@ export default function ConsumerProtection() {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div className="text-center sm:text-left space-y-1">
-            <h3 className="text-xs sm:text-sm font-bold text-white">Este borrador no es un reclamo formal</h3>
+            <h3 className="text-xs sm:text-sm font-bold text-white">Registro y canales oficiales</h3>
             <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed">
-              Rapidy no recibe ni audita reclamos enviados desde este formulario. Para una reclamación
-              formal, usa Soporte en la app, escribe a{" "}
+              Tu reclamo queda registrado en Rapidy para revisión de soporte. También puedes presentarlo
+              ante la Defensoría del Pueblo o la autoridad competente, o escribir a{" "}
               <a href={PRIVACY_MAILTO} className="underline font-semibold text-white break-all">{APP_DELETION_EMAIL}</a>{" "}
               o acude a los organismos oficiales listados en esta página.
             </p>

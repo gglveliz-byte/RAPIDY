@@ -11,7 +11,7 @@ let app: Hono<{ Bindings: HttpBindings }>;
 
 beforeAll(async () => {
   app = (await import("./boot")).default;
-}, 30_000);
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllEnvs();

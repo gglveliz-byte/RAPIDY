@@ -4,12 +4,12 @@
 migraciones, la aplicación en producción, backup/rollback, verificación de
 índices y FKs, pool de conexiones y la prohibición de seeds.
 
-> **Actualización auditoría 2026-12-21:** el repo tiene **20 migraciones**
-> (`0000_dear_shooting_star` … `0019_wallet_whatsapp_status`), 19 snapshots
+> **Actualización auditoría 2026-12-22:** el repo tiene **21 migraciones**
+> (`0000_dear_shooting_star` … `0020_legal_requests`), 20 snapshots
 > (`0005_drivers_commission_rate` sigue siendo manual sin snapshot y `0006`
 > mantiene `prevId` → `0004`) y `db:migrate-check` termina con 0 errores / 3
-> warnings (snapshot 0005, enum de 0008 apto solo PG≥18, 19/20 snapshots). Las
-> referencias a "12 migraciones/0011" más abajo son históricas de noviembre 2026.
+> warnings (snapshot 0005, enum de 0008, 20/21 snapshots). Las referencias a
+> "12 migraciones/0011" más abajo son históricas de noviembre 2026.
 > `server/queries/connection.ts` ahora configura pool/timeouts con
 > `DB_POOL_MAX`, `DB_IDLE_TIMEOUT_MS`, `DB_CONNECT_TIMEOUT_MS`,
 > `DB_STATEMENT_TIMEOUT_MS`.
@@ -190,10 +190,11 @@ durante la auditoría 2026-12-22 (0 tablas aplicadas).
 - aplica cada migración restante en su propia transacción y falla indicando el
   archivo exacto si algo sale mal.
 
-Verificado en PostgreSQL 16.16 desde base vacía: **20/20 migraciones aplicadas**,
-segunda ejecución **0 pendientes**, `db-migrate-check --db --expect-current` en
-verde (3 warnings conocidos de snapshots/enum) y `ensure-release-schema` en
-verde (0 pendientes). No se modificaron migraciones históricas.
+Verificado en PostgreSQL 16.16 desde base vacía: **21/21 migraciones aplicadas**
+(incluida `0020_legal_requests`), segunda ejecución **0 pendientes**,
+`db-migrate-check --db --expect-current` en verde (3 warnings conocidos de
+snapshots/enum) y `ensure-release-schema` en verde (0 pendientes). No se
+modificaron migraciones históricas.
 
 Comando de aplicación (placeholders, nunca commitear credenciales):
 

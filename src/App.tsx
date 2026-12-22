@@ -53,6 +53,7 @@ const AdminSettings = lazy(() => import('./pages/admin/Settings'))
 const AdminServiceZones = lazy(() => import('./pages/admin/ServiceZones'))
 const AdminWallet = lazy(() => import('./pages/admin/Wallet'))
 const AdminCampaigns = lazy(() => import('./pages/admin/DeliveryCampaigns'))
+const AdminLegalRequests = lazy(() => import('./pages/admin/LegalRequests'))
 
 // Auth & Legal
 const Login = lazy(() => import('./pages/Login'))
@@ -160,6 +161,7 @@ function AnimatedRoutes() {
         <Route path="/admin/settings" element={<SessionGuard role="admin"><AdminSettings /></SessionGuard>} />
         <Route path="/admin/wallet" element={<SessionGuard role="admin"><AdminWallet /></SessionGuard>} />
         <Route path="/admin/campanas" element={<SessionGuard role="admin"><AdminCampaigns /></SessionGuard>} />
+        <Route path="/admin/legal" element={<SessionGuard role="admin"><AdminLegalRequests /></SessionGuard>} />
         <Route path="/admin/service-zones" element={<SessionGuard role="admin"><AdminServiceZones /></SessionGuard>} />
 
         {/* Auth & Legal */}

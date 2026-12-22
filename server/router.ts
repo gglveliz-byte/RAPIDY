@@ -12,6 +12,7 @@ import { chatRouter } from "./chat-router";
 import { adminRouter } from "./admin-router";
 import { categoryRouter } from "./category-router";
 import { settingsRouter } from "./settings-router";
+import { legalRouter } from "./legal-router";
 import { createRouter, publicQuery } from "./middleware";
 
 export const appRouter = createRouter({
@@ -30,6 +31,7 @@ export const appRouter = createRouter({
   campaign: deliveryCampaignRouter,
   support: supportRouter,
   wallet: walletRouter,
+  legal: legalRouter,
 });
 
 export type AppRouter = typeof appRouter;

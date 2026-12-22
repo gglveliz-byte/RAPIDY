@@ -66,6 +66,7 @@ async function seed() {
   await db.execute(sql`DELETE FROM partner_documents`);
   await db.execute(sql`DELETE FROM partner_applications`);
   await db.execute(sql`DELETE FROM otp_verifications`);
+  await db.execute(sql`DELETE FROM legal_requests`);
   await db.execute(sql`DELETE FROM account_deletion_requests`);
   await db.execute(sql`DELETE FROM order_items`);
   await db.execute(sql`DELETE FROM orders`);
@@ -95,6 +96,7 @@ async function seed() {
   await db.execute(sql`SELECT setval('support_tickets_id_seq', 1, false)`);
   await db.execute(sql`SELECT setval('otp_verifications_id_seq', 1, false)`);
   await db.execute(sql`SELECT setval('account_deletion_requests_id_seq', 1, false)`);
+  await db.execute(sql`SELECT setval('legal_requests_id_seq', 1, false)`);
 
   console.log("Insertando categorías...");
   await db.insert(categories).values([

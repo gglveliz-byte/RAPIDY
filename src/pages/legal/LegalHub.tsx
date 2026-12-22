@@ -101,7 +101,7 @@ export default function LegalHub() {
       badge: "Art. 45 LODC",
       path: "/boton-de-arrepentimiento",
       description:
-        "Guía y borrador local (no enviado a backend) para preparar una solicitud de desistimiento en compras electrónicas; plazo de 15 días hábiles cuando aplique.",
+        "Registro de solicitud de desistimiento con folio y revisión de soporte; plazo legal de hasta 15 días hábiles cuando aplique.",
       legalBasis: "Art. 45 de la LODC para compras a distancia y canales digitales en Ecuador.",
       icon: Undo2,
     },
@@ -111,7 +111,7 @@ export default function LegalHub() {
       badge: "DPE & MPCEIP",
       path: "/defensa-del-consumidor",
       description:
-        "Guía de derechos, canales oficiales de la Defensoría del Pueblo y borrador local de reclamo (no constituye un reclamo formal ni genera ticket).",
+        "Guía de derechos, canales oficiales de la Defensoría del Pueblo y registro de reclamo con folio para revisión de soporte.",
       legalBasis: "LODC; Defensoría del Pueblo del Ecuador (DPE) y Ministerio de Producción, Comercio Exterior e Inversiones.",
       icon: Scale,
     },

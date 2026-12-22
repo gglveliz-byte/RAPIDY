@@ -2,15 +2,15 @@
  * @archivo src/pages/legal/RegretButton.tsx
  * @modulo Legal / Devolución y Desistimiento Ecuador (LODC Art. 45)
  * @proposito
- *   Ofrece un borrador local para preparar una solicitud de devolución o
+ *   Permite registrar una solicitud de devolución o
  *   desistimiento en compras electrónicas, conforme al Artículo 45 de la Ley
  *   Orgánica de Defensa del Consumidor (LODC) de la República del Ecuador.
  *   No envía la solicitud a Rapidy ni a ninguna autoridad.
  *
  * @resumen_contenido
- *   - Formulario de borrador local (Cédula de 10 dígitos o RUC de 13 dígitos, teléfono +593, pedido, motivo).
- *   - Generación de una referencia local `LOCAL-...` con copiado al portapapeles, sin persistencia.
- *   - Aviso explícito de que no es una constancia oficial ni un reclamo radicado.
+ *   - Formulario de solicitud (Cédula de 10 dígitos o RUC de 13 dígitos, teléfono +593, pedido, motivo).
+ *   - Persistencia en servidor con folio (`ARR-EC-...`) y copiado al portapapeles.
+ *   - Aviso explícito de que es una solicitud registrada en Rapidy y no una constancia de autoridad.
  *   - Información pedagógica sobre el alcance legal y excepción técnica en alimentos preparados perecibles.
  *   - Sistema de diseño oficial Rapidy: cabecera Dark Velvet `#0E0E12`, fondo luminoso `#F7F7FA`, acentos Flame Orange `#FF6A00`.
  *
@@ -34,6 +34,7 @@ import {
   FileText
 } from "lucide-react";
 import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import { trpcMutate } from "@/hooks/useDeliveryData";
 
 interface DevolutionFormData {
   fullName: string;
@@ -73,6 +74,7 @@ export default function RegretButton() {
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
   const [submittedAt, setSubmittedAt] = useState("");
   const [copied, setCopied] = useState(false);
+  const [loading, setLoading] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -88,11 +90,11 @@ export default function RegretButton() {
     "Otro motivo amparado en el Art. 45 de la LODC",
   ];
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
 
-    // Validaciones básicas de campos obligatorios
     if (
       !form.fullName.trim() ||
       !form.idNumber.trim() ||
@@ -104,7 +106,6 @@ export default function RegretButton() {
       return;
     }
 
-    // Validación de Cédula (10 dígitos) o RUC (13 dígitos) ecuatoriano
     const cleanId = form.idNumber.replace(/\D/g, "");
     if (cleanId.length !== 10 && cleanId.length !== 13) {
       setError(
@@ -113,23 +114,35 @@ export default function RegretButton() {
       return;
     }
 
-    // Validación de teléfono celular en Ecuador
     const cleanPhone = form.phone.replace(/[\s()-]/g, "");
     if (cleanPhone.length < 9) {
       setError("Ingresa un número celular ecuatoriano válido (+593 o 09XXXXXXXX).");
       return;
     }
 
-    // Constancia solo local: no se persiste en localStorage ni se envía al backend.
-    const reference = `LOCAL-${Date.now().toString(36).toUpperCase()}`;
-    setSubmittedCode(reference);
-    setSubmittedAt(
-      new Date().toLocaleString("es-EC", {
-        timeZone: "America/Guayaquil",
-        dateStyle: "medium",
-        timeStyle: "short",
-      }),
-    );
+    setLoading(true);
+    try {
+      const result = await trpcMutate<{ success: boolean; ticketId: string; createdAt: string }>("legal.createRegret", {
+        fullName: form.fullName.trim(),
+        idNumber: cleanId,
+        phone: cleanPhone,
+        orderReference: form.orderId.trim(),
+        reason: form.reason,
+        details: form.details.trim(),
+      });
+      setSubmittedCode(result.ticketId);
+      setSubmittedAt(
+        new Date(result.createdAt).toLocaleString("es-EC", {
+          timeZone: "America/Guayaquil",
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      );
+    } catch (error) {
+      setError(error instanceof Error && error.message ? error.message : "No pudimos registrar tu solicitud. Inténtalo de nuevo.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const copyCode = () => {
@@ -219,22 +232,22 @@ export default function RegretButton() {
         </section>
 
         {submittedCode ? (
-          /* Vista de Constancia Local */
+          /* Vista de solicitud registrada */
           <section className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8 text-center animate-in fade-in duration-300">
             <div className="w-14 h-14 bg-orange-50 text-[#FF6A00] rounded-2xl flex items-center justify-center mx-auto mb-3 border border-orange-100">
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h2 className="text-lg font-black text-gray-900 mb-1">
-              Borrador local de desistimiento
+              Solicitud de desistimiento registrada
             </h2>
             <p className="text-xs text-gray-600 mb-4 max-w-md mx-auto">
-              Se generó una referencia local en esta pantalla. No es una constancia oficial ni fue enviada a Rapidy o a una autoridad:
+              Recibimos tu solicitud en Rapidy con el siguiente folio de seguimiento:
             </p>
 
             <div className="bg-orange-50/60 border-2 border-dashed border-[#FF6A00]/40 rounded-2xl p-4 flex items-center justify-between mb-4">
               <div className="text-left">
                 <span className="text-[10px] uppercase font-bold text-gray-500 block tracking-wider">
-                  Referencia local (no oficial)
+                  Folio de seguimiento
                 </span>
                 <span className="text-base sm:text-lg font-mono font-black text-gray-950 tracking-wider">
                   {submittedCode}
@@ -244,7 +257,7 @@ export default function RegretButton() {
                 type="button"
                 onClick={copyCode}
                 className="px-3 py-2 rounded-xl bg-white border border-orange-200 text-[#FF6A00] hover:bg-orange-100/50 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs"
-                title="Copiar referencia local"
+                title="Copiar folio de seguimiento"
               >
                 {copied ? (
                   <>
@@ -282,15 +295,14 @@ export default function RegretButton() {
                 </p>
               )}
               <p className="text-gray-500 text-[11px] pt-1 border-t border-gray-200/60">
-                <strong>Fecha y hora de la constancia local:</strong>{" "}
+                <strong>Fecha y hora de registro:</strong>{" "}
                 {submittedAt} (Hora continental de Ecuador)
               </p>
             </div>
 
             <p className="text-[11.5px] text-gray-500 mb-5 leading-relaxed">
-              Este borrador solo existe en esta pantalla y no fue enviado a Rapidy ni a ninguna autoridad.
-              Tampoco se guardó en el almacenamiento del dispositivo. Para presentar tu solicitud
-              formalmente, envía estos datos por un canal de atención de Rapidy (Soporte en la app o{" "}
+              Tu solicitud fue registrada en Rapidy para revisión de soporte y se atenderá en el plazo
+              legal de hasta 15 días hábiles cuando corresponda. Para consultas usa Soporte en la app o{" "}
               <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>)
               o acude a la Defensoría del Pueblo. Consulta nuestro{" "}
               <Link to="/politica-de-privacidad" className="underline font-semibold">
@@ -311,21 +323,20 @@ export default function RegretButton() {
           <section className="bg-white rounded-3xl shadow-sm border border-gray-100 p-5 sm:p-6">
             <h2 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-[#FF6A00]" />
-              Borrador local de solicitud de desistimiento
+              Registro de solicitud de desistimiento
             </h2>
 
             <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-[11.5px] text-amber-900 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                Este formulario no envía tu solicitud a Rapidy ni a ninguna autoridad. Solo genera una
-                constancia local en esta pantalla; si recargas o cierras, se pierde. Para presentarla
-                formalmente, usa Soporte en la app o escribe a{" "}
+                Este formulario registra tu solicitud en Rapidy para revisión de soporte; no reemplaza la
+                presentación ante una autoridad. Para seguimiento usa Soporte en la app o escribe a{" "}
                 <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>,
                 o acude a la{" "}
                 <Link to="/defensa-del-consumidor" className="underline font-semibold">
                   Defensoría del Pueblo
                 </Link>
-                . No guardaremos tus datos en localStorage.
+                .
               </span>
             </div>
 
@@ -436,10 +447,11 @@ export default function RegretButton() {
 
               <button
                 type="submit"
+                disabled={loading}
                 className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] text-white font-bold rounded-2xl text-xs sm:text-sm shadow-md shadow-[#FF6A00]/25 transition-all active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Undo2 className="w-4 h-4" />
-                <span>Generar constancia local</span>
+                <span>{loading ? "Enviando solicitud…" : "Enviar solicitud de desistimiento"}</span>
               </button>
             </form>
           </section>

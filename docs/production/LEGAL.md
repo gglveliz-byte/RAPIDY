@@ -1,5 +1,14 @@
 # Frente 12 — Legal, privacidad y LOPDP
 
+## Actualización 2026-12-22 (Fase 3b) — Backend legal y cola admin
+
+- **Reclamos y arrepentimiento persistidos en servidor:** `POST legal.createClaim` y `legal.createRegret` guardan en `legal_requests` (migración `0020_legal_requests.sql`) con folio único `REC-EC-AAAA-NNNNNN` / `ARR-EC-AAAA-NNNNNN`, estado (`pending → in_review → resolved/rejected`), rate limit por teléfono (3/hora) e IP (10/hora), y cola admin en `/admin/legal`.
+- **Protección de identidad:** la cédula/RUC se guarda cifrada con AES-256-GCM derivado de `APP_SECRET` (`server/lib/legal-crypto.ts`); las listas solo muestran últimos 4 dígitos y el valor completo solo se descifra bajo demanda para un admin autenticado.
+- **Formularios:** `ConsumerProtection.tsx` y `RegretButton.tsx` ahora envían al backend, muestran el folio de seguimiento y dejaron de afirmar que eran borradores locales sin registro; el texto legal aclara que el registro es en Rapidy y no sustituye canales oficiales.
+- **Cola de eliminación de cuenta:** los admin ven `account_deletion_requests` en `/admin/legal` (pestaña “Eliminación de cuenta”), con nota de verificación y transición única a `processed`/`rejected` (`legal.deletionQueue`, `legal.resolveDeletion`); columnas `admin_note`/`processed_by` agregadas en la migración 0020.
+- **Pruebas:** `server/lib/legal-crypto.test.ts` (cifrado/descifrado/tamper) y `server/legal-router.test.ts` (claim/regret, rate limit, cola, detalle descifrado, cierre único, cola y resolución de bajas) contra PostgreSQL aislado.
+- **Sigue pendiente por decisión humano/legal:** buzón institucional verificado, verificación de identidad del solicitante de baja y ejecución automática/matriz de anonimización sobre pedidos/chat/OTP/backups, plazos de retención y jobs de purga, entidad/RUC/DPD y revisión legal final.
+
 ## Actualización 2026-12-22 — Alineación de textos con el sistema real
 
 **Alcance editado (solo páginas legales y este documento):** `src/pages/legal/termsData.ts`, `TermsAndConditions.tsx`, `RefundPolicy.tsx`, `DeleteAccount.tsx`, `ConsumerProtection.tsx`, `RegretButton.tsx`, `LegalHub.tsx` y `src/pages/PrivacyPolicy.tsx`.

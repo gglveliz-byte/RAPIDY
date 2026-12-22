@@ -15,7 +15,7 @@
  *   - Reintegros coordinados manualmente con soporte en Dólares ($ USD), sin pasarelas
  *     ni plazos bancarios automáticos.
  *   - Moneda exclusiva: Dólares de los Estados Unidos de América ($ USD).
- *   - Acceso a la guía de Defensa del Consumidor y su borrador local de reclamo.
+ *   - Acceso a la guía de Defensa del Consumidor y su registro de reclamo con folio.
  *
  * @dependencias_internas
  *   - Ninguna (Página legal modular autocontenida).
@@ -345,7 +345,7 @@ export default function RefundPolicy() {
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-black tracking-wider text-[#FF6A00] block">
-                    Guía y borrador local (no oficial)
+                    Guía y registro de reclamo
                   </span>
                   <span className="text-xs font-bold text-zinc-900">
                     Defensa del Consumidor Ecuador
