@@ -171,11 +171,13 @@ export default function DriverHome() {
 
   const statusLabel = profileQuery.isLoading
     ? "Verificando estado…"
-    : isBusy
-      ? "Ocupado · pedido en curso"
-      : isOnline
-        ? "En línea · recibiendo pedidos"
-        : "Desconectado · no recibes pedidos";
+    : profileQuery.isError
+      ? "No pudimos verificar tu estado"
+      : isBusy
+        ? "Ocupado · pedido en curso"
+        : isOnline
+          ? "En línea · recibiendo pedidos"
+          : "Desconectado · no recibes pedidos";
 
   if (!driverId) {
     return <DriverSessionMissing title="Pedidos" />;
@@ -257,6 +259,19 @@ export default function DriverHome() {
       }
     >
       <div className="space-y-3 px-4 py-4">
+        {profileQuery.isError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-white p-3.5 text-[12px] text-red-700 dark:border-red-500/25 dark:bg-[#15151A] dark:text-red-300">
+            <span className="min-w-0 flex-1">No pudimos verificar tu estado con el servidor. Tu disponibilidad no se modificó.</span>
+            <button
+              type="button"
+              onClick={() => void profileQuery.refetch()}
+              disabled={profileQuery.isFetching}
+              className="min-h-11 shrink-0 rounded-lg bg-red-600 px-4 text-[11px] font-bold text-white disabled:opacity-50"
+            >
+              {profileQuery.isFetching ? "Reintentando…" : "Reintentar"}
+            </button>
+          </div>
+        )}
         {activeOrder && (
           <button
             type="button"
@@ -420,16 +435,18 @@ export default function DriverHome() {
               No hay pedidos disponibles
             </p>
             <p className="mx-auto mt-0.5 max-w-[240px] text-[11px] text-zinc-500 dark:text-zinc-400">
-              {isOnline
-                ? "Te avisaremos en cuanto entre un pedido cerca de ti."
-                : "Conéctate para empezar a recibir pedidos."}
+              {isBusy
+                ? "Tienes un pedido activo en curso. Termínalo para recibir nuevos pedidos."
+                : isOnline
+                  ? "Te avisaremos en cuanto entre un pedido cerca de ti."
+                  : "Conéctate para empezar a recibir pedidos."}
             </p>
-            {!isOnline && (
+            {!isOnline && !isBusy && (
               <button
                 type="button"
                 onClick={handleToggleOnline}
                 disabled={!driverProfile || updateStatusMutation.isPending}
-                className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-[11px] font-bold text-zinc-950 disabled:opacity-50"
+                className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-4 text-[11px] font-bold text-zinc-950 disabled:opacity-50"
               >
                 <Power className="h-3.5 w-3.5" aria-hidden="true" />
                 Conectarme

@@ -1,5 +1,7 @@
 # Mapa del Sistema: App de Delivery
 
+> **HISTÓRICO / desactualizado.** El mapa de rutas/endpoints/archivos corresponde a una versión anterior (p. ej. `api/**`, 6 migraciones, body limit 50 MB, nombres antiguos). No es fuente de verdad; ver [`docs/audit/VERDAD_EN_VIVO.md`](docs/audit/VERDAD_EN_VIVO.md) y [`docs/production/`](docs/production/). Se conserva el contenido sin borrar.
+
 Este documento detalla de forma profesional la arquitectura de la aplicación, basándose estrictamente en el código actual del proyecto. Se divide en 3 secciones: Mapeo de Rutas (Frontend), Mapeo de Endpoints (Backend) y Estructura Funcional de Archivos.
 
 ## 1. 🗺️ Rutas del Frontend (React Router)

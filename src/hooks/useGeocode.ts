@@ -9,7 +9,7 @@ export function useGeocode(address: string | null | undefined) {
     queryKey: ["geocode", normalized],
     queryFn: ({ signal }) => geocodeAddress(normalized, { signal }),
     enabled: normalized.length >= 4,
-    staleTime: 24 * 60 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
     gcTime: 24 * 60 * 60 * 1000,
     retry: 1,
   });

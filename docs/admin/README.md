@@ -6,6 +6,12 @@
 `/admin/orders`, `/admin/products`, `/admin/settings`, sesión admin, SSE,
 comisiones, liquidaciones y reportes.
 
+> **Nota Fase 4 (2026-12-22):** el estado vigente y los bloqueantes están en
+> [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md). Este README
+> describe el núcleo Admin auditado en 2026-11-13; existen módulos posteriores
+> (p. ej. `/admin/legal`, `/admin/solicitudes`, `/admin/wallet`,
+> `/admin/campanas`, `/admin/soporte`, `/admin/service-zones`, ver `src/App.tsx`).
+
 > Esta es la documentación vigente del flujo corregido. No es un backlog.
 > Los reportes de [`audit/`](./audit/) son históricos.
 

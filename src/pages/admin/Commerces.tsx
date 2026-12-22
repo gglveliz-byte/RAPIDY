@@ -70,6 +70,7 @@ export default function AdminCommerces() {
   const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
   const [resettingPassword, setResettingPassword] = useState(false);
   const [passwordResetDone, setPasswordResetDone] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -106,7 +107,7 @@ export default function AdminCommerces() {
   };
 
   const confirmDelete = async () => {
-    if (!confirmingDelete) return;
+    if (!confirmingDelete || deleting) return;
     setDeleting(true);
     try {
       await trpcMutate("admin.deleteCommerce", { id: confirmingDelete.id });
@@ -122,6 +123,7 @@ export default function AdminCommerces() {
   };
 
   const toggleStatus = async (id: number) => {
+    if (togglingId !== null) return;
     try {
       const c = commerceList.find(c => c.id === id);
       if (!c) return;
@@ -133,11 +135,14 @@ export default function AdminCommerces() {
       ) {
         return;
       }
+      setTogglingId(id);
       const updated = await trpcMutate<any>("admin.updateCommerce", { id, status: next });
       setCommerceList(current => current.map(c => c.id === id ? { ...c, ...updated } : c));
       toast.success(next === "active" ? "Comercio activado." : "Comercio suspendido.");
     } catch (err: any) {
       toast.error(err?.message || "No se pudo cambiar el estado.");
+    } finally {
+      setTogglingId(null);
     }
   };
 

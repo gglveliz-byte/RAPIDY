@@ -25,6 +25,7 @@ import {
 import { safeCustomer } from "./lib/order-access";
 import { env } from "./lib/env";
 import { getClientIp } from "./lib/client-ip";
+import { guayaquilDateKey } from "./lib/dates";
 
 const PHONE_WINDOW_MS = 10 * 60_000;
 const PHONE_MAX_PER_WINDOW = 3;
@@ -543,7 +544,7 @@ export const customerRouter = createRouter({
   deleteAccount: customerQuery.mutation(async ({ ctx }) => {
     const db = getDb();
     const customerId = ctx.customer!.id;
-    const anonymizedPhone = `del_${customerId}_${Date.now().toString(36)}`;
+    const anonymizedPhone = `del_${customerId.toString(36)}_${crypto.randomUUID().slice(0, 8)}`;
 
     await db
       .update(customers)
@@ -576,31 +577,50 @@ export const customerRouter = createRouter({
       const phone = normalizePhone(input.phone);
       const db = getDb();
       const ip = clientIp(ctx.req);
-
-      const recent = await db
-        .select({ id: accountDeletionRequests.id })
-        .from(accountDeletionRequests)
-        .where(
-          and(
-            eq(accountDeletionRequests.phone, phone),
-            gte(accountDeletionRequests.createdAt, new Date(Date.now() - 60 * 60_000)),
-          ),
-        );
-      if (recent.length >= 3) {
-        throw new TRPCError({
-          code: "TOO_MANY_REQUESTS",
-          message: "Ya recibimos tu solicitud. Te contactaremos pronto.",
-        });
-      }
-
-      const [ticket] = await db.insert(accountDeletionRequests).values({
-        ticketId: `BAJA-EC-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`,
-        phone,
-        fullName: input.fullName,
-        role: input.role,
-        reason: input.reason,
-        ip,
-      }).returning({ ticketId: accountDeletionRequests.ticketId, requestedAt: accountDeletionRequests.createdAt });
+      const since = new Date(Date.now() - 60 * 60_000);
+      const ticket = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"deletion-phone:" + phone}))`);
+        if (ip) {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"deletion-ip:" + ip}))`);
+        }
+        const recent = await tx
+          .select({ id: accountDeletionRequests.id })
+          .from(accountDeletionRequests)
+          .where(
+            and(
+              eq(accountDeletionRequests.phone, phone),
+              gte(accountDeletionRequests.createdAt, since),
+            ),
+          )
+          .limit(3);
+        if (recent.length >= 3) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: "Ya recibimos tu solicitud. Te contactaremos pronto.",
+          });
+        }
+        if (ip) {
+          const [ipCount] = await tx
+            .select({ total: sql<number>`count(*)::int` })
+            .from(accountDeletionRequests)
+            .where(and(eq(accountDeletionRequests.ip, ip), gte(accountDeletionRequests.createdAt, since)));
+          if ((ipCount?.total ?? 0) >= 10) {
+            throw new TRPCError({
+              code: "TOO_MANY_REQUESTS",
+              message: "Demasiadas solicitudes desde esta conexión. Intenta más tarde.",
+            });
+          }
+        }
+        const [inserted] = await tx.insert(accountDeletionRequests).values({
+          ticketId: `BAJA-EC-${guayaquilDateKey().slice(0, 4)}-${crypto.randomInt(100000, 999999)}`,
+          phone,
+          fullName: input.fullName,
+          role: input.role,
+          reason: input.reason,
+          ip,
+        }).returning({ ticketId: accountDeletionRequests.ticketId, requestedAt: accountDeletionRequests.createdAt });
+        return inserted;
+      });
       if (!ticket) throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR", message: "No pudimos confirmar el registro de la solicitud.",
       });

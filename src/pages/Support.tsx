@@ -8,7 +8,8 @@ const profile = { customer: "/profile", driver: "/driver/profile", merchant: "/c
 export type SupportRole = keyof typeof profile;
 const card = "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-zinc-900";
 const field = "w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 dark:border-white/20";
-const primary = "rounded-xl bg-brand px-4 py-2.5 font-semibold text-zinc-950 disabled:opacity-50";
+const primary = "min-h-11 rounded-xl bg-brand px-4 py-2.5 font-semibold text-zinc-950 disabled:opacity-50";
+const secondary = "min-h-11 rounded-xl border border-zinc-300 px-4 py-2.5 font-semibold text-zinc-700 dark:border-white/20 dark:text-zinc-200 disabled:opacity-50";
 const muted = "text-sm text-zinc-600 dark:text-zinc-300";
 
 export function SupportLink({ role }: { role: SupportRole }) {
@@ -82,9 +83,9 @@ export function AdminSupport() {
   return <AdminLayout><section className="mx-auto max-w-3xl space-y-4 p-4">
     <h1 className="text-2xl font-bold">Solicitudes de soporte</h1>
     <div className="flex flex-wrap gap-3">
-      <button className={primary} aria-pressed={!resolved} onClick={() => { setResolved(false); setBefore(undefined); }}>Pendientes</button>
-      <button className={primary} aria-pressed={resolved} onClick={() => { setResolved(true); setBefore(undefined); }}>Atendidas</button>
-      <button type="button" className="underline" onClick={refresh}>Actualizar</button>
+      <button type="button" className={resolved ? secondary : primary} aria-pressed={!resolved} onClick={() => { setResolved(false); setBefore(undefined); }}>Pendientes</button>
+      <button type="button" className={resolved ? primary : secondary} aria-pressed={resolved} onClick={() => { setResolved(true); setBefore(undefined); }}>Atendidas</button>
+      <button type="button" className="min-h-11 underline" onClick={refresh}>Actualizar</button>
     </div>
     {queue.isPending && <p role="status">Cargando solicitudes…</p>}
     {queue.isError && <p role="alert">No se pudieron cargar las solicitudes. <button onClick={refresh} className="underline">Reintentar</button></p>}

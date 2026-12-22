@@ -5,6 +5,7 @@ import { z } from "zod";
 import { accountDeletionRequests, legalRequests } from "@db/schema";
 import { adminQuery, createRouter, publicQuery } from "./middleware";
 import { getClientIp } from "./lib/client-ip";
+import { guayaquilDateKey } from "./lib/dates";
 import { normalizePhone } from "./lib/otp";
 import { sealLegalField, unsealLegalField } from "./lib/legal-crypto";
 import { getDb } from "./queries/connection";
@@ -15,7 +16,16 @@ const IP_LIMIT_PER_WINDOW = 10;
 const REQUEST_STATUSES = ["pending", "in_review", "resolved", "rejected"] as const;
 const DELETION_STATUSES = ["pending", "processed", "rejected"] as const;
 const idNumberSchema = z.string().trim().regex(/^\d{10}(\d{3})?$/, "Ingresa una cédula de 10 dígitos o RUC de 13 dígitos.");
-const emailSchema = z.string().trim().max(254).optional().transform((value) => value || null);
+const emailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .refine(
+    (value) => value === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    "Ingresa un correo electrónico válido.",
+  )
+  .optional()
+  .transform((value) => value || null);
 
 async function createRequest(kind: "claim" | "regret", input: {
   fullName: string;
@@ -36,14 +46,16 @@ async function createRequest(kind: "claim" | "regret", input: {
   const ip = getClientIp(req);
   const db = getDb();
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`legal:${kind}:${phone}`}))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`legal-phone:${phone}`}))`);
+    if (ip) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`legal-ip:${ip}`}))`);
+    }
     const since = new Date(Date.now() - WINDOW_MS);
     const recentPhone = await tx
       .select({ id: legalRequests.id })
       .from(legalRequests)
       .where(and(
         eq(legalRequests.phone, phone),
-        eq(legalRequests.kind, kind),
         gte(legalRequests.createdAt, since),
       ))
       .limit(PHONE_LIMIT_PER_WINDOW);
@@ -63,7 +75,7 @@ async function createRequest(kind: "claim" | "regret", input: {
       }
     }
 
-    const ticketId = `${kind === "claim" ? "REC" : "ARR"}-EC-${new Date().getFullYear()}-${randomInt(100000, 999999)}`;
+    const ticketId = `${kind === "claim" ? "REC" : "ARR"}-EC-${guayaquilDateKey().slice(0, 4)}-${randomInt(100000, 999999)}`;
     const encrypted = sealLegalField(input.idNumber, `legal:${ticketId}`);
     const [created] = await tx.insert(legalRequests).values({
       ticketId,

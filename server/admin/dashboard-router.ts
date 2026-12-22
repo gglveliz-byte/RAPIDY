@@ -204,7 +204,7 @@ export const adminDashboardProcedures = {
         totalRevenue: sql<number>`COALESCE(SUM(CAST(${orders.total} AS REAL)), 0)`,
       }).from(orders).where(eq(orders.status, "delivered")),
       loadDeliveredCommissions(),
-      db.select({ count: sql<number>`COUNT(*)` }).from(orders).where(inArray(orders.status, ["received", "accepted", "preparing", "ready_for_pickup", "driver_assigned", "on_the_way"])),
+      db.select({ count: sql<number>`COUNT(*)` }).from(orders).where(inArray(orders.status, ["received", "accepted", "preparing", "ready_for_pickup", "driver_assigned", "picked_up", "on_the_way"])),
       db.select({ count: sql<number>`COUNT(*)` }).from(orders).where(eq(orders.status, "delivered")),
     ]);
 

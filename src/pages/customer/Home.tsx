@@ -49,7 +49,7 @@ import {
 import { CustomerBottomNav } from "@/components/CustomerBottomNav";
 import { useProductEvents, useCommercesEvents } from "@/hooks/useOrderEvents";
 import { trpc } from "@/providers/trpc";
-import { safeImage } from "@/lib/imageUtils";
+import { imageBackground, safeImage } from "@/lib/imageUtils";
 
 import { HomeHeader } from "./components/HomeHeader";
 import { HomePromoBanner } from "./components/HomePromoBanner";
@@ -267,7 +267,7 @@ function ProductCard({ product }: { product: any }) {
     <div className="min-w-[165px] bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.35)] overflow-hidden flex flex-col justify-between group transition-colors">
       <div
         className="h-28 bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center cursor-pointer group-hover:scale-105 transition-transform duration-300 relative"
-        style={{ backgroundImage: `url(${safeImage(product.image, "product")})` }}
+        style={{ backgroundImage: imageBackground(product.image, "product") }}
         onClick={() => navigate(`/store/${product.commerceId}`)}
       >
         {!available && (
@@ -320,7 +320,7 @@ function CommerceCard({ commerce, featuredProducts = [] }: { commerce: any; feat
     <div className="bg-white dark:bg-[#1A1A1E] rounded-3xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)] overflow-hidden transition-colors">
       <div
         className="h-32 bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center cursor-pointer relative"
-        style={{ backgroundImage: `url(${safeImage(commerce.coverImage, "cover")})` }}
+        style={{ backgroundImage: imageBackground(commerce.coverImage, "cover") }}
         onClick={() => navigate(`/store/${commerce.id}`)}
       >
         <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
@@ -379,7 +379,7 @@ function CommerceCard({ commerce, featuredProducts = [] }: { commerce: any; feat
               >
                 <div
                   className="w-full h-20 bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center rounded-xl mb-1.5 cursor-pointer"
-                  style={{ backgroundImage: `url(${safeImage(product.image, "product")})` }}
+                  style={{ backgroundImage: imageBackground(product.image, "product") }}
                   onClick={() => navigate(`/store/${commerce.id}`)}
                 />
                 <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">{product.name}</p>

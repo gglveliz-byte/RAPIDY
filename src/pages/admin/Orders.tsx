@@ -186,6 +186,10 @@ export default function AdminOrders() {
     }
   }, [paramOrderId]);
 
+  useEffect(() => {
+    setSelectedDriverId(null);
+  }, [selectedOrderId]);
+
   const ordersQuery = trpc.admin.orders.useQuery({ limit: 100, offset: page * 100 });
   const orders = ordersQuery.data ?? [];
   const loading = ordersQuery.isLoading;
@@ -202,6 +206,10 @@ export default function AdminOrders() {
   );
   const driversQuery = trpc.driver.list.useQuery(undefined, { enabled: Boolean(selectedOrderId) });
   const onlineDrivers = (driversQuery.data ?? []).filter((driver) => driver.status === "online");
+  const availableDriverId =
+    selectedDriverId !== null && onlineDrivers.some((driver) => driver.id === selectedDriverId)
+      ? selectedDriverId
+      : (onlineDrivers[0]?.id ?? null);
 
   const utils = trpc.useUtils();
   
@@ -315,7 +323,7 @@ export default function AdminOrders() {
 
   const handleAssignDriver = async () => {
     if (!selectedOrderId || !orderDetails || assignDriver.isPending) return;
-    const driverId = selectedDriverId ?? onlineDrivers[0]?.id ?? null;
+    const driverId = availableDriverId;
     if (!driverId) {
       toast.error("No hay repartidores en línea disponibles.");
       return;
@@ -714,7 +722,7 @@ export default function AdminOrders() {
                           </label>
                           <select
                             id="assign-driver-select"
-                            value={selectedDriverId ?? onlineDrivers[0]?.id ?? ""}
+                            value={availableDriverId ?? ""}
                             onChange={(event) => {
                               const value = Number(event.target.value);
                               setSelectedDriverId(Number.isSafeInteger(value) && value > 0 ? value : null);

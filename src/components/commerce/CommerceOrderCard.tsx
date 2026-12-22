@@ -81,7 +81,7 @@ export default function CommerceOrderCard({
               Pedido #{order.id}
             </span>
             <span
-              className={`text-[10px] min-[360px]:text-xs font-bold px-2.5 py-0.5 rounded-full border ${statusMeta.badgeClass}`}
+              className={`text-[10px] min-[360px]:text-xs font-bold px-2.5 py-0.5 rounded-full border ${statusMeta.badgeClass} dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-200`}
             >
               {statusMeta.shortLabel}
             </span>
@@ -121,7 +121,7 @@ export default function CommerceOrderCard({
           <div className="flex items-center gap-1.5 shrink-0">
             <a
               href={`tel:${order.customerPhone}`}
-              className="px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-10 px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Llamar al cliente"
             >
               <Phone className="w-3 h-3" />
@@ -131,7 +131,7 @@ export default function CommerceOrderCard({
               href={`https://wa.me/${cleanPhone}`}
               target="_blank"
               rel="noreferrer"
-              className="px-2.5 py-1.5 rounded-xl bg-[#25D366]/10 text-[#075e54] hover:bg-[#25D366]/20 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-10 px-2.5 py-1.5 rounded-xl bg-[#25D366]/10 text-[#075e54] dark:text-emerald-300 hover:bg-[#25D366]/20 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
               title="WhatsApp"
             >
               <MessageSquare className="w-3 h-3 text-[#128C7E]" />
@@ -197,17 +197,17 @@ export default function CommerceOrderCard({
       </div>
 
       {/* Botones de Acción de Cocina según Estado */}
-      <div className="mt-3.5 pt-3 border-t border-zinc-100">
+      <div className="mt-3.5 pt-3 border-t border-zinc-100 dark:border-white/5">
         {isPaymentPending && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-amber-50 text-amber-900 text-xs font-bold flex items-center justify-center gap-2 border border-amber-200/70">
-            <Clock className="w-4 h-4 text-amber-600" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center justify-center gap-2 border border-amber-200/70 dark:border-amber-500/25">
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             <span>Pago pendiente de validación. No prepares hasta que se confirme.</span>
           </div>
         )}
 
         {isPaymentRejected && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-red-50 text-red-700 text-xs font-bold flex items-center justify-center gap-2 border border-red-200/70">
-            <XCircle className="w-4 h-4 text-red-500" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-bold flex items-center justify-center gap-2 border border-red-200/70 dark:border-red-500/25">
+            <XCircle className="w-4 h-4 text-red-500 dark:text-red-400" />
             <span>Pago rechazado. No prepares este pedido.</span>
           </div>
         )}
@@ -227,7 +227,7 @@ export default function CommerceOrderCard({
               type="button"
               onClick={() => onStatusUpdate(order.id, "cancelled")}
               disabled={isStatusPending}
-              className="h-11 sm:h-auto px-4 py-2.5 rounded-2xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              className="h-11 sm:h-auto min-h-11 px-4 py-2.5 rounded-2xl border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-bold active:scale-95 transition-all cursor-pointer disabled:opacity-50"
             >
               Rechazar
             </button>
@@ -256,36 +256,36 @@ export default function CommerceOrderCard({
         )}
 
         {currentStatus === "ready_for_pickup" && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-purple-50 text-purple-900 text-xs font-bold flex items-center justify-center gap-2 border border-purple-200/70">
-            <Clock className="w-4 h-4 text-purple-600" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-purple-50 dark:bg-purple-500/10 text-purple-900 dark:text-purple-200 text-xs font-bold flex items-center justify-center gap-2 border border-purple-200/70 dark:border-purple-500/25">
+            <Clock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
             <span>Esperando que el repartidor retire el pedido</span>
           </div>
         )}
 
         {currentStatus === "driver_assigned" && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-sky-50 text-sky-900 text-xs font-bold flex items-center justify-center gap-2 border border-sky-200/70">
-            <Package className="w-4 h-4 text-sky-600" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 text-xs font-bold flex items-center justify-center gap-2 border border-sky-200/70 dark:border-sky-500/25">
+            <Package className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             <span>Repartidor asignado · Esperando retiro</span>
           </div>
         )}
 
         {(currentStatus === "on_the_way" || currentStatus === "picked_up") && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-blue-50 text-blue-900 text-xs font-bold flex items-center justify-center gap-2 border border-blue-200/70">
-            <Package className="w-4 h-4 text-blue-600" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-blue-50 dark:bg-blue-500/10 text-blue-900 dark:text-blue-200 text-xs font-bold flex items-center justify-center gap-2 border border-blue-200/70 dark:border-blue-500/25">
+            <Package className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             <span>En camino · Pedido en tránsito hacia el cliente</span>
           </div>
         )}
 
         {currentStatus === "delivered" && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-zinc-100 text-zinc-800 text-xs font-bold flex items-center justify-center gap-2 border border-zinc-200/80">
-            <CheckCircle2 className="w-4 h-4 text-zinc-600" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-zinc-100 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 text-xs font-bold flex items-center justify-center gap-2 border border-zinc-200/80 dark:border-white/10">
+            <CheckCircle2 className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
             <span>Entregado exitosamente</span>
           </div>
         )}
 
         {currentStatus === "cancelled" && (
-          <div className="w-full py-2.5 px-4 rounded-2xl bg-red-50 text-red-700 text-xs font-bold flex items-center justify-center gap-2 border border-red-200/70">
-            <XCircle className="w-4 h-4 text-red-500" />
+          <div className="w-full py-2.5 px-4 rounded-2xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-bold flex items-center justify-center gap-2 border border-red-200/70 dark:border-red-500/25">
+            <XCircle className="w-4 h-4 text-red-500 dark:text-red-400" />
             <span>{order.cancellationReason ? `Cancelado: ${order.cancellationReason}` : "Pedido cancelado"}</span>
           </div>
         )}

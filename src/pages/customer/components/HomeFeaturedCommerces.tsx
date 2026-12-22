@@ -25,7 +25,7 @@
 
 import { useNavigate } from "react-router";
 import { Star, Clock, ChevronRight } from "lucide-react";
-import { safeImage } from "@/lib/imageUtils";
+import { imageBackground } from "@/lib/imageUtils";
 
 interface Commerce {
   id: number;
@@ -83,26 +83,27 @@ export function HomeFeaturedCommerces({
       ) : (
         <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2">
           {commerces.map((commerce) => (
-            <div
+            <button
               key={commerce.id}
+              type="button"
               onClick={() => navigate(`/store/${commerce.id}`)}
-              className="min-w-[190px] sm:min-w-[210px] bg-white dark:bg-[#1A1A1E] rounded-3xl overflow-hidden border border-zinc-100 dark:border-white/10 shadow-[0_6px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.35)] hover:shadow-lg hover:-translate-y-1 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between group"
+              className="min-w-[190px] sm:min-w-[210px] bg-white dark:bg-[#1A1A1E] rounded-3xl overflow-hidden border border-zinc-100 dark:border-white/10 shadow-[0_6px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.35)] hover:shadow-lg hover:-translate-y-1 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between group text-left"
             >
               {/* Cover Image */}
               <div
                 className="h-28 w-full bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center relative overflow-hidden"
                 style={{
-                  backgroundImage: `url(${safeImage(commerce.coverImage, "cover")})`,
+                  backgroundImage: imageBackground(commerce.coverImage, "cover"),
                 }}
               >
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
                 <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] font-bold text-white shadow-xs">
                   <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-                  <span>{commerce.rating || "4.8"}</span>
+                  <span>{commerce.rating || "4.0"}</span>
                 </div>
                 <div className="absolute bottom-2 left-2.5 flex items-center gap-1 text-[10px] font-semibold text-white/90">
                   <Clock className="w-3 h-3 text-white/80" />
-                  <span>{commerce.deliveryTime || "20-30 min"}</span>
+                  <span>{commerce.deliveryTime || "—"}</span>
                 </div>
               </div>
 
@@ -115,7 +116,7 @@ export function HomeFeaturedCommerces({
                   {commerce.description || "Comida deliciosa"}
                 </p>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}

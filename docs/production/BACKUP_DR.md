@@ -1,8 +1,16 @@
 # Backup y recuperación (DR) — Rapidy
 
-**Frente 20 · Estado:** implementado a nivel de scripts y runbook. No se ejecutó
-ningún backup ni restore real (regla del brief) y la máquina de desarrollo no
-tiene `pg_dump`/`pg_restore` instalados todavía.
+**Frente 20 · Estado (actualizado 2026-12-22, Fases 3/4):** scripts
+implementados y verificados en un entorno aislado local. En Fase 3 se ejecutó un
+backup lógico con `db-backup.mjs` (dump custom + SHA-256 + metadatos) y
+`db-restore-check.mjs --restore` restauró en una base temporal las 25 tablas
+obligatorias con conteos correctos y la eliminó. **Pendientes productivos:**
+instalar `pg_dump`/`pg_restore` en el host de backups/drills, configurar
+cron/scheduler externo, bucket externo, alertas y ejecutar el primer backup y
+drill contra producción (Neon). El esquema actual tiene **26 tablas**;
+`db-restore-check.mjs` exige **25** en la versión base y en Fase 4 se añade
+`legal_requests` a `REQUIRED_TABLES` (si el script ya lo incluye, exige 26;
+verificar). Requisito de Node: **>=22.12.0**.
 
 Alcance: base PostgreSQL de Rapidy (`DATABASE_URL`). No cubre archivos locales,
 secretos, Firebase ni configuración de infraestructura; esos deben respaldarse
@@ -37,12 +45,17 @@ toda la infraestructura) pueden exceder el RTO y se documentan como excepción.
 
 1. **Diario automático:** 03:00 UTC (22:00 America/Guayaquil), backup lógico
    completo con `pg_dump`. Evita la ventana de mayor tráfico.
-2. **Antes de cada despliegue o migración** (`db:migrate`/`db:push`): backup
+2. **Antes de cada despliegue o migración** (`db:migrate`): backup
    manual adicional. Si la migración falla, el RPO de ese cambio es 0.
 3. **Mensual:** copia del primer backup del mes a almacenamiento externo de
    larga duración (12 meses).
 4. **Semanal (opcional, recomendado):** copia completa externa adicional para
    reducir la ventana de pérdida del proveedor local.
+
+> **Estado de automatización:** el repositorio solo aporta los scripts. El cron
+> de ejemplo de abajo debe instalarse en un host/scheduler externo (pendiente
+> productivo); no está configurado en producción ni en Vercel (allí solo existe
+> el cron de mantenimiento).
 
 Cron de ejemplo (Linux, ejecutar como usuario con acceso a `DATABASE_URL`):
 
@@ -61,8 +74,9 @@ Iniciar en: C:\ruta\Rapidy
 ```
 
 Requisitos en el servidor: `pg_dump` del **mismo major o superior** al servidor
-PostgreSQL, `node` >= 20 y `DATABASE_URL` en el entorno (nunca en el comando,
-para no filtrarla en el historial de procesos).
+PostgreSQL, `node` **>= 22.12.0** (ver `package.json` `engines.node`; Docker usa
+Node 24) y `DATABASE_URL` en el entorno (nunca en el comando, para no filtrarla
+en el historial de procesos).
 
 ---
 
@@ -139,7 +153,8 @@ node scripts/db-restore-check.mjs --dump /var/backups/rapidy/rapidy_....dump
 
 Valida: existencia del archivo, sidecar SHA-256, metadatos `.json`, integridad
 del archivo (`pg_restore --list` para custom; cabecera, pie y `CREATE TABLE`
-para plain) y presencia de las 15 tablas obligatorias. **No abre conexión a la
+para plain) y presencia de las **25 tablas obligatorias** de la versión base
+(el esquema tiene 26; Fase 4 añade `legal_requests` a `REQUIRED_TABLES`). **No abre conexión a la
 base de datos.**
 
 **Modo B — restore real a base temporal aislada:**
@@ -264,7 +279,8 @@ Buenas prácticas:
      node scripts/db-restore-check.mjs --restore
    ```
 
-5. Revisar que el resultado incluya las 15 tablas, conteos plausibles y
+5. Revisar que el resultado incluya las 25 tablas obligatorias de la versión
+   base (26 cuando se añada `legal_requests` al script), conteos plausibles y
    `drizzle.__drizzle_migrations`.
 6. Medir el tiempo total y compararlo con el RTO. Si supera 2 h, ajustar.
 7. Confirmar que la base temporal fue eliminada (o eliminarla si se usó
@@ -277,9 +293,10 @@ Plantilla de registro:
 | ---------- | ------------------------------------- | ------------------ | ----------- | ------ | ---- | ----------- |
 | 2026-12-07 | `rapidy_rapidy_20261201T030000Z.dump` | Sí                 | 09:00–09:35 | 35 min | Sí   | —           |
 
-**Criterio de éxito:** exit code 0, checksum válido, 15 tablas presentes,
-conteos coherentes y tiempo dentro del RTO. Si falla: abrir incidente, no
-esperar al siguiente mes, y conservar el dump fallido para diagnóstico.
+**Criterio de éxito:** exit code 0, checksum válido, 25 tablas obligatorias
+presentes (26 con `legal_requests`), conteos coherentes y tiempo dentro del RTO.
+Si falla: abrir incidente, no esperar al siguiente mes, y conservar el dump
+fallido para diagnóstico.
 
 **Limpieza de bases huérfanas** (si un drill se interrumpe):
 
@@ -406,23 +423,26 @@ Es el paso obligatorio antes de cualquier cutover.
 ## 7. Operación y verificaciones pendientes
 
 - [ ] Instalar `pg_dump`/`pg_restore`/`psql` (>= 14) en el host de backups y en
-      la máquina de drills.
+      la máquina de drills (el script los autodetecta en Windows/Linux).
 - [ ] Configurar `DATABASE_URL` y `BACKUP_DIR` en el entorno del cron (no en
       texto plano del repositorio).
-- [ ] Agregar `backups/` al `.gitignore` raíz. **No editado en este frente**
-      porque el archivo no está asignado; mientras tanto el script crea
-      `backups/.gitignore` con `*` y `!.gitignore`.
-- [ ] Documentar `BACKUP_DIR`, `BACKUP_DATABASE_URL` y `RESTORE_CHECK_ADMIN_URL`
-      en `.env.example`. **No editado**: archivo compartido no asignado.
-- [ ] Agregar alias `npm run db:backup` / `db:restore-check` en `package.json`.
-      **No editado**: archivo compartido no asignado. Comandos actuales:
-      `node scripts/db-backup.mjs` y `node scripts/db-restore-check.mjs`.
-- [ ] Programar cron/Programador de tareas y alerta de “sin backup en 26 h”.
+- [x] `backups/` está en `.gitignore` raíz (agregado en Fase 4/S1); el script
+      también crea `backups/.gitignore` con `*` y `!.gitignore`.
+- [x] `BACKUP_DIR`, `BACKUP_DATABASE_URL` y `RESTORE_CHECK_ADMIN_URL` están
+      documentados en `.env.example` y `ENVIRONMENT.md`.
+- [x] Alias `npm run db:backup` / `npm run db:restore-check` en `package.json`.
+- [x] Scripts `db-backup.mjs` y `db-restore-check.mjs` verificados en local
+      aislado en Fase 3 (backup custom + SHA-256 + metadatos; restore a base
+      temporal con 25 tablas y limpieza).
+- [ ] Programar cron/scheduler externo y alerta de “sin backup en 26 h”.
 - [ ] Configurar bucket externo con versioning, cifrado y lifecycle.
 - [ ] Definir responsable y calendario del drill mensual.
-- [ ] Ejecutar el primer backup real y el primer drill (no realizados aquí por
-      instrucción del brief).
+- [ ] Ejecutar el primer backup real y el primer drill en producción/Neon
+      (el local aislado ya quedó verificado; no hay evidencia productiva aún).
 - [ ] Evaluar PITR si se requiere RPO < 24 h.
+- [ ] Confirmar que `legal_requests` esté en `REQUIRED_TABLES` de
+      `db-restore-check.mjs` (esquema 26 vs 25 tablas exigidas en la versión
+      base; se añade en Fase 4).
 
 ---
 

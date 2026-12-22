@@ -31,7 +31,18 @@ const IS_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(?:\/|$)/i.
 const ORIGIN = new URL(BASE_URL).origin;
 const ALLOW_WRITES = process.env.E2E_ADMIN_ALLOW_WRITES === "1" || IS_LOCAL;
 const HAS_DB = Boolean(process.env.DATABASE_URL);
-const WRITE_TESTS = ALLOW_WRITES && HAS_DB;
+const localDbHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const REMOTE_DB_ALLOWED = (() => {
+  if (!HAS_DB) return false;
+  if (process.env.E2E_ALLOW_REMOTE_DB === "1") return true;
+  try {
+    return localDbHosts.has(new URL(process.env.DATABASE_URL).hostname.toLowerCase());
+  } catch {
+    throw new Error("DATABASE_URL no es una URL válida.");
+  }
+})();
+const WRITE_TESTS = ALLOW_WRITES && HAS_DB && REMOTE_DB_ALLOWED;
+const API_WRITES = ALLOW_WRITES && (!HAS_DB || REMOTE_DB_ALLOWED);
 const SCREENSHOTS = process.env.E2E_ADMIN_SCREENSHOTS === "1";
 const RUN_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const MARKER = `Smoke admin prod ${RUN_ID}`;
@@ -1098,10 +1109,14 @@ async function main() {
   console.log(`Run ID: ${RUN_ID}`);
   if (!HAS_DB) {
     console.log("AVISO: DATABASE_URL no definido; se omiten escrituras y limpieza SQL.");
-  }
-  if (!ALLOW_WRITES) {
+  } else if (!REMOTE_DB_ALLOWED) {
     console.log(
-      "MODO SEGURO: define E2E_ADMIN_ALLOW_WRITES=1 para validar escrituras y revocación de sesión.",
+      "MODO SEGURO: DATABASE_URL apunta a un host remoto; define E2E_ALLOW_REMOTE_DB=1 para autorizar escrituras SQL en staging.",
+    );
+  }
+  if (!ALLOW_WRITES || !API_WRITES) {
+    console.log(
+      "MODO SEGURO: define E2E_ADMIN_ALLOW_WRITES=1 (y E2E_ALLOW_REMOTE_DB=1 si la BD es remota) para validar escrituras y revocación de sesión.",
     );
   }
 
@@ -1365,10 +1380,10 @@ async function main() {
       );
     }
 
-    if (ALLOW_WRITES) {
+    if (API_WRITES) {
       await runSessionRevocation(adminJar, browserState);
     } else {
-      skip("Sesión revocada", "requiere E2E_ADMIN_ALLOW_WRITES=1");
+      skip("Sesión revocada", "requiere E2E_ADMIN_ALLOW_WRITES=1 sin BD remota no autorizada");
     }
   } finally {
     if (WRITE_TESTS) {

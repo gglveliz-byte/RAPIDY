@@ -1,9 +1,16 @@
 # Accesibilidad y responsive — Admin y Driver
 
-**Frente 14 · smoke Playwright + auditoría WCAG 2.1 AA**
+> **Actualización 2026-12-22 (Fases 3/4):** el resultado vigente de
+> `node scripts/a11y-smoke.mjs` es **192/192 PASS** (0 FAIL) en móvil `390x844`
+> y escritorio `1280x900` sobre servidor/build con BD aislada (ver
+> `docs/audit/VERDAD_EN_VIVO.md` y `docs/audit/MEGA_AUDIT_LIVE.md`). El informe
+> fechado 2026-11-13 y su baseline **149/194 PASS / 45 FAIL** que siguen abajo
+> se conservan como **histórico**; los hallazgos listados ya fueron corregidos.
+
+**Baseline histórico (2026-11-13) · smoke Playwright + auditoría WCAG 2.1 AA**
 Fecha de medición: 2026-11-13 · Entorno: `http://localhost:3000` (dev, sin reinicio)
 Alcance: 6 rutas Admin + 6 rutas Driver, en viewport móvil `390x844` y escritorio `1280x900`.
-Archivos tocados: `scripts/a11y-smoke.mjs` (nuevo) y este informe. **No se editó ninguna página.**
+Archivos tocados entonces: `scripts/a11y-smoke.mjs` (nuevo) y este informe. **No se editó ninguna página.**
 
 > Las líneas de código citadas corresponden a la medición de esta fecha. Si otro frente
 > modifica las páginas, los números pueden desplazarse; se incluye el selector/texto para
@@ -27,7 +34,8 @@ node scripts/a11y-smoke.mjs
 
 - No reinicia `localhost:3000`, no ejecuta migraciones y no escribe en base de datos.
 - El script solo inicia sesión (cookie), navega y audita el DOM. Sale con código `1`
-  mientras existan hallazgos; hoy el resultado esperado es **149/194 PASS (45 FAIL)**.
+  mientras existan hallazgos; **estado vigente Fase 3/4: 192/192 PASS** (exit 0).
+  Baseline histórico 2026-11-13: **149/194 PASS (45 FAIL)** (ver §2).
 - Los widgets de TanStack Query Devtools (solo dev) y los marcadores Leaflet se
   excluyen del chequeo general; los marcadores se auditan en un chequeo propio.
 - Para usar otro pedido: `E2E_DRIVER_ORDER_ID=<id>` (debe pertenecer al driver de prueba).
@@ -48,7 +56,11 @@ node scripts/a11y-smoke.mjs
 
 ---
 
-## 2. Resultado ejecutivo
+## 2. Resultado ejecutivo (baseline histórico 2026-11-13)
+
+> **Histórico.** Estado vigente Fase 3: **192/192 PASS**. La tabla y los
+> hallazgos de §3–§5 describen el baseline inicial y se conservan como
+> evidencia; ya fueron corregidos.
 
 **194 chequeos = 12 rutas × 2 viewports × 8 checks (+ mapa), 149 PASS / 45 FAIL.**
 No hubo overflow horizontal en ninguna ruta/viewport. Todas las rutas tienen `h1`
@@ -404,10 +416,11 @@ logout y nav inferior. 7. `document.title` por ruta y skip link/`<main>` en Admi
 
 ---
 
-## 7. Evidencia y límites
+## 7. Evidencia y límites (baseline histórico 2026-11-13)
 
-- Salida completa de la última corrida: **149/194 PASS**, 45 FAIL, 13 avisos no
-  bloqueantes. El detalle por selector y tamaño está en la consola del script.
+- Salida completa de la última corrida histórica: **149/194 PASS**, 45 FAIL, 13
+  avisos no bloqueantes. **Estado vigente Fase 3: 192/192 PASS.** El detalle por
+  selector y tamaño está en la consola del script.
 - Viewports probados: 390x844 y 1280x900. No se probó 320px ni zoom 200/400%.
 - El smoke no mide contraste, lectores de pantalla ni modales (se revisaron aparte
   con una sonda Playwright y lectura de código).

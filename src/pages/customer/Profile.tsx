@@ -30,10 +30,11 @@
  */
 
 import { SupportLink } from "@/pages/Support";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   User,
   Phone,
   MapPin,
@@ -49,9 +50,10 @@ import {
   Trash2,
   Sparkles,
   Clock,
+  Loader2,
 } from "lucide-react";
 import { useCustomerSession } from "@/hooks/useCustomerSession";
-import { useCustomerOrders, useUpdateCustomerProfile } from "@/hooks/useDeliveryData";
+import { trpcMutate, useCustomerOrders, useUpdateCustomerProfile } from "@/hooks/useDeliveryData";
 import { CustomerBottomNav } from "@/components/CustomerBottomNav";
 import { getAddressFromCoords } from "@/lib/locationUtils";
 import { ProfileOrdersModal } from "./components/ProfileOrdersModal";
@@ -66,11 +68,58 @@ export default function CustomerProfile() {
   const [geoLoading, setGeoLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showAllOrdersModal, setShowAllOrdersModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
 
   const customerId = customer?.id ?? 0;
   const { data: orders, loading: ordersLoading, error: ordersError, refresh: refreshOrders } =
     useCustomerOrders(customerId);
   const updateCustomerProfile = useUpdateCustomerProfile();
+
+  const closeDeleteModal = () => {
+    if (deletingAccount) return;
+    setShowDeleteModal(false);
+    setDeleteConfirm(false);
+    setDeleteError("");
+  };
+
+  useEffect(() => {
+    if (!showDeleteModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !deletingAccount) {
+        setShowDeleteModal(false);
+        setDeleteConfirm(false);
+        setDeleteError("");
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+    deleteDialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showDeleteModal, deletingAccount]);
+
+  const handleDeleteAccount = async () => {
+    if (!customer || !deleteConfirm || deletingAccount) return;
+    setDeletingAccount(true);
+    setDeleteError("");
+    try {
+      await trpcMutate("customer.deleteAccount", {});
+      setShowDeleteModal(false);
+      toast.success("Tu cuenta fue eliminada y tu sesión se cerró.");
+      void logout();
+      navigate("/customer-login", { replace: true });
+    } catch (err: unknown) {
+      setDeleteError(err instanceof Error && err.message ? err.message : "No pudimos eliminar tu cuenta. Inténtalo de nuevo.");
+      setDeletingAccount(false);
+    }
+  };
 
   if (!isAuthenticated || !customer) {
     return (
@@ -372,7 +421,11 @@ export default function CustomerProfile() {
             </button>
 
             <button
-              onClick={() => navigate("/eliminar-cuenta")}
+              onClick={() => {
+                setDeleteConfirm(false);
+                setDeleteError("");
+                setShowDeleteModal(true);
+              }}
               className="w-full p-3.5 flex items-center justify-between text-left hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3">
@@ -396,8 +449,121 @@ export default function CustomerProfile() {
         orders={ordersList}
       />
 
+      {/* Confirmación para eliminar la cuenta con sesión autenticada */}
+      {showDeleteModal && (
+        <div
+          className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm select-none px-0 sm:px-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-title"
+          tabIndex={-1}
+          ref={deleteDialogRef}
+          onClick={closeDeleteModal}
+        >
+          <div
+            className="relative w-full max-w-[460px] max-h-[90dvh] overflow-y-auto rounded-t-[32px] sm:rounded-3xl bg-white dark:bg-[#141418] border border-zinc-200/80 dark:border-white/10 shadow-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 text-zinc-900 dark:text-white z-[131] animate-in slide-in-from-bottom-8 duration-200"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-100 dark:border-rose-500/25 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 id="delete-account-title" className="text-base font-black tracking-tight">Eliminar mi cuenta</h2>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Esta acción cierra tu sesión</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={deletingAccount}
+                aria-label="Cerrar confirmación"
+                className="w-11 h-11 rounded-full bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+              <p>
+                Se <strong className="text-zinc-900 dark:text-white">anonimizarán</strong> tu nombre, teléfono y dirección,
+                se desactivará tu cuenta, se eliminará el token de notificaciones y se revocarán todas tus sesiones.
+              </p>
+              <p>
+                Los pedidos, mensajes de chat, comprobantes de pago o registros fiscales y de seguridad pueden
+                conservarse cuando exista obligación legal, resolución de disputas o necesidad de seguridad.
+              </p>
+              <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3 text-[11px] text-amber-900 dark:text-amber-200">
+                No podrás volver a iniciar sesión con esta cuenta. Si solo deseas solicitar la baja sin sesión,
+                puedes usar el formulario público.
+              </div>
+            </div>
+
+            <label
+              htmlFor="delete-account-confirm"
+              className="mt-4 flex items-start gap-2.5 rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/70 p-3 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            >
+              <input
+                id="delete-account-confirm"
+                type="checkbox"
+                checked={deleteConfirm}
+                disabled={deletingAccount}
+                onChange={(event) => setDeleteConfirm(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-rose-600"
+              />
+              <span>Entiendo que esta acción es irreversible sobre mi perfil y confirmo que deseo eliminar mi cuenta.</span>
+            </label>
+
+            {deleteError && (
+              <div role="alert" className="mt-3 p-3 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={deletingAccount}
+                className="flex-1 min-h-11 rounded-2xl border border-zinc-200 dark:border-white/15 bg-white dark:bg-zinc-900 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteAccount()}
+                disabled={!deleteConfirm || deletingAccount}
+                className="flex-1 min-h-11 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {deletingAccount ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Eliminando...
+                  </>
+                ) : (
+                  "Eliminar mi cuenta"
+                )}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                closeDeleteModal();
+                navigate("/eliminar-cuenta");
+              }}
+              disabled={deletingAccount}
+              className="mt-3 w-full min-h-11 text-center text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 underline disabled:opacity-50"
+            >
+              Prefiero usar el formulario público sin sesión
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Navegación Inferior Flotante en Tema Oscuro (oculta cuando el modal de pedidos está abierto) */}
-      {!showAllOrdersModal && <CustomerBottomNav active="profile" />}
+      {!showAllOrdersModal && !showDeleteModal && <CustomerBottomNav active="profile" />}
     </div>
   );
 }

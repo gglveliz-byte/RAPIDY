@@ -9,8 +9,8 @@ import { getAddressFromCoords } from "@/lib/locationUtils";
 import { parsePhone } from "@contracts/phone";
 import { readPartnerPoint, type PartnerPoint } from "@contracts/partner-location";
 
-const inputStyle = "min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-orange-500 dark:border-white/20 dark:bg-zinc-800 dark:text-white";
-const buttonStyle = "min-h-11 rounded-lg bg-[#FF790F] px-4 text-sm font-bold text-stone-950 hover:bg-orange-400 disabled:opacity-50";
+const inputStyle = "min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-white/20 dark:bg-zinc-800 dark:text-white";
+const buttonStyle = "min-h-11 rounded-lg bg-brand px-4 text-sm font-bold text-zinc-950 hover:bg-brand-strong disabled:opacity-50";
 const statusCopy = { pending: "Recibida. Tu solicitud está en revisión.", approved: "Tu solicitud fue aprobada. Ya puedes ingresar al panel.", rejected: "La solicitud no fue aprobada.", withdrawn: "La solicitud fue retirada." };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -134,7 +134,7 @@ export default function Apply() {
         <Link to="/login" className="inline-flex min-h-11 items-center text-sm font-bold underline">Ya soy socio</Link>
       </div>
       <header className="mt-2 max-w-2xl">
-        <p className="text-xs font-extrabold uppercase tracking-widest text-orange-800 dark:text-orange-300">RAPIDY · Socios</p>
+        <p className="text-xs font-extrabold uppercase tracking-widest text-brand-strong dark:text-brand">RAPIDY · Socios</p>
         <h1 className="mt-1 text-3xl font-black leading-tight">Postula para trabajar con RAPIDY</h1>
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Revisamos tus datos antes de habilitar el acceso. El registro no activa tu cuenta automáticamente.</p>
       </header>
@@ -214,7 +214,7 @@ export default function Apply() {
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-300">Mínimo 10 caracteres. La usarás solo si aprueban tu acceso.</p>
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="accepted" required className="mt-1 h-4 w-4 accent-orange-600" />
+              <input type="checkbox" name="accepted" required className="mt-1 h-4 w-4 accent-brand" />
               <span>He leído el aviso para postulantes y solicito que RAPIDY revise mi registro.</span>
             </label>
             <p className="text-xs text-zinc-600 dark:text-zinc-300">Admin usa tus datos y tu foto para validar la solicitud. La foto se elimina al cerrar la revisión y el expediente se conserva 30 días después del cierre. Para retirar tu solicitud sin iniciar sesión, contáctanos con tu folio al <a href={LEGAL_CONTACT_TEL} className="font-semibold underline">{LEGAL_CONTACT_PHONE_DISPLAY}</a>. Si aprueban tu acceso, los datos necesarios para tu cuenta se conservan por separado. <Link to="/politica-de-privacidad#postulantes" target="_blank" rel="noopener" className="underline">Ver privacidad</Link>.</p>

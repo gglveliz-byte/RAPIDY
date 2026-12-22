@@ -23,19 +23,18 @@ function trustedProxyHops(): number {
 }
 
 export function getClientIp(req: Request): string | null {
+  const hops = trustedProxyHops();
+  if (hops === 0) return null;
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    const hops = trustedProxyHops();
-    if (hops > 0) {
-      const chain = forwarded
-        .split(",")
-        .map((part) => part.trim())
-        .filter(Boolean);
-      if (chain.length > 0) {
-        const index = Math.max(0, chain.length - hops);
-        const candidate = sanitizeIp(chain[index]);
-        if (candidate) return candidate;
-      }
+    const chain = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (chain.length > 0) {
+      const index = Math.max(0, chain.length - hops);
+      const candidate = sanitizeIp(chain[index]);
+      if (candidate) return candidate;
     }
   }
   return sanitizeIp(req.headers.get("x-real-ip"));

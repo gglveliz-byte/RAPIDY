@@ -24,6 +24,14 @@ describe("getClientIp", () => {
     expect(getClientIp(req)).toBe("203.0.113.9");
     vi.stubEnv("TRUST_PROXY_HOPS", "0");
     expect(getClientIp(req)).toBeNull();
+    expect(
+      getClientIp(
+        requestWith({
+          "x-forwarded-for": "203.0.113.9",
+          "x-real-ip": "192.0.2.1",
+        }),
+      ),
+    ).toBeNull();
   });
 
   it("descarta valores inválidos o demasiado largos", () => {

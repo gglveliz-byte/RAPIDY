@@ -34,7 +34,7 @@ import { useCommerce, useProductsByCommerce } from "@/hooks/useDeliveryData";
 import { useCart } from "@/hooks/useCart";
 import { useProductEvents } from "@/hooks/useOrderEvents";
 import { trpc } from "@/providers/trpc";
-import { safeImage } from "@/lib/imageUtils";
+import { imageBackground } from "@/lib/imageUtils";
 import { CustomerBottomNav } from "@/components/CustomerBottomNav";
 import { CommerceCartBar } from "@/components/CommerceCartBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -47,7 +47,11 @@ function formatHours(raw: string | null | undefined): string {
     if (typeof parsed === "object" && parsed !== null) {
       const dayMap: Record<string, string> = {
         "mon-thu": "Lun-Jue",
+        "mon-fri": "Lun-Vie",
+        "mon-sat": "Lun-Sáb",
+        "mon-sun": "Lun-Dom",
         "fri-sat": "Vie-Sáb",
+        "sat-sun": "Sáb-Dom",
         "sun": "Dom",
         "all": "Todos los días",
       };
@@ -177,7 +181,7 @@ export default function CommerceDetail() {
       <div className="relative h-52 bg-zinc-900">
         <div
           className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${safeImage(commerce.coverImage, "cover")})` }}
+          style={{ backgroundImage: imageBackground(commerce.coverImage, "cover") }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/30" />
         
@@ -291,7 +295,7 @@ export default function CommerceDetail() {
                     >
                       <div
                         className="w-20 h-20 rounded-xl bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center shrink-0 border border-zinc-100 dark:border-white/10"
-                        style={{ backgroundImage: `url(${safeImage(product.image, "product")})` }}
+                        style={{ backgroundImage: imageBackground(product.image, "product") }}
                       />
                       <div className="flex-1 min-w-0 flex flex-col justify-between">
                         <div>
@@ -369,7 +373,7 @@ export default function CommerceDetail() {
             <div className="p-4 bg-white dark:bg-[#1C1C22] border-b border-zinc-100 dark:border-white/10 flex items-center gap-3">
               <div
                 className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center shrink-0 border border-zinc-100 dark:border-white/10"
-                style={{ backgroundImage: `url(${safeImage(purchaseModal.product.image, "product")})` }}
+                style={{ backgroundImage: imageBackground(purchaseModal.product.image, "product") }}
               />
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-zinc-900 dark:text-white text-sm leading-tight truncate">

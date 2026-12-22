@@ -182,6 +182,17 @@ input, textarea {
   animation: scaleIn 0.2s ease-out;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
+  .animate-bounce,
+  .animate-ping {
+    animation: none !important;
+  }
+  html {
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Status badges */
 .badge-open {
   @apply bg-green-100 text-green-800 text-xs font-medium px-2 py-0.5 rounded-full;

@@ -271,7 +271,7 @@ export function useProductSearch(searchTerm: string) {
     enabled: term.length >= 2,
     staleTime: 30_000,
   });
-  return { data: query.data ?? [], loading: query.isFetching, error: query.error as Error | null };
+  return { data: query.data ?? [], loading: query.isFetching, error: query.error as Error | null, refetch: query.refetch };
 }
 
 export function useTopOrderedProducts() {
@@ -375,7 +375,7 @@ export function useOrder(id: number) {
 export function useCustomerOrders(customerId: number) {
   const query = useQuery({
     queryKey: ["order.getByCustomer", customerId],
-    queryFn: () => trpcCall<any[]>("order.getByCustomer", { limit: 20 }),
+    queryFn: () => trpcCall<any[]>("order.getByCustomer", { limit: 50 }),
     enabled: Boolean(customerId),
     staleTime: 30_000,
   });

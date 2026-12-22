@@ -1,5 +1,7 @@
 # DeliveryCity - Rutas Disponibles
 
+> **HISTÓRICO / desactualizado.** Este listado corresponde al diseño inicial (nombre “DeliveryCity”, rutas antiguas y credenciales de ejemplo que no deben usarse). No es la fuente de rutas actual; ver [`docs/audit/VERDAD_EN_VIVO.md`](docs/audit/VERDAD_EN_VIVO.md) y [`docs/production/`](docs/production/). El contenido se conserva sin borrar.
+
 ## Cliente (Customer) - Público
 - http://localhost:3000/             → Bienvenida (botón "Crear cuenta")
 - http://localhost:3000/register     → Registro (nombre, apellido, celular, dirección)

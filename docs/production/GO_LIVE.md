@@ -1,11 +1,37 @@
 # GO-LIVE — Rapidy
 
-**Fecha:** 2026-11-13  
-**Veredicto:** **código y flujos listos para staging/product production; el
+> **HISTÓRICO / desactualizado (informe 2026-11-13).** Este checklist conserva
+> el estado y las cifras de esa fecha; no lo uses como estado actual ni como
+> lista de bloqueantes vigente. **Fuente vigente:**
+> [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md).
+>
+> **Estado actual conocido (2026-12-22, Fase 4):**
+> - **Verificación:** 187 tests verdes (46 suites + 1 skipped), `tsc` 0, ESLint 0
+>   errores, build OK, `npm audit --omit=dev` 0; **21/21 migraciones** aplicadas
+>   en PostgreSQL aislado (incluida `0020_legal_requests`); 106 variables únicas
+>   en `.env.example`.
+> - **Legal:** backend real de reclamos/arrepentimiento y cola admin
+>   `/admin/legal` (0020); identidad **NEUROIA S.A.S.**, RUC
+>   **1793235505001**, domicilio en Quito y contacto **+593 98 786 5420**
+>   publicados y verificados en las rutas legales.
+> - **Smokes Fase 3/3b** en verde sobre BD aislada local: auth 49/49, admin
+>   70/70, commerce 60/60, customer 35/35, driver 50/50, finance 45/45, a11y
+>   192/192, theme 50/50, health 13/13.
+> - **Siguen abiertos** (detalle en VERDAD_EN_VIVO §3.2 y §4): credenciales
+>   externas (OTP NeuroChat real, Firebase + `google-services.json` real,
+>   Geoapify, Google Routes, `CRON_SECRET`, `METRICS_TOKEN`, VAPID Web Push);
+>   verificación/ejecución de bajas y matriz de retención/anonimización, DPD y
+>   revisión legal final; decisión Docker/Render vs Vercel; aplicar 0020 en
+>   Neon producción; observabilidad externa/alertas; cron de backup y drill
+>   productivo; subida del AAB a Play Console.
+
+**Fecha del informe histórico:** 2026-11-13
+
+**Veredicto histórico (2026-11-13):** **código y flujos listos para staging/product production; el
 lanzamiento real queda condicionado a ejecutar el checklist de infraestructura
 y cerrar 4 decisiones externas.**
 
-## 1. Estado por área
+## 1. Estado por área (snapshot histórico 2026-11-13)
 
 | Área | Estado | Evidencia / pendiente |
 |---|---|---|
@@ -81,11 +107,11 @@ npx tsx scripts/redirect-smoke.ts          # SESSION SURVIVED: true
 - [ ] Correr `scripts/load-test.mjs` y registrar baseline.
 - [ ] Probar restore completo y rollback de la app.
 
-### 3.3 Decisiones de negocio/legales
+### 3.3 Decisiones de negocio/legales (histórico 2026-11-13)
 
 - [ ] Aprobar textos legales con abogado (LOPDP, retención, cookies).
-- [ ] Implementar borrado real de cuenta y cola de tickets (hoy solo registra).
-- [ ] Backend para arrepentimiento/reclamos (hoy `localStorage`).
+- [ ] Implementar borrado real de cuenta y cola de tickets (resuelto parcialmente: cola admin en Fase 3b; ejecución/matriz pendiente, ver VERDAD_EN_VIVO).
+- [ ] Backend para arrepentimiento/reclamos (resuelto en Fase 3b: `legal_requests`).
 - [ ] Definir retención de PII en pedidos/chat y consentimiento de alergias.
 - [ ] Definir si habrá pasarela de pago o solo transferencia manual.
 - [ ] Contratar/decidir proveedor de mapas con SLA si el volumen lo exige.
@@ -98,7 +124,11 @@ npx tsx scripts/redirect-smoke.ts          # SESSION SURVIVED: true
 - [ ] Configurar backups automáticos, retención y alerta de fallo.
 - [ ] Documentar on-call, rollback y restauración.
 
-## 4. Bloqueantes reales que quedan
+## 4. Bloqueantes reales que quedan (histórico 2026-11-13; ver VERDAD_EN_VIVO)
+
+> Varios puntos de esta sección (backend legal, borrado de cuenta y
+> reclamos/arrepentimiento) ya fueron resueltos en Fases 3b/3c; el estado
+> vigente está en [`VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md).
 
 1. **Legal/LOPDP:** el borrado de cuenta no borra pedidos/chat ni tiene cola
    admin; los reclamos/arrepentimiento no llegan a backend. No lanzar con

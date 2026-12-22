@@ -104,7 +104,7 @@ export default function CommerceOrders() {
   }, [cancelTarget, updateOrderStatus.isPending]);
 
   const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
+    if (!cancelTarget || updateOrderStatus.isPending) return;
     setCancelError(null);
     try {
       await updateOrderStatus.mutateAsync({
@@ -234,6 +234,7 @@ export default function CommerceOrders() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por # de pedido, cliente o teléfono..."
+            aria-label="Buscar pedidos"
             className="w-full h-11 pl-10 pr-16 bg-white dark:bg-[#16161B] border border-zinc-200/90 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 shadow-xs transition-all"
           />
           {search && (

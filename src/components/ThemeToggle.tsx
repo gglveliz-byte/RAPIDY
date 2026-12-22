@@ -32,8 +32,8 @@ export function ThemeToggle({
   const { isDark, toggleTheme } = useTheme();
 
   const sizeClasses = {
-    sm: "w-8 h-8 rounded-xl text-xs",
-    md: "w-9 h-9 rounded-2xl text-sm",
+    sm: "w-10 h-10 rounded-xl text-xs",
+    md: "w-10 h-10 rounded-2xl text-sm",
     lg: "w-11 h-11 rounded-2xl text-base",
   }[size];
 

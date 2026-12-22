@@ -5,7 +5,7 @@
  *   Permite registrar una solicitud de devolución o
  *   desistimiento en compras electrónicas, conforme al Artículo 45 de la Ley
  *   Orgánica de Defensa del Consumidor (LODC) de la República del Ecuador.
- *   No envía la solicitud a Rapidy ni a ninguna autoridad.
+ *   La solicitud se envía al backend de Rapidy y no sustituye a una autoridad.
  *
  * @resumen_contenido
  *   - Formulario de solicitud (Cédula de 10 dígitos o RUC de 13 dígitos, teléfono +593, pedido, motivo).
@@ -180,7 +180,7 @@ export default function RegretButton() {
   };
 
   return (
-    <div className="mobile-container max-w-2xl mx-auto bg-[#F7F7FA] min-h-screen pb-14 text-gray-900">
+    <div className="mobile-container max-w-2xl mx-auto bg-[#F7F7FA] dark:bg-[#0A0A0D] min-h-screen pb-14 text-gray-900 dark:text-zinc-100">
       {/* Cabecera fija oficial Rapidy Dark Velvet */}
       <header className="sticky top-0 z-40 bg-[#0E0E12]/95 backdrop-blur-2xl border-b border-white/10 px-4 pt-4 pb-4 text-white shadow-xl">
         <div className="max-w-2xl mx-auto">
@@ -210,26 +210,26 @@ export default function RegretButton() {
       {/* Contenido principal */}
       <main className="px-4 pt-5 space-y-4">
         {/* Tarjeta de Marco Legal Ecuatoriano */}
-        <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 border-l-4 border-l-[#FF6A00]">
-          <div className="flex items-center gap-2 text-xs font-bold text-gray-900 mb-2">
-            <div className="p-1.5 rounded-xl bg-orange-50 text-[#FF6A00]">
+        <section className="bg-white dark:bg-[#16161B] rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 dark:border-white/10 border-l-4 border-l-[#FF6A00]">
+          <div className="flex items-center gap-2 text-xs font-bold text-gray-900 dark:text-zinc-100 mb-2">
+            <div className="p-1.5 rounded-xl bg-orange-50 dark:bg-brand/10 text-[#FF6A00]">
               <ShieldAlert className="w-4 h-4" />
             </div>
             <span>Marco Legal Ecuatoriano: Art. 45 LODC</span>
           </div>
-          <p className="text-xs text-gray-600 leading-relaxed">
+          <p className="text-xs text-gray-600 dark:text-zinc-300 leading-relaxed">
             Conforme al <strong>Artículo 45 de la Ley Orgánica de Defensa del Consumidor (LODC)</strong> de la República del Ecuador, en las compras efectuadas mediante medios electrónicos, internet o similares, el consumidor goza del derecho a revocar o solicitar la devolución dentro del plazo legal de <strong>15 días hábiles</strong> desde la recepción, cuando la naturaleza del bien lo permita.
           </p>
 
           {/* Excepción explícita en alimentos y perecibles */}
-          <div className="mt-3 bg-orange-50/70 p-3.5 rounded-2xl border border-orange-200/80 text-xs text-gray-700">
+          <div className="mt-3 bg-orange-50/70 dark:bg-brand/10 p-3.5 rounded-2xl border border-orange-200/80 dark:border-brand/30 text-xs text-gray-700 dark:text-zinc-200">
             <div className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-[#FF6A00] shrink-0 mt-0.5" />
               <div>
-                <strong className="font-bold text-orange-950 block">
+                <strong className="font-bold text-orange-950 dark:text-orange-100 block">
                   Excepción legal en alimentos preparados y perecibles:
                 </strong>
-                <p className="text-[11.5px] text-gray-600 mt-1 leading-relaxed">
+                <p className="text-[11.5px] text-gray-600 dark:text-zinc-300 mt-1 leading-relaxed">
                   De conformidad con la normativa ecuatoriana, el derecho de desistimiento o revocación unilateral no aplica en órdenes de alimentos cuya cocción, preparación culinaria o empaque ya haya comenzado en el establecimiento asociado, salvo problemas evidentes de higiene, inocuidad comprobada o entrega en mal estado.
                 </p>
               </div>
@@ -239,30 +239,30 @@ export default function RegretButton() {
 
         {submittedCode ? (
           /* Vista de solicitud registrada */
-          <section className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8 text-center animate-in fade-in duration-300">
-            <div className="w-14 h-14 bg-orange-50 text-[#FF6A00] rounded-2xl flex items-center justify-center mx-auto mb-3 border border-orange-100">
+          <section className="bg-white dark:bg-[#16161B] rounded-3xl shadow-sm border border-gray-100 dark:border-white/10 p-6 sm:p-8 text-center animate-in fade-in duration-300">
+            <div className="w-14 h-14 bg-orange-50 dark:bg-brand/10 text-[#FF6A00] rounded-2xl flex items-center justify-center mx-auto mb-3 border border-orange-100 dark:border-brand/30">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h2 className="text-lg font-black text-gray-900 mb-1">
+            <h2 className="text-lg font-black text-gray-900 dark:text-zinc-100 mb-1">
               Solicitud de desistimiento registrada
             </h2>
-            <p className="text-xs text-gray-600 mb-4 max-w-md mx-auto">
+            <p className="text-xs text-gray-600 dark:text-zinc-300 mb-4 max-w-md mx-auto">
               Recibimos tu solicitud en Rapidy con el siguiente folio de seguimiento:
             </p>
 
-            <div className="bg-orange-50/60 border-2 border-dashed border-[#FF6A00]/40 rounded-2xl p-4 flex items-center justify-between mb-4">
+            <div className="bg-orange-50/60 dark:bg-brand/10 border-2 border-dashed border-[#FF6A00]/40 rounded-2xl p-4 flex items-center justify-between mb-4">
               <div className="text-left">
-                <span className="text-[10px] uppercase font-bold text-gray-500 block tracking-wider">
+                <span className="text-[10px] uppercase font-bold text-gray-500 dark:text-zinc-400 block tracking-wider">
                   Folio de seguimiento
                 </span>
-                <span className="text-base sm:text-lg font-mono font-black text-gray-950 tracking-wider">
+                <span className="text-base sm:text-lg font-mono font-black text-gray-950 dark:text-zinc-50 tracking-wider">
                   {submittedCode}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={copyCode}
-                className="px-3 py-2 rounded-xl bg-white border border-orange-200 text-[#FF6A00] hover:bg-orange-100/50 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs"
+                className="px-3 py-2 rounded-xl bg-white dark:bg-[#16161B] border border-orange-200 dark:border-brand/30 text-[#FF6A00] hover:bg-orange-100/50 dark:hover:bg-brand/15 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs"
                 title="Copiar folio de seguimiento"
               >
                 {copied ? (
@@ -279,34 +279,34 @@ export default function RegretButton() {
               </button>
             </div>
 
-            <div className="text-left text-xs text-gray-700 space-y-1.5 bg-gray-50/80 p-4 rounded-2xl border border-gray-100 mb-4">
+            <div className="text-left text-xs text-gray-700 dark:text-zinc-200 space-y-1.5 bg-gray-50/80 dark:bg-white/5 p-4 rounded-2xl border border-gray-100 dark:border-white/10 mb-4">
               <p>
-                <strong className="text-gray-900">Titular solicitante:</strong> {form.fullName}
+                <strong className="text-gray-900 dark:text-zinc-100">Titular solicitante:</strong> {form.fullName}
               </p>
               <p>
-                <strong className="text-gray-900">Cédula / RUC (Ecuador):</strong> {maskId(form.idNumber)}
+                <strong className="text-gray-900 dark:text-zinc-100">Cédula / RUC (Ecuador):</strong> {maskId(form.idNumber)}
               </p>
               <p>
-                <strong className="text-gray-900">Teléfono celular:</strong> {maskPhone(form.phone)}
+                <strong className="text-gray-900 dark:text-zinc-100">Teléfono celular:</strong> {maskPhone(form.phone)}
               </p>
               <p>
-                <strong className="text-gray-900">Número de Pedido:</strong> #{form.orderId}
+                <strong className="text-gray-900 dark:text-zinc-100">Número de Pedido:</strong> #{form.orderId}
               </p>
               <p>
-                <strong className="text-gray-900">Causal declarada:</strong> {form.reason}
+                <strong className="text-gray-900 dark:text-zinc-100">Causal declarada:</strong> {form.reason}
               </p>
               {form.details && (
                 <p>
-                  <strong className="text-gray-900">Detalles adicionales:</strong> {form.details}
+                  <strong className="text-gray-900 dark:text-zinc-100">Detalles adicionales:</strong> {form.details}
                 </p>
               )}
-              <p className="text-gray-500 text-[11px] pt-1 border-t border-gray-200/60">
+              <p className="text-gray-500 dark:text-zinc-400 text-[11px] pt-1 border-t border-gray-200/60 dark:border-white/10">
                 <strong>Fecha y hora de registro:</strong>{" "}
                 {submittedAt} (Hora continental de Ecuador)
               </p>
             </div>
 
-            <p className="text-[11.5px] text-gray-500 mb-5 leading-relaxed">
+            <p className="text-[11.5px] text-gray-500 dark:text-zinc-400 mb-5 leading-relaxed">
               Tu solicitud fue registrada en Rapidy para revisión de soporte y se atenderá en el plazo
               legal de hasta 15 días hábiles cuando corresponda. Para consultas usa Soporte en la app o
               comunícate al{" "}
@@ -327,13 +327,13 @@ export default function RegretButton() {
           </section>
         ) : (
           /* Formulario de Desistimiento y Devolución */
-          <section className="bg-white rounded-3xl shadow-sm border border-gray-100 p-5 sm:p-6">
-            <h2 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-1.5">
+          <section className="bg-white dark:bg-[#16161B] rounded-3xl shadow-sm border border-gray-100 dark:border-white/10 p-5 sm:p-6">
+            <h2 className="text-sm font-bold text-gray-900 dark:text-zinc-100 mb-3 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-[#FF6A00]" />
               Registro de solicitud de desistimiento
             </h2>
 
-            <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-[11.5px] text-amber-900 flex items-start gap-2">
+            <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-[11.5px] text-amber-900 dark:text-amber-100 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 Este formulario registra tu solicitud en Rapidy para revisión de soporte; no reemplaza la
@@ -348,15 +348,15 @@ export default function RegretButton() {
             </div>
 
             {error && (
-              <div className="mb-4 p-3.5 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <div className="mb-4 p-3.5 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 rounded-2xl text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
                 <span>{error}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1">
+                <label className="text-xs font-bold text-gray-700 dark:text-zinc-200 block mb-1">
                   Nombre y Apellido completos *
                 </label>
                 <input
@@ -365,13 +365,13 @@ export default function RegretButton() {
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                   placeholder="Ej. Carlos Xavier Andrade Morales"
-                  className="w-full h-11 px-3.5 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                  className="w-full h-11 px-3.5 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="text-xs font-bold text-gray-700 block mb-1">
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-200 block mb-1">
                     Cédula o RUC ecuatoriano *
                   </label>
                   <input
@@ -381,15 +381,15 @@ export default function RegretButton() {
                     value={form.idNumber}
                     onChange={(e) => setForm({ ...form, idNumber: e.target.value })}
                     placeholder="10 dígitos (Cédula) o 13 (RUC)"
-                    className="w-full h-11 px-3.5 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
-                  <span className="text-[10.5px] text-gray-400 mt-1 block">
+                  <span className="text-[10.5px] text-gray-400 dark:text-zinc-400 mt-1 block">
                     10 dígitos persona natural o 13 dígitos RUC SRI
                   </span>
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-gray-700 block mb-1">
+                  <label className="text-xs font-bold text-gray-700 dark:text-zinc-200 block mb-1">
                     Teléfono celular (+593 Ecuador) *
                   </label>
                   <input
@@ -398,16 +398,16 @@ export default function RegretButton() {
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="Ej. 0991234567 o +593 99..."
-                    className="w-full h-11 px-3.5 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
-                  <span className="text-[10.5px] text-gray-400 mt-1 block">
+                  <span className="text-[10.5px] text-gray-400 dark:text-zinc-400 mt-1 block">
                     Número de contacto para dar seguimiento a tu solicitud
                   </span>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1">
+                <label className="text-xs font-bold text-gray-700 dark:text-zinc-200 block mb-1">
                   Número de Pedido *
                 </label>
                 <input
@@ -416,19 +416,19 @@ export default function RegretButton() {
                   value={form.orderId}
                   onChange={(e) => setForm({ ...form, orderId: e.target.value })}
                   placeholder="Ej. 4521 o #4521"
-                  className="w-full h-11 px-3.5 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                  className="w-full h-11 px-3.5 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1">
+                <label className="text-xs font-bold text-gray-700 dark:text-zinc-200 block mb-1">
                   Causal / Motivo de la solicitud *
                 </label>
                 <select
                   required
                   value={form.reason}
                   onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                  className="w-full h-11 px-3 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                  className="w-full h-11 px-3 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                 >
                   <option value="">Selecciona el motivo legal...</option>
                   {reasonsList.map((reasonOption, idx) => (
@@ -440,7 +440,7 @@ export default function RegretButton() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1">
+                <label className="text-xs font-bold text-gray-700 dark:text-zinc-200 block mb-1">
                   Detalles adicionales de la solicitud (opcional)
                 </label>
                 <textarea
@@ -448,7 +448,7 @@ export default function RegretButton() {
                   value={form.details}
                   onChange={(e) => setForm({ ...form, details: e.target.value })}
                   placeholder="Explica cualquier antecedente relevante sobre el pedido..."
-                  className="w-full p-3.5 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none resize-none transition-all"
+                  className="w-full p-3.5 bg-gray-50/50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none resize-none transition-all"
                 />
               </div>
 
@@ -466,14 +466,14 @@ export default function RegretButton() {
 
         {/* Footer institucional de respaldo legal */}
         <footer className="text-center pt-2 pb-6 space-y-1">
-          <div className="flex items-center justify-center gap-1.5 text-xs text-gray-400 font-medium">
+          <div className="flex items-center justify-center gap-1.5 text-xs text-gray-400 dark:text-zinc-400 font-medium">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
             <span>Ley Orgánica de Defensa del Consumidor • República del Ecuador 🇪🇨</span>
           </div>
-          <p className="text-[10px] text-gray-400">
+          <p className="text-[10px] text-gray-400 dark:text-zinc-400">
             {COMPANY_LEGAL_NAME} • Rapidy • RUC {COMPANY_RUC} • {COMPANY_DOMICILE}
           </p>
-          <p className="text-[10px] text-gray-400">
+          <p className="text-[10px] text-gray-400 dark:text-zinc-400">
             Contacto oficial:{" "}
             <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
           </p>

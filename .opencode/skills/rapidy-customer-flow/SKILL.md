@@ -126,9 +126,9 @@ Leer en este orden:
 ### Base de datos
 
 - No ejecutar migraciones destructivas sin revisar el SQL y pedir confirmación.
-- El proyecto usa `db:push`; el historial de migraciones ya fue baselineado.
+- El proyecto usa `npm run db:migrate` (`scripts/db-migrate.mjs`); `db:push` no se usa en producción.
 - Cambios de esquema: `npm run db:generate`, revisar `db/migrations/*.sql`,
-  aplicar, y verificar con `npm run db:generate` (“No schema changes”).
+  aplicar con `npm run db:migrate`, y verificar con `npm run db:generate` (“No schema changes”) o `npm run db:check`.
 - Mantener índices de FKs, estados, fechas, chat y unique de earnings.
 
 ## Verificación obligatoria antes de terminar

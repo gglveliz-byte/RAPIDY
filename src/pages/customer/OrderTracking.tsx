@@ -54,6 +54,7 @@ export default function OrderTracking() {
   );
   const [followDriver, setFollowDriver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const receiptUploadRef = useRef(false);
   const updateReceipt = useUpdatePaymentReceipt();
   const updateStatus = useUpdateOrderStatus();
   const [cancelling, setCancelling] = useState(false);
@@ -83,18 +84,28 @@ export default function OrderTracking() {
       toast.error("El comprobante no puede superar los 5 MB.");
       return;
     }
-    if (updateReceipt.isPending) return;
+    if (updateReceipt.isPending || receiptUploadRef.current) return;
+    receiptUploadRef.current = true;
     const reader = new FileReader();
     reader.onloadend = async () => {
-      const base64 = reader.result as string;
+      if (typeof reader.result !== "string") {
+        receiptUploadRef.current = false;
+        return;
+      }
+      const base64 = reader.result;
       try {
         await updateReceipt.mutateAsync({ orderId, receipt: base64 });
         toast.success("Comprobante enviado. Estamos revisando tu pago.");
       } catch (err: any) {
         toast.error(err?.message || "No pudimos enviar el comprobante. Inténtalo de nuevo.");
+      } finally {
+        receiptUploadRef.current = false;
       }
     };
-    reader.onerror = () => toast.error("No pudimos leer la imagen.");
+    reader.onerror = () => {
+      receiptUploadRef.current = false;
+      toast.error("No pudimos leer la imagen.");
+    };
     reader.readAsDataURL(file);
   };
 

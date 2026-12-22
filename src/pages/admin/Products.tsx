@@ -35,7 +35,7 @@ export default function AdminProducts() {
   const loadAllProducts = useCallback(() => {
     setLoadingAll(true);
     setErrorAll(null);
-    trpcCall<any[]>("admin.listProducts")
+    trpcCall<any[]>("admin.listProducts", { limit: 500 })
       .then(setAllProducts)
       .catch((e: any) => setErrorAll(e?.message || "No se pudieron cargar los productos"))
       .finally(() => {

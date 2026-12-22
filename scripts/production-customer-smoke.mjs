@@ -395,6 +395,18 @@ async function getOtpCode(page, otpPayload) {
 async function main() {
   assert(ALLOW_WRITES, "Host remoto: define E2E_CUSTOMER_ALLOW_WRITES=1 para autorizar escrituras.");
   assert(process.env.DATABASE_URL, "Define DATABASE_URL (misma base que usa el servidor).");
+  const localDbHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+  let dbHost;
+  try {
+    dbHost = new URL(process.env.DATABASE_URL).hostname.toLowerCase();
+  } catch {
+    throw new Error("DATABASE_URL no es una URL válida.");
+  }
+  if (!localDbHosts.has(dbHost) && process.env.E2E_ALLOW_REMOTE_DB !== "1") {
+    throw new Error(
+      `DATABASE_URL apunta a un host no local (${dbHost}). Define E2E_ALLOW_REMOTE_DB=1 solo para una base autorizada de staging.`,
+    );
+  }
   assert(CUSTOMER_DIGITS.startsWith("593") && CUSTOMER_DIGITS.length >= 11,
     "E2E_CUSTOMER_PHONE debe ser un celular de Ecuador con prefijo +593.");
   assert(MAX_QTY >= 2 && MAX_QTY <= 50, "E2E_MAX_QTY debe estar entre 2 y 50.");

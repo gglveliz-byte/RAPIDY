@@ -22,7 +22,7 @@
  *   - Ninguna (UI pura reutilizable en todos los portales de autenticación)
  */
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { ChevronDown, Phone } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { formatPhoneField, isExplicitPhone, parsePhone, phoneCountry, type PhoneCountry } from "@contracts/phone";
@@ -66,6 +66,7 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
   const [selected, setSelected] = useState<PhoneCountry>(countries[0]);
   const [localNumber, setLocalNumber] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const inputId = useId();
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -121,8 +122,8 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
   };
 
   return (
-    <div>
-      <label className={`text-xs font-bold uppercase tracking-wider mb-2 block ${themeDark ? "text-zinc-300" : "text-gray-700"}`}>
+    <div onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+      <label htmlFor={inputId} className={`text-xs font-bold uppercase tracking-wider mb-2 block ${themeDark ? "text-zinc-300" : "text-gray-700"}`}>
         Número de celular
       </label>
       <div
@@ -184,6 +185,7 @@ export default function PhoneInput({ value, onChange, error, dark }: PhoneInputP
         <div className="relative flex-1">
           <Phone className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${themeDark ? "text-zinc-500" : "text-gray-400"}`} />
           <input
+            id={inputId}
             type="tel"
             autoComplete="tel"
             inputMode="tel"

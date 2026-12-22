@@ -27,15 +27,17 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 /**
  * Convierte una imagen a data URL comprimida.
- * - Rechaza archivos que no sean imágenes.
+ * - Rechaza archivos que no sean JPG, PNG o WEBP (contrato del servidor).
  * - Limita la entrada a 8 MB.
  * - Redimensiona y comprime para que el base64 no infle la base de datos.
  */
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 export async function fileToCompressedDataUrl(
   file: File,
   options: CompressImageOptions = {},
 ): Promise<string> {
-  if (!file.type.startsWith("image/")) {
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
     throw new Error("Selecciona una imagen JPG, PNG o WEBP");
   }
   if (file.size > MAX_INPUT_BYTES) {

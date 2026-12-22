@@ -1,5 +1,21 @@
 # Frente 12 — Legal, privacidad y LOPDP
 
+## Estado actual (Fase 4 — 2026-12-22)
+
+**Implementado y verificado:**
+- **Identidad y contacto publicados:** **NEUROIA S.A.S.**, RUC **1793235505001**, domicilio Pasaje Proaño e2-99 y Rosa Zarate, Quito, Pichincha, Ecuador; contacto oficial **+593 98 786 5420** centralizado en `contracts/privacy-contacts.ts`. Sin nombres personales ni correos particulares; las 7 rutas legales se verificaron con Chromium real.
+- **Backend legal real (migración `0020_legal_requests.sql`):** reclamos y arrepentimiento persisten en `legal_requests` con folios `REC-EC-*`/`ARR-EC-*`, estados y rate limits; cédula/RUC cifrada con AES-256-GCM derivado de `APP_SECRET`; cola admin en `/admin/legal`, incluida la cola de eliminación de cuenta (`account_deletion_requests` con `admin_note`/`processed_by`). Pruebas `server/legal-router.test.ts` (con `RAPIDY_LEGAL_LOCAL_TEST=1`) y `server/lib/legal-crypto.test.ts`.
+- **Textos alineados:** solo efectivo y transferencia manual; reembolsos manuales; LOPDP Arts. 13-17 y 19; LODC con plazo de 15 días hábiles cuando aplica; sin tarjetas/wallet/ISO/PCI.
+
+**Bloqueantes reales vigentes (requieren decisión/implementación humano-legal):**
+1. **Ejecución y verificación de bajas:** la cola admin solo cambia el estado; el formulario público no verifica identidad y `customer.deleteAccount` existe en backend pero no está expuesto en la UI. Falta definir verificación de identidad (OTP/sesión o documental), ejecución y **matriz de retención/anonimización** sobre pedidos, chat, OTP, solicitudes, backups y confirmación al titular. `legal_requests` guarda nombre, teléfono, motivo e IP en claro (solo la cédula/RUC está cifrada) y los textos aún aluden al flujo autenticado de baja; revisar ambos puntos.
+2. **Matriz de retención y purga:** aprobar plazos por categoría e implementar jobs de purga/anonimización; hoy no hay purga automática.
+3. **DPD:** designar e inscribir al Delegado de Protección de Datos si corresponde y publicar sus datos, o documentar por qué no aplica.
+4. **Revisión legal final LODC/LOPDP:** validar citas, versionado/fecha de entrada en vigor, evidencia de aceptación (registro/checkout), política de menores, encargados/transferencias internacionales (DPA y países) y procedimiento de brechas.
+5. **Operación:** configurar `support_phone` en Admin→Settings con **+593 98 786 5420** y verificar que los canales estén monitoreados.
+
+> El informe fechado **2026-11-13** que aparece más abajo se conserva como **histórico** (ver cabecera antes del mismo): sus P0/P1 describen el estado anterior a las Fases 3b/3c/4 y no son bloqueantes vigentes ni backlog actual. Fuente operativa viva: [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md).
+
 ## Actualización 2026-12-22 (Fase 3c) — Identidad societaria y contacto institucional
 
 - **Identidad del responsable:** con los datos generales de la compañía (Superintendencia de Compañías) se publica **NEUROIA S.A.S.**, RUC **1793235505001**, domicilio en **Pasaje Proaño e2-99 y Rosa Zarate, Quito, Pichincha, Ecuador**. Por instrucción expresa no se incluyen nombres personales del representante ni correos/teléfonos particulares.
@@ -29,7 +45,7 @@
 - **Alergias/notas:** se eliminó la instrucción de registrar celiaquía o intolerancias en notas del pedido; ahora se indica que la app no tiene campo específico para datos de salud y se recomienda consultar al comercio.
 - **LOPDP:** se unificaron las citas a **Arts. 13 (acceso), 14 (rectificación), 15 (eliminación), 16 (oposición), 17 (portabilidad) y 19 (suspensión)**; se eliminaron Arts. 21-26 y Art. 23. El plazo de respuesta se presenta como **hasta 15 días** (se quitó “48 a 72 horas”).
 - **Eliminación de cuenta:** se aclaró que el formulario público **registra una solicitud con folio** (`account_deletion_requests`) y no borra datos automáticamente; se describió el flujo autenticado (`customer.deleteAccount`: anonimiza nombre/teléfono/dirección, limpia token push, revoca sesiones y desactiva la cuenta) y que pedidos, chat, comprobantes o registros fiscales/de seguridad pueden conservarse por obligación legal. Se retiraron “borrado irreversible”, “48 horas” y la promesa de borrar historial/chat.
-- **Reclamos y arrepentimiento:** se mantienen como **constancias/borradores locales** (sin backend, sin `localStorage`, sin ticket oficial); se añadió el canal de atención (Soporte en la app y el contacto de `@contracts/privacy-contacts`) y la Defensoría del Pueblo para presentarlos formalmente. Se actualizó el plazo del Art. 45 LODC a 15 días hábiles cuando aplique y se retiraron “Libro Digital”, “radicado formalmente” y “auditado por equipo legal”.
+- **Reclamos y arrepentimiento (estado previo a Fase 3b):** se mantenían como **constancias/borradores locales** (sin backend, sin `localStorage`, sin ticket oficial); se añadió el canal de atención (Soporte en la app y el contacto de `@contracts/privacy-contacts`) y la Defensoría del Pueblo para presentarlos formalmente. Se actualizó el plazo del Art. 45 LODC a 15 días hábiles cuando aplique y se retiraron “Libro Digital”, “radicado formalmente” y “auditado por equipo legal”. **Superado en Fase 3b:** ahora persisten en servidor con folio y cola admin (ver arriba).
 - **LODC:** se retiraron citas no reconciliadas (Art. 46 como “devolución”, Arts. 47 y 50) y la promesa de resolución “en menos de 24 horas hábiles”; el plazo de 2 horas para reportar alimentos se redactó como **plazo recomendado de trazabilidad que no extingue derechos**.
 - **Privacidad:** se eliminaron afirmaciones no verificables (TLS 1.3, AES-256, ISO 27001, PCI-DSS, “Oficial de Protección de Datos” genérico); se ajustaron las categorías de datos al sistema real (pedidos, comprobantes de transferencia, chat, soporte, OTP/IP, push, GPS de cliente y repartidor), se agregó mención de encargados técnicos sin inventar países/garantías y se describió la retención real sin prometer purgas automáticas.
 - **Contacto (actualizado en Fase 3c):** todas las páginas legales usan las constantes de `@contracts/privacy-contacts`; el canal oficial es el teléfono **+593 98 786 5420**. No se usan correos personales ni buzones no verificados.
@@ -48,7 +64,12 @@
 
 ---
 
-**Estado:** NO-GO legal para producción hasta cerrar los P0 de este informe.
+> **HISTÓRICO — Informe 2026-11-13 (estado previo a Fases 3b/3c/4).** Los P0/P1,
+> textos y citas de línea de este informe describen el sistema de esa fecha y
+> **no** son el estado actual ni un backlog vigente. Se conserva como evidencia;
+> ver “Estado actual (Fase 4)” arriba y [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md).
+
+**Estado (histórico, 2026-11-13):** NO-GO legal para producción hasta cerrar los P0 de este informe.
 **Fecha:** 2026-11-13.
 **Alcance:** páginas legales, enlaces de entrada/footer/PWA, consentimiento, retención, PII en pedidos/chat, borrado de cuenta, cookies, encargados y transferencias internacionales.
 **Restricción respetada:** no se editó código ni páginas legales. Este documento es el único archivo creado.

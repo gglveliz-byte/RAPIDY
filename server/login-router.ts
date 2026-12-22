@@ -119,7 +119,7 @@ export async function seedAdminUser() {
         passwordHash: hash,
         role: "admin",
       });
-      console.log("[seed] Admin user created:", adminEmail);
+      console.log("[seed] Admin user created");
     }
   }
 
@@ -141,7 +141,7 @@ export async function seedAdminUser() {
         role: "merchant",
       }).returning({ id: users.id });
       merchantUserId = newMerchant.id;
-      console.log("[seed] Merchant de prueba creado:", merchantEmail);
+      console.log("[seed] Merchant de prueba creado");
     } else {
       merchantUserId = existingMerchant[0].id;
     }
@@ -151,7 +151,7 @@ export async function seedAdminUser() {
       await db.update(commerces).set({ merchantUserId }).where(eq(commerces.id, comms[0].id));
     }
   } catch (err) {
-    console.warn("[seed] Advertencia al verificar comercio de prueba:", err);
+    console.warn("[seed] Advertencia al verificar comercio de prueba:", err instanceof Error ? err.name : "unknown");
   }
 
   // 3. Repartidor de prueba (0991234567 / moto123)
@@ -172,10 +172,10 @@ export async function seedAdminUser() {
         rating: "4.9",
         commissionRate: "75.00",
       });
-      console.log("[seed] Repartidor de prueba creado:", driverPhone);
+      console.log("[seed] Repartidor de prueba creado");
     }
   } catch (err) {
-    console.warn("[seed] Advertencia al verificar repartidor de prueba:", err);
+    console.warn("[seed] Advertencia al verificar repartidor de prueba:", err instanceof Error ? err.name : "unknown");
   }
 }
 
@@ -202,8 +202,14 @@ export const loginRouter = createRouter({
 
       if (input.email) {
         const email = input.email.trim().toLowerCase();
-        const userResult = await db.select().from(users).where(eq(users.email, email));
-        const user = userResult[0];
+        const userResults = await db
+          .select()
+          .from(users)
+          .where(sql`lower(${users.email}) = ${email}`)
+          .limit(2);
+        // Si hay dos filas que difieren solo por mayúsculas, se rechaza el
+        // acceso ambiguo en vez de elegir una cuenta al azar.
+        const user = userResults.length === 1 ? userResults[0] : undefined;
         // Se compara siempre, incluso sin usuario, para no filtrar por timing
         // si el email existe.
         const valid = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);

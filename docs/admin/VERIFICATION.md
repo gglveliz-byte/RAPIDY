@@ -1,5 +1,11 @@
 # Verificación del flujo Administración
 
+> **Evidencia histórica (2026-11-13).** Las cifras de este informe
+> (`npm test 9/9`, 321 warnings, migraciones `0010`/`0011`) corresponden a esa
+> fecha. Estado y verificación vigentes:
+> [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md) y
+> [`docs/production/ADMIN.md`](../production/ADMIN.md).
+
 **Fecha:** 2026-11-13  
 **Resultado global:** flujo Admin corregido, migraciones `0010` y `0011`
 aplicadas, API Admin 29/29 y navegador Admin 12/12.

@@ -10,7 +10,7 @@ import { trpc } from "@/providers/trpc";
 const money = (cents: number) => new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD" }).format(cents / 100);
 const localDate = (value: Date | string) => new Date(value).toLocaleString("es-EC", { dateStyle: "short", timeStyle: "short", timeZone: "America/Guayaquil" });
 const field = "w-full rounded-lg border bg-background px-3 py-2 text-base";
-const button = "rounded-lg border px-3 py-2 text-sm font-semibold";
+const button = "min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold";
 const proofTypes = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 2 * 1024 * 1024;
 type WalletRequest = inferRouterOutputs<AppRouter>["wallet"]["adminList"]["requests"][number];

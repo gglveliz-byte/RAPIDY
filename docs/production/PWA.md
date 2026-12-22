@@ -1,9 +1,16 @@
 # Frente 13 — PWA y cache
 
-Fecha: 2026-11-13
-Alcance editado: `public/manifest.json`, `public/sw.js`,
+**Fecha original:** 2026-11-13 · **Actualizado:** 2026-12-22 (Fases 3/4)
+Alcance editado originalmente: `public/manifest.json`, `public/sw.js`,
 `src/components/PWAInstallBanner.tsx`, `src/hooks/usePWAInstall.ts`,
 `docs/production/PWA.md`.
+
+**Estado vigente:** service worker `rapidy-static-v7` (`CACHE_VERSION = 'v7'`),
+manifests con `lang: "es-EC"` y `theme_color/background_color: "#121212"`,
+`PWAInstallBanner` montado en `src/App.tsx`, `DynamicManifest` montado y scripts
+externos `public/manifest-boot.js`/`public/register-sw.js` (sin scripts inline,
+compatibles con CSP `script-src 'self'`). El baseline de §1 corresponde a la
+auditoría 2026-11-13 y se conserva como histórico.
 
 ## 1. Auditoría inicial
 
@@ -11,19 +18,20 @@ Alcance editado: `public/manifest.json`, `public/sw.js`,
 | --- | --- | --- |
 | `manifest.json` | `theme_color: #FF6A00` no coincidía con `index.html` (`#121212`) ni con el fondo de la app. | Corregido a `#121212`. |
 | `manifest.json` | Iconos declarados como `"purpose": "any maskable"`. El PNG tiene fondo crema y el logo casi toca los bordes: al recortarlo como maskable se pierde parte del logo. | Se dejó `"any"`; falta un maskable dedicado con safe zone. |
-| `manifest.json` | Faltaban `lang` y `categories`; `start_url` no incluía el identificador de la app cliente. | Agregados `es-AR`, `food/shopping` y `start_url=/?source=pwa&app=cliente`. El `id` no se tocó para no duplicar instalaciones. |
-| `sw.js` | `CACHE_NAME = rapidy-v4` fijo; no había estrategia de versión documentada. | Versión `rapidy-static-v5`, limpieza por prefijo y bump documentado. |
+| `manifest.json` | Faltaban `lang` y `categories`; `start_url` no incluía el identificador de la app cliente. | Agregados `lang: "es-EC"`, `food/shopping` y `start_url=/?source=pwa&app=cliente`. El `id` no se tocó para no duplicar instalaciones. |
+| `sw.js` | `CACHE_NAME = rapidy-v4` fijo; no había estrategia de versión documentada. | Versión actual `rapidy-static-v7` (`CACHE_VERSION='v7'`), limpieza por prefijo y bump documentado. |
 | `sw.js` | Excluía `/api/` y `/events/`, navegación y HTML, pero no JSON, `Authorization`, `Range`, `no-store`, query strings ni manifest/sw. | Todas esas exclusiones agregadas. |
-| `sw.js` | Borraba toda caché del origen que no fuera la actual. | Ahora solo borra `rapidy-*` (incluye la vieja `rapidy-v4`). |
+| `sw.js` | Borraba toda caché del origen que no fuera la actual. | Ahora solo borra `rapidy-*` (incluye versiones viejas como `rapidy-v4`). |
 | `sw.js` | Cacheaba cualquier estático con network-first, sin distinguir assets inmutables. | `/assets/*` (hash de Vite) cache-first; el resto network-first con fallback. |
-| `PWAInstallBanner` | No estaba montado en ninguna ruta; usaba `any`; el dismiss era para siempre. | Componente reescrito; falta montarlo (ver §6). |
+| `PWAInstallBanner` | No estaba montado en ninguna ruta; usaba `any`; el dismiss era para siempre. | Componente reescrito y **montado en `src/App.tsx`**; dismiss 14 días; se oculta en Capacitor nativo y páginas de descarga. |
 | `usePWAInstall` | Hook vacío, sin captura real de `beforeinstallprompt`. | Hook real con evento tipado, instalación, dismiss con vencimiento e iOS. |
 | Iconos | `icon-192.png` y `icon-512.png` existen y miden 192×192 / 512×512. `apple-touch-icon.png` mide 180×180. | Correctos. |
-| Iconos SVG | `icon-192.svg` / `icon-512.svg` son placeholders verdes con una «Q», no el logo Rapidy. | No se referencian; no usar. Pendiente borrarlos/reemplazarlos. |
+| Iconos SVG | `icon-192.svg` / `icon-512.svg` son placeholders verdes con una «Q», no el logo Rapidy. | No se referencian; retirados del árbol. Falta crear maskable dedicado. |
 
 ## 2. Manifest final
 
 - `name`/`short_name`: Rapidy.
+- `lang`: `es-EC`.
 - `id`: `/?app=cliente` (sin cambios, para conservar la identidad de instalaciones existentes).
 - `start_url`: `/?source=pwa&app=cliente`.
 - `scope`: `/` (la SPA vive en la raíz; cubre cliente y backoffice).
@@ -31,6 +39,7 @@ Alcance editado: `public/manifest.json`, `public/sw.js`,
 - `background_color`: `#121212` (splash oscuro, igual que `html/body`).
 - `theme_color`: `#121212` (igual que el `meta theme-color` de `index.html`).
 - Iconos: `icon-192.png` y `icon-512.png` con `purpose: "any"`.
+- `manifest-partners.json` está alineado con `lang: "es-EC"`, `theme_color`/`background_color: "#121212"` y `purpose: "any"`; `start_url: "/login?source=pwa-partners"`.
 
 Decisión de tema: el shell de la app es oscuro (`html`, `body` y `meta theme-color`
 en `#121212`). El naranja `#FF6A00` queda como color de marca/acento, no como
@@ -70,9 +79,9 @@ navegar; el SW solo acelera/offline-iza assets.
 
 ### Versión y actualización
 
-- `CACHE_VERSION = 'v5'`; la caché se llama `rapidy-static-v5`.
+- `CACHE_VERSION = 'v7'`; la caché se llama `rapidy-static-v7`.
 - Al activarse, se borran todas las cachés `rapidy-*` que no sean la actual
-  (esto elimina `rapidy-v4` de instalaciones viejas).
+  (esto elimina versiones viejas de instalaciones previas).
 - `install` hace `skipWaiting()`; `activate` hace `clients.claim()` y avisa a
   las pestañas con `{ type: 'RAPIDY_SW_ACTIVATED', version }`.
 - Se acepta el mensaje `{ type: 'SKIP_WAITING' }` para forzar activación.
@@ -82,7 +91,7 @@ navegar; el SW solo acelera/offline-iza assets.
 **Procedimiento de deploy:**
 
 1. Si cambió `sw.js`, assets públicos no hasheados o la estrategia, subir
-   `CACHE_VERSION` (por ejemplo `v5` → `v6`).
+   `CACHE_VERSION` (por ejemplo `v7` → `v8`).
 2. Servir `/sw.js` con `Cache-Control: no-cache, no-store, must-revalidate`
    (o como mínimo `no-cache`) y sin cachear en CDN. Si el navegador/CDN cachea
    `sw.js`, los clientes no ven la actualización.
@@ -91,8 +100,10 @@ navegar; el SW solo acelera/offline-iza assets.
 4. Recomendar recargar una vez a las pestañas abiertas. No se fuerza
    `window.location.reload()` desde el SW para no interrumpir checkout/chat.
 
-`index.html` registra el SW sin `updateViaCache: 'none'`. Es una mejora
-pendiente en archivo no asignado (§6).
+`index.html` ya no tiene scripts inline: carga `public/manifest-boot.js` y
+`public/register-sw.js`; este último registra con
+`navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })` y llama
+`registration.update()` (ver §6).
 
 ## 4. Install prompt
 
@@ -117,9 +128,10 @@ elimina.
 - iOS: tras 5 s muestra instrucciones («Compartir → Agregar a pantalla de
   inicio»), porque iOS no emite `beforeinstallprompt`.
 - Usa clases `dark:` para el backoffice con tema oscuro.
+- Se oculta en apps nativas Capacitor (`Capacitor.isNativePlatform()`).
 
-Limitación: el componente **no está montado** en `App.tsx`/`main.tsx` (no son
-archivos asignados). Hasta montarlo, no se muestra ningún banner.
+**Estado Fase 4:** el componente ya está montado en `src/App.tsx` (línea 192,
+`<PWAInstallBanner />`), por lo que se muestra según las reglas anteriores.
 
 ## 5. Verificación manual
 
@@ -129,7 +141,7 @@ archivos asignados). Hasta montarlo, no se muestra ningún banner.
    - Iconos 192 y 512 cargan sin error.
 3. DevTools → Application → Service Workers:
    - Activar «Update on reload»; recargar dos veces.
-   - En Cache Storage debe quedar solo `rapidy-static-v5` (o la versión vigente).
+   - En Cache Storage debe quedar solo `rapidy-static-v7` (o la versión vigente).
 4. DevTools → Network, con sesión iniciada:
    - Login, pedidos, productos y SSE: ninguna entrada de `/api` o `/events` en
      Cache Storage.
@@ -146,30 +158,23 @@ archivos asignados). Hasta montarlo, no se muestra ningún banner.
    maskable y por no tener fallback offline de navegación (decisiones
    conscientes).
 
-## 6. Pendientes en archivos no asignados
+## 6. Pendientes y estado Fase 4
 
-No se editaron por regla del brief:
-
-1. `src/App.tsx` o `src/main.tsx`: montar `<PWAInstallBanner />` (import y render
-   global; no dentro de rutas de descarga). Sin esto el banner no se ve.
-2. `index.html`:
-   - Registrar con `navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })`.
-   - Llamar `registration.update()` al volver a primer plano (visibilitychange)
-     para acelerar actualizaciones.
-   - Agregar `<link rel="manifest" href="/manifest.json">` de fallback (hoy se
-     inyecta por JS) y `apple-mobile-web-app-title`.
-   - Evaluar capturar `beforeinstallprompt` inline si se detecta que el evento
-     se pierde antes de cargar el bundle.
-3. `public/manifest-partners.json`: sigue con `theme_color: #FF6A00`, iconos
-   `"any maskable"` y sin `lang`. Alinear a `#121212`, `purpose: "any"` y
-   `lang: "es-AR"`; el `start_url` `/login?source=pwa-partners` es correcto.
-4. Iconos: crear maskable 192/512 con 20 % de safe zone (logo centrado y fondo
-   sólido) y borrar/reemplazar `icon-192.svg` y `icon-512.svg` (placeholders
-   verdes con «Q»). Los PNG actuales son el logo correcto.
-5. Servidor/CDN: header `Cache-Control` específico para `/sw.js` y para
+1. **Resuelto:** `<PWAInstallBanner />` montado en `src/App.tsx:192`.
+2. **Resuelto en `index.html`/`public/register-sw.js`:** scripts externos
+   movidos por CSP; `register-sw.js` registra con `updateViaCache: 'none'` y
+   llama `registration.update()`. Opcional pendiente: `<link rel="manifest">`
+   estático de fallback y `apple-mobile-web-app-title`.
+3. **Resuelto:** `public/manifest-partners.json` alineado a `lang: "es-EC"`,
+   `theme_color`/`background_color: "#121212"` y `purpose: "any"`; `start_url`
+   `/login?source=pwa-partners` correcto.
+4. **Pendiente:** crear iconos maskable 192/512 con 20 % de safe zone (logo
+   centrado y fondo sólido). Los SVG placeholder (`icon-192.svg`/`icon-512.svg`)
+   fueron retirados y no se referencian; los PNG actuales son el logo correcto.
+5. **Pendiente servidor/CDN:** header `Cache-Control` específico para `/sw.js` y
    `/manifest*.json` (`no-cache`). `server/lib/vite.ts` sirve `dist/public` sin
-   headers propios; no se tocó.
-6. `src/components/DynamicManifest.tsx` no está montado; `index.html` ya elige
-   manifest según la ruta. Si se monta, evitar dos links `rel=manifest`
-   duplicados. No es necesario para el cliente, pero sí para cambiar de
-   manifest al navegar dentro del backoffice.
+   headers propios.
+6. **Resuelto:** `DynamicManifest` está montado en `src/App.tsx:189` y actualiza
+   el `href` del manifest por ruta; `public/manifest-boot.js` inyecta el inicial
+   antes del bundle y `register-sw.js` se carga al final de `index.html`.
+   Verificar en DevTools que no queden dos `link[rel=manifest]`.

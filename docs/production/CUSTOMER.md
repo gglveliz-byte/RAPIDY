@@ -1,10 +1,10 @@
 # Cliente — E2E de producción
 
-**Estado:** implementado. Journey navegador verificado **35/35 PASS** en local
-con el resto del flujo real; el paso OTP se validó con un código de desarrollo
-inyectado porque el servidor local tiene NeuroChat real y no expone `devCode`.
-La corrida de aceptación contra staging/producción debe usar `E2E_OTP_CODE` o la
-entrada interactiva.
+**Estado:** implementado. Journey navegador verificado **35/35 PASS** en Fase 3
+sobre servidor + BD aislada local; el paso OTP se validó con un código de
+desarrollo inyectado porque el servidor local tiene NeuroChat real y no expone
+`devCode`. La corrida de aceptación contra staging/producción queda pendiente y
+debe usar `E2E_OTP_CODE` o la entrada interactiva.
 **Script:** `scripts/production-customer-smoke.mjs`  
 **Alcance:** login OTP, home, búsqueda, tienda, carrito, quote, checkout,
 creación de pedido, tracking, chat, cancelación, perfil y logout, con navegador
@@ -51,9 +51,8 @@ se validan aparte por su indicador visible de conexión.
    o usa `E2E_PRODUCT_ID`.
 5. `app_settings.delivery_fee` y `app_settings.min_order_amount` válidos. La
    comisión se compara con `commerces.commission_rate`.
-6. Dependencias: `dotenv`, `pg`, `playwright-core` y Chromium/Chrome. Si falta
-   `playwright-core`, instalarlo con `npm i -D playwright-core` (implica tocar
-   `package.json`, archivo no asignado a este frente). `CHROME_PATH` permite
+6. Dependencias: `dotenv`, `pg`, `playwright-core` (ya declarado en
+   `devDependencies` de `package.json`) y Chromium/Chrome. `CHROME_PATH` permite
    apuntar a un ejecutable concreto.
 7. Para host remoto, autorización explícita:
    `E2E_CUSTOMER_ALLOW_WRITES=1`. Sin ella el script no escribe nada.
@@ -184,5 +183,5 @@ Se aprueba solo si:
   conviene añadir allí `E2E_CUSTOMER_PHONE`, `E2E_CUSTOMER_ALLOW_WRITES`,
   `E2E_PRODUCT_ID`, `E2E_DELIVERY_ADDRESS`, `E2E_MAX_QTY` y
   `E2E_CUSTOMER_SCREENSHOTS`.
-- El script usa `playwright-core`, que hoy no figura en `package.json`; se
-  mantiene la misma dependencia que los smoke tests existentes.
+- El script usa `playwright-core`, declarado en `devDependencies` de
+  `package.json`; no requiere instalación aparte.

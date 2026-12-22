@@ -26,7 +26,7 @@
  */
 
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Mail, Lock, ArrowLeft, Shield, Briefcase, Eye, EyeOff } from "lucide-react";
 import PhoneInput from "@/components/PhoneInput";
 import RapidyCanvas from "@/components/RapidyCanvas";
@@ -250,6 +250,8 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  aria-pressed={showPassword}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -281,6 +283,11 @@ export default function Login() {
             ¿Eres cliente?{" "}
             <span className="text-[#FF6A00] font-semibold underline ml-1">Iniciar sesión como cliente</span>
           </button>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-zinc-400">
+            <Link to="/terminos-y-condiciones" className="hover:text-white hover:underline">Términos</Link>
+            <Link to="/politica-de-privacidad" className="hover:text-white hover:underline">Privacidad</Link>
+            <Link to="/legal" className="hover:text-white hover:underline">Centro legal</Link>
+          </div>
         </div>
 
       </div>

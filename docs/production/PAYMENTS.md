@@ -6,6 +6,11 @@
 repartidor, earning de entrega, liquidación por comercio/repartidor, reportes de
 ventas/comisiones y aprobación/rechazo manual de transferencias.
 
+> **Actualizado 2026-12-22 (Fase 4):** §5.3–§5.9 quedan marcados como
+> históricos (no son backlog vigente); §5.1 y §5.2 reflejan el comportamiento
+> verificado en Fase 3. Estado operativo vigente en
+> [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md).
+
 > Este frente **no modificó código de pagos**. Los hallazgos de abajo quedan
 > documentados con `archivo:línea`; no se corrigieron para no invadir otro frente.
 
@@ -130,9 +135,9 @@ hay otros pedidos entregados en paralelo durante la corrida.
 10. Limpieza: pedidos, cliente, OTP, driver y tasas originales se restauran en
     `finally`; también se barren pedidos con el marcador `SMOKE_FINANCE_%`.
 
-### 2.4 Resultado de referencia (histórico — re-ejecutar tras auditoría)
+### 2.4 Resultado de referencia (histórico — verificado en Fase 3)
 
-La última ejecución documentada antes de la auditoría del 2026-12-21 fue:
+La última ejecución documentada **antes** de la auditoría del 2026-12-21 fue:
 
 ```text
 RESULT 42/43 PASS — 2 WARN
@@ -143,10 +148,13 @@ WARN Un pago ya aprobado puede rechazarse después (sin canTransition)
 
 Ese `FAIL` respondía a una expectativa antigua: el comportamiento actual (skill
 admin y `scripts/production-finance-smoke.mjs`) exige que `admin.orderDetail`
-incluya el comprobante para validar transferencias, mientras `admin.orders` y
-los reportes no lo exponen. Los `WARN` de cancelación/transición de pago fueron
-atacados por S2 en la auditoría; queda pendiente re-ejecutar el smoke contra
-servidor y BD de prueba para confirmar el resultado final.
+incluya el comprobante bajo demanda para validar transferencias (solo con sesión
+admin), mientras `admin.orders` (listado) y los reportes no lo exponen. Los
+`WARN` de cancelación/transición de pago fueron atacados por S2 en la auditoría.
+
+**Verificación Fase 3 (2026-12-22):** `node scripts/production-finance-smoke.mjs`
+contra la BD aislada `rapidy_finance_qa` → **45/45 PASS** (ver
+`docs/audit/MEGA_AUDIT_LIVE.md`). No ejecutar contra producción.
 
 ### 2.5 Limpieza manual de emergencia
 
@@ -323,8 +331,9 @@ Reglas:
   recalcula con la tasa **actual** (`server/admin/settings-router.ts:242-264`,
   `:486-537`). Esto puede distorsionar historia antigua. Para pedidos nuevos el
   snapshot siempre existe; no borrar `order_commerce_status`.
-- Los reportes no deben incluir `payment_receipt`; hoy `getReports` no lo
-  selecciona. El detalle admin sí lo filtra (bug §5.1).
+- Los reportes y listados no incluyen `payment_receipt`; `admin.orderDetail` sí
+  lo incluye bajo demanda para validar la transferencia (solo sesión admin,
+  ver §5.1). Cliente, comercio, driver y exportaciones no lo exponen.
 
 ---
 
@@ -347,11 +356,17 @@ acceso al detalle restringido a admins y no exportar comprobantes.
 
 `server/admin/orders-router.ts` ahora valida transiciones con
 `canTransition("admin")`, exige motivo en `payment_rejected`, exige comprobante
-para aprobar transferencias y bloquea saltos de estado. Pendiente re-ejecutar
-`scripts/production-finance-smoke.mjs` contra servidor/BD de prueba para
-confirmar el resultado final.
+para aprobar transferencias y bloquea saltos de estado. **Verificado en Fase 3:**
+`scripts/production-finance-smoke.mjs` 45/45 PASS.
 
-### 5.3 Media — La asignación por `order.updateStatus` no congela la comisión
+> **§5.3–§5.9 — HISTÓRICOS (auditoría 2026-11-13).** No son backlog vigente.
+> Varios fueron corregidos en S2 (2026-12-21/22) y el smoke de Fase 3 quedó
+> 45/45 PASS; las limitaciones de producto que sigan vigentes (p. ej. ausencia
+> de modelo de reembolsos) se rigen por el código actual y
+> [`docs/audit/VERDAD_EN_VIVO.md`](../audit/VERDAD_EN_VIVO.md). No usar esta
+> lista como checklist de lanzamiento.
+
+### 5.3 Histórico — Media — La asignación por `order.updateStatus` no congela la comisión
 
 El camino usado por el smoke (`admin.assignDriver`) sí guarda
 `driverCommissionRate` (`server/admin/orders-router.ts:769-777`), y el driver al
@@ -363,7 +378,7 @@ actual del driver (`:912-914`). **Riesgo:** si se usa ese endpoint para asignar,
 la comisión no queda congelada. **Acción:** persistir el snapshot también en ese
 camino o bloquear la asignación fuera de `admin.assignDriver`.
 
-### 5.4 Media — La cancelación admin no guarda motivo/autor en `orders`
+### 5.4 Histórico — Media — La cancelación admin no guarda motivo/autor en `orders`
 
 `server/admin/orders-router.ts:573-588` actualiza estado, entrega, driver y
 checklist, pero no `cancellationReason` ni `cancelledBy`. El motivo solo queda en
@@ -372,7 +387,7 @@ checklist, pero no `cancellationReason` ni `cancelledBy`. El motivo solo queda e
 null. **Acción:** setear ambos campos cuando `status === "cancelled"`, igual que
 el camino merchant (`server/order-router.ts:321-335`).
 
-### 5.5 Media — Las liquidaciones no tienen historial de auditoría
+### 5.5 Histórico — Media — Las liquidaciones no tienen historial de auditoría
 
 `server/admin/orders-router.ts:249-334` (comercio) y `:336-363` (driver) solo
 actualizan flags/timestamps y emiten SSE. No insertan en `order_status_history`
@@ -380,7 +395,7 @@ ni en una tabla de auditoría. **Riesgo:** no se sabe quién liquidó, cuándo n
 qué evidencia. **Acción:** registrar `settled_by`, `settled_at` y referencia en
 una tabla append-only; mientras tanto, llevar planilla externa firmada.
 
-### 5.6 Media — Reenvío de comprobante no sincroniza el estado por comercio
+### 5.6 Histórico — Media — Reenvío de comprobante no sincroniza el estado por comercio
 
 `server/order-router.ts:1144-1161` actualiza `orders.status` a `pending_payment`
 pero no `order_commerce_status.status`, que queda en `payment_rejected` hasta la
@@ -389,7 +404,7 @@ siguiente transición admin. El override global de `getCommerceOrderStatus`
 directa puede ver estados inconsistentes. **Acción:** llamar
 `syncAllCommerceStatuses(tx, orderId, "pending_payment")` dentro de la transacción.
 
-### 5.7 Media — No hay modelo de reembolsos ni límites automáticos
+### 5.7 Histórico — Media — No hay modelo de reembolsos ni límites automáticos
 
 `db/schema.ts:182-215` no tiene tabla/campos de reembolso; `orders.status` no
 tiene estado `refunded`. Los reembolsos manuales no reducen reportes de ventas.
@@ -398,7 +413,7 @@ solo el límite de tamaño del string. **Riesgo:** fraude, descuadre contable y
 reembolsos no reflejados. **Acción:** diseñar migración de `refunds`/`payments` y
 controles de límite en servidor antes de escalar.
 
-### 5.8 Baja/Media — Reportes legacy recalculan con tasa actual
+### 5.8 Histórico — Baja/Media — Reportes legacy recalculan con tasa actual
 
 Si un pedido antiguo no tiene `order_commerce_status.commission_amount`, los
 reportes usan la tasa actual (`server/admin/settings-router.ts:242-264` y
@@ -407,7 +422,7 @@ incluyó pedidos legacy. Los pedidos nuevos no tienen este problema. **Acción:*
 backfill de snapshots para pedidos históricos o marcar explícitamente las filas
 legacy como estimadas.
 
-### 5.9 Control — Cualquier admin puede aprobar y liquidar
+### 5.9 Histórico — Control — Cualquier admin puede aprobar y liquidar
 
 `server/middleware.ts:25-36` solo exige rol admin; no hay permisos por acción ni
 segundo aprobador. El control de doble aprobación de §3.2 es manual. **Acción:**
@@ -418,8 +433,9 @@ cumplimiento.
 
 ## 6. Checklist antes de go-live
 
-- [ ] Corregir §5.1 (fuga de comprobante) y volver a ejecutar el smoke hasta
-      `43/43 PASS`.
+- [x] Verificado en Fase 3 (45/45 PASS): `admin.orderDetail` incluye
+      `paymentReceipt` bajo demanda solo para admin; `admin.orders`, reportes y
+      exportaciones no lo exponen.
 - [ ] Definir y documentar umbrales de doble aprobación (§3.2/§3.4).
 - [ ] Asignar responsables diarios de conciliación por comercio y repartidor.
 - [ ] Verificar que `bank_transfer_info` en admin settings sea la cuenta oficial.

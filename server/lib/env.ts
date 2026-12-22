@@ -157,6 +157,15 @@ const neurochatTimeoutMs = parseInteger("NEUROCHAT_TIMEOUT_MS", 8_000, 2_000, 20
 const otpLength = parseInteger("OTP_LENGTH", 6, 4, 8);
 const otpExpiryMinutes = parseInteger("OTP_EXPIRY_MINUTES", 5, 1, 30);
 const otpDevFallbackFlag = parseBoolean("OTP_DEV_FALLBACK", false);
+const legalDataKey = read("RAPIDY_LEGAL_DATA_KEY").trim();
+const partnerDataKey = read("RAPIDY_PARTNER_DATA_KEY").trim();
+
+function validateOptionalDataKey(name: string, value: string): void {
+  if (!value) return;
+  if (!/^[a-fA-F0-9]{64}$/.test(value) || new Set(value).size < 8 || value === appSecret) {
+    problems.push(`${name} debe ser una clave estable e independiente de 32 bytes en hexadecimal`);
+  }
+}
 
 // ── Validación de producción ─────────────────────────────────────────────────
 
@@ -205,6 +214,8 @@ if (isProduction) {
 
 validateDatabaseUrl(databaseUrl);
 validateNeurochatUrl(neurochatBaseUrl);
+validateOptionalDataKey("RAPIDY_LEGAL_DATA_KEY", legalDataKey);
+validateOptionalDataKey("RAPIDY_PARTNER_DATA_KEY", partnerDataKey);
 
 if (problems.length > 0) {
   throw new Error(
@@ -249,4 +260,6 @@ export const env = {
   otpLength,
   otpExpiryMinutes,
   otpDevFallback,
+  legalDataKey,
+  partnerDataKey,
 };

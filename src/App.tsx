@@ -78,8 +78,8 @@ function LegacyCommerceRedirect() {
 
 function LoadingFallback() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0A0A0D]">
-      <Loader2 className="h-8 w-8 animate-spin text-[#FF6A00]" />
+    <div className="min-h-screen flex items-center justify-center bg-[#F7F7FA] dark:bg-[#0A0A0D]">
+      <Loader2 className="h-8 w-8 animate-spin text-brand" />
     </div>
   )
 }
@@ -104,7 +104,7 @@ function SessionRefresh() {
 }
 
 import { useLocation } from 'react-router'
-import { AnimatePresence } from 'framer-motion'
+import { AnimatePresence, MotionConfig } from 'framer-motion'
 import { PageTransition } from '@/components/PageTransition'
 
 function AnimatedRoutes() {
@@ -185,11 +185,13 @@ function AnimatedRoutes() {
 
 export default function App() {
   return (
-    <Suspense fallback={<LoadingFallback />}>
-      <DynamicManifest />
-      <SessionRefresh />
-      <AnimatedRoutes />
-      <PWAInstallBanner />
-    </Suspense>
+    <MotionConfig reducedMotion="user">
+      <Suspense fallback={<LoadingFallback />}>
+        <DynamicManifest />
+        <SessionRefresh />
+        <AnimatedRoutes />
+        <PWAInstallBanner />
+      </Suspense>
+    </MotionConfig>
   )
 }

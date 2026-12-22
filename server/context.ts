@@ -199,7 +199,7 @@ export async function createContext(
     ctx.driver = await getDriverFromCookie(opts.req.headers, opts.resHeaders) ?? undefined;
     ctx.merchant = await getMerchantFromCookie(opts.req.headers, opts.resHeaders) ?? undefined;
   } catch (err) {
-    console.warn("[context] No se pudo resolver la sesión:", (err as Error)?.message);
+    console.warn("[context] No se pudo resolver la sesión:", (err as Error)?.name ?? "unknown");
   }
   return ctx;
 }

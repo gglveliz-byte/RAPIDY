@@ -1,5 +1,7 @@
 # 📋 Resumen General del Sistema QuickGo
 
+> **HISTÓRICO / desactualizado.** Este resumen usa el nombre y el modelo de negocio iniciales (“QuickGo”, color verde, comisión de servicio, Google Maps); el sistema actual es RAPIDY con la arquitectura y reglas descritas en [`docs/audit/VERDAD_EN_VIVO.md`](docs/audit/VERDAD_EN_VIVO.md) y [`docs/production/`](docs/production/). Se conserva el contenido sin borrar.
+
 ## 🎯 ¿Qué es este sistema?
 Plataforma de delivery multi-comercio que conecta a 4 tipos de usuarios dentro de una misma ciudad, funcionando como un "centro comercial virtual" con entrega a domicilio.
 

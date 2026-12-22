@@ -21,6 +21,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef, createContext, useContext, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import superjson, { type SuperJSONResult } from "superjson";
 import {
@@ -77,6 +78,19 @@ function persistStoredCustomer(customer: CustomerSession | null) {
   } catch (error) { reportNonFatal("customer localStorage", error); }
 }
 
+const CHAT_DRAFT_PREFIX = "rapidy:chat-draft:";
+
+function clearChatDrafts() {
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(CHAT_DRAFT_PREFIX)) keys.push(key);
+    }
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch (error) { reportNonFatal("customer chat drafts cleanup", error); }
+}
+
 const CustomerSessionContext = createContext<{
   customer: CustomerSession | null;
   login: (customer: CustomerSession) => void;
@@ -94,12 +108,17 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
 
   const clearLocalSession = useCallback(() => {
     customerRef.current = null;
-    setCustomer(null);
+    // Desmonta/deshabilita observadores antes de vaciar la caché de queries:
+    // si se limpia con el observer aún activo, react-query puede refetch-ear
+    // datos privados con la cookie ya revocada y registrar un 401.
+    flushSync(() => setCustomer(null));
     invalidateCustomerAuthCache();
     persistStoredCustomer(null);
+    clearChatDrafts();
     // Solo el rol cliente reacciona a este evento. Un logout de cliente no
     // debe cerrar la sesión del negocio ni vaciar su caché de React Query.
     window.dispatchEvent(new CustomEvent("rapidy:logout", { detail: { role: "customer" } }));
+    void queryClient.cancelQueries();
     queryClient.clear();
   }, [queryClient]);
 
@@ -112,6 +131,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
       setCustomer(null);
       invalidateCustomerAuthCache();
       persistStoredCustomer(null);
+      clearChatDrafts();
       queryClient.clear();
     };
     const onStorage = (event: StorageEvent) => {
@@ -120,6 +140,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
         customerRef.current = null;
         setCustomer(null);
         invalidateCustomerAuthCache();
+        clearChatDrafts();
         queryClient.clear();
         return;
       }
@@ -138,6 +159,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
         customerRef.current = null;
         setCustomer(null);
         invalidateCustomerAuthCache();
+        clearChatDrafts();
         queryClient.clear();
       }
     };
@@ -170,6 +192,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
           customerRef.current = null;
           setCustomer(null);
           persistStoredCustomer(null);
+          clearChatDrafts();
         }
       })
       .catch(() => { /* fallo de red: no borrar sesión ni carrito */ });

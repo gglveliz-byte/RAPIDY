@@ -9,3 +9,12 @@ export function safeImage(src: string | null | undefined, fallbackType: keyof ty
   if (src.includes("picsum.photos")) return FALLBACKS[fallbackType];
   return src;
 }
+
+/**
+ * Valor seguro para `style={{ backgroundImage }}`: entrecomilla la URL y
+ * codifica comillas/backslashes/saltos para impedir escape del `url(...)`.
+ */
+export function imageBackground(src: string | null | undefined, fallbackType: keyof typeof FALLBACKS = "product"): string {
+  const url = safeImage(src, fallbackType).replace(/["\\\r\n]/g, (char) => encodeURIComponent(char));
+  return `url("${url}")`;
+}

@@ -98,9 +98,11 @@ export function HomeHeader({
         {/* Right Half: ThemeToggle + Rapidy Official Identity */}
         <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle size="sm" />
-          <div
+          <button
+            type="button"
             className="flex items-center gap-2 select-none text-right cursor-pointer group"
             onClick={() => navigate("/home")}
+            aria-label="Rapidy, ir al inicio"
           >
             <div className="flex flex-col items-end">
               <div className="text-base sm:text-lg font-black tracking-tight leading-none text-zinc-900 dark:text-white flex items-baseline">
@@ -118,13 +120,13 @@ export function HomeHeader({
                 className="w-8 h-8 rounded-full object-cover shadow-[0_0_14px_rgba(255,106,0,0.5)] ring-2 ring-brand/40 group-hover:scale-105 transition-transform shrink-0"
               />
             </div>
-          </div>
+          </button>
         </div>
       </div>
 
       {/* Row 2: Full-width Floating Search Bar */}
       <div className="relative z-10">
-        <div className="relative flex items-center h-10 sm:h-11 bg-zinc-100/90 dark:bg-[#1A1A1E] border border-zinc-200/80 dark:border-white/10 rounded-full shadow-[0_4px_16px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)] px-3.5 gap-2 transition-all focus-within:ring-2 focus-within:ring-brand focus-within:bg-white dark:focus-within:bg-[#1A1A1E]">
+        <div className="relative flex items-center h-10 sm:h-11 bg-zinc-100/90 dark:bg-[#1A1A1E] border border-zinc-200/80 dark:border-white/10 rounded-full shadow-[0_4px_16px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)] pl-3.5 pr-1 gap-2 transition-all focus-within:ring-2 focus-within:ring-brand focus-within:bg-white dark:focus-within:bg-[#1A1A1E]">
           <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-400 shrink-0" />
           <input
             type="text"
@@ -132,12 +134,15 @@ export function HomeHeader({
             onChange={(e) => onSearchChange(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSearchSubmit()}
             placeholder="Buscar en Rapidy..."
-            className="flex-1 text-xs sm:text-sm text-zinc-900 dark:text-white bg-transparent outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-500 font-medium"
+            aria-label="Buscar en Rapidy"
+            className="flex-1 min-w-0 text-xs sm:text-sm text-zinc-900 dark:text-white bg-transparent outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-500 font-medium"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => onSearchChange("")}
-              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 text-xs font-bold w-4 h-4 flex items-center justify-center rounded-full bg-zinc-200 dark:bg-white/10 cursor-pointer"
+              aria-label="Limpiar búsqueda"
+              className="text-zinc-500 hover:text-zinc-800 dark:text-zinc-300 dark:hover:text-white text-base font-bold h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-full bg-zinc-200 dark:bg-white/10 cursor-pointer shrink-0"
             >
               ×
             </button>

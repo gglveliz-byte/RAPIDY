@@ -29,6 +29,7 @@ img-src 'self' data: blob:
   https://picsum.photos https://fastly.picsum.photos
   https://upload.wikimedia.org https://unpkg.com https://*.supabase.co;
 font-src 'self' data: https://fonts.gstatic.com;
+media-src 'self' blob:;
 connect-src 'self' https://*.supabase.co wss://*.supabase.co
   https://nominatim.openstreetmap.org;
 worker-src 'self' blob:;
@@ -43,6 +44,11 @@ base-uri 'self'; form-action 'self';
   y queda solo `script-src 'self'` (tanto en `server/boot.ts` como en
   `vercel.json`). `style-src` mantiene `'unsafe-inline'` por los estilos
   dinámicos de React/Tailwind.
+- `media-src 'self' blob:` está presente en `server/boot.ts` y en `vercel.json`
+  (audio/grabaciones de chat y adjuntos blob).
+- **Vercel:** `vercel.json` define el bloque `headers` con las mismas cabeceras
+  de seguridad (HSTS, CSP con `media-src`, XFO, nosniff y Referrer-Policy) para
+  todas las rutas. `X-Request-Id` solo lo añade `server/boot.ts` a `/api/*`.
 - OSM: las teselas se piden a `*.tile.openstreetmap.org` y se muestran como
   imagen; Nominatim solo en `connect-src`. No se abre `https:` completo.
 - `img-src` es una allowlist. Si un comercio pega una URL de imagen de un host
@@ -109,10 +115,12 @@ Cookies: `quickgo_token`/`refresh_token` (cliente),
   navegador la rechaza (falla cerrado). Configurar TLS y `X-Forwarded-Proto`.
 - El dominio debe servirse por HTTPS; el HTTP solo se tolera en loopback para
   smoke tests locales.
-- Las funciones de borrado de admin/driver/merchant viven en
-  `server/*-auth.ts` (no asignados) y emiten `Max-Age=0` sin `Secure/SameSite`.
-  No impide borrar la cookie, pero conviene homologarlas a
-  `getSessionCookieOptions` en otro frente.
+- Las funciones de borrado de los cuatro módulos (`clearCustomerCookies`,
+  `clearDriverCookies`, `clearMerchantCookie`, `clearAdminCookie` y
+  `clearAdminRefreshCookie`) usan `serializeSessionCookie` con
+  `getSessionCookieOptions` y `Max-Age=0`: emiten `HttpOnly`, `SameSite=Lax`,
+  `Path=/` y `Secure` en producción salvo loopback. Homologado en la auditoría
+  S2-04 (`server/lib/cookies.ts` y los cuatro `*-auth.ts`).
 - No se guardan tokens en `localStorage`; la sesión va por cookie HttpOnly.
 
 ## 5. Límite de body
@@ -171,8 +179,9 @@ Es liveness, no readiness: no usarlo para decidir si la DB está lista.
 7. Probar SSE de pedido, comercio, driver y admin (deben seguir abiertos y
    autenticados; el guardia CSRF no aplica a GET).
 8. Verificar mapas: teselas OSM, geocodificación Nominatim y logos/imágenes.
-9. Confirmar CSP en la respuesta HTML real (no solo en `/api`); si se despliega
-   en Vercel, aplicar el bloque `headers` pendiente.
+9. Confirmar CSP y cabeceras en la respuesta HTML real (no solo en `/api`); en
+   Vercel `vercel.json` ya aplica el bloque `headers` (mantenerlo alineado con
+   `server/boot.ts`).
 10. Activar rate limiting de borde para `/api/trpc` y `/api/events/*`; revisar
     límites de OTP/login con tráfico real.
 11. Revisar logs: sin tokens, cookies, passwords, códigos OTP ni datos de pago.

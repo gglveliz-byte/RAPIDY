@@ -32,7 +32,7 @@ import CommerceLayout from "@/components/CommerceLayout";
 import { safeImage } from "@/lib/imageUtils";
 import { getCommerceOrderStatus, getOrderStatusMeta } from "@contracts/orderStatus";
 
-const ACTIVE_STATUSES = ["received", "accepted", "preparing", "ready_for_pickup"];
+const ACTIVE_STATUSES = ["received", "accepted", "preparing"];
 
 function visibleStatus(order: any): string {
   return getCommerceOrderStatus(order.status, order.myCommerceStatus);
@@ -137,7 +137,7 @@ export default function CommerceDashboard() {
   const todayDeliveredOrders = (orders || []).filter(
     (order: any) =>
       order.status === "delivered" &&
-      guayaquilKey(order.deliveredAt ?? order.createdAt ?? new Date()) === todayKey,
+      guayaquilKey(order.deliveredAt ?? order.updatedAt ?? order.createdAt ?? new Date()) === todayKey,
   );
   const todaySales = (stats?.dailySales ?? []).find((day: any) => day.date === todayKey)?.sales ?? 0;
 
@@ -168,7 +168,7 @@ export default function CommerceDashboard() {
         }));
 
   const handleToggleStore = async () => {
-    if (!commerceId || !isActive) return;
+    if (!commerceId || !isActive || togglingStatus) return;
     setTogglingStatus(true);
     try {
       await toggleCommerceStatus.mutateAsync();
@@ -332,7 +332,7 @@ export default function CommerceDashboard() {
                   {pendingCount > 0 ? "Pedidos en vivo" : "Últimos pedidos"}
                 </h2>
                 <p className="text-[10.5px] text-zinc-400 dark:text-zinc-500">
-                  {pendingCount > 0 ? "Requieren preparación o retiro" : "Sin pedidos pendientes ahora"}
+                  {pendingCount > 0 ? "Requieren preparación en cocina" : "Sin pedidos pendientes ahora"}
                 </p>
               </div>
               <button

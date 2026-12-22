@@ -125,11 +125,18 @@ export function HomePromoBanner() {
             </motion.div>
           </AnimatePresence>
 
-          <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-black/30 backdrop-blur-md text-xs font-bold text-white group-hover:bg-black/45 transition-all shadow-xs">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              handleActionClick();
+            }}
+            className="mt-3 inline-flex min-h-11 items-center gap-2 px-3.5 py-1.5 rounded-xl bg-black/30 backdrop-blur-md text-xs font-bold text-white hover:bg-black/45 transition-all shadow-xs cursor-pointer"
+          >
             <span>Pedir ahora</span>
             <span className="font-black text-yellow-300">${currentProduct.price}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-          </div>
+          </button>
         </div>
 
         {/* Lado Derecho: Producto con Insignia de Ranking Dinámico (TOP 1, 2, 3...) */}

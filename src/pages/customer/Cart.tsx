@@ -39,11 +39,8 @@ import { CartAddressModal } from "./components/CartAddressModal";
 import { CustomerBottomNav } from "@/components/CustomerBottomNav";
 import type { DeliveryLocation } from "@contracts/deliveryLocation";
 import { ThemeToggle } from "@/components/ThemeToggle";
-
-function createIdempotencyKey() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-}
+import { imageBackground } from "@/lib/imageUtils";
+import { createIdempotencyKey } from "@/lib/idempotency";
 
 export default function Cart() {
   const navigate = useNavigate();
@@ -78,6 +75,7 @@ export default function Cart() {
   const total = quote.data?.total ?? (deliveryFee === null ? null : subtotal + deliveryFee);
   const quoteIssues: string[] = quote.data?.issues ?? [];
   const quoteError = quote.data?.zoneError || quote.error?.message || "";
+  const quoteUnavailable = Boolean(quoteError);
   const quoteChanged = items.some((item) => {
     const line: any = quoteLineMap.get(item.productId);
     if (!line) return false;
@@ -172,6 +170,10 @@ export default function Cart() {
     if (items.length === 0) return;
     if (hasBlockingIssues) {
       setCheckoutError(quoteIssues[0] || "Revisa los productos del carrito antes de continuar.");
+      return;
+    }
+    if (quoteUnavailable) {
+      setCheckoutError(quoteError || "No pudimos validar el precio final. Reintenta la cotización.");
       return;
     }
 
@@ -334,8 +336,16 @@ export default function Cart() {
         )}
 
         {quoteError && (
-          <div role="alert" className="p-3 bg-rose-50 dark:bg-rose-950/40 rounded-2xl border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
-            No pudimos validar el precio final: {quoteError}. Revisa tu conexión antes de ordenar.
+          <div role="alert" className="p-3 bg-rose-50 dark:bg-rose-950/40 rounded-2xl border border-rose-200 dark:border-rose-900/50 flex items-start justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+            <span className="min-w-0 flex-1">No pudimos validar el precio final: {quoteError}. Revisa tu conexión antes de ordenar.</span>
+            <button
+              type="button"
+              onClick={() => void quote.refetch()}
+              disabled={quote.loading}
+              className="shrink-0 font-bold underline disabled:opacity-50"
+            >
+              Reintentar
+            </button>
           </div>
         )}
 
@@ -361,7 +371,7 @@ export default function Cart() {
                   <div key={item.productId} className="p-3.5 flex gap-3">
                     <div
                       className="w-16 h-16 rounded-xl bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center shrink-0 border border-zinc-100 dark:border-white/10 shadow-xs"
-                      style={{ backgroundImage: `url(${line?.image ?? item.image})` }}
+                      style={{ backgroundImage: imageBackground(line?.image ?? item.image, "product") }}
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between">
@@ -468,7 +478,7 @@ export default function Cart() {
       <div className="fixed bottom-[calc(74px+env(safe-area-inset-bottom,0px))] left-3 right-3 max-w-[440px] mx-auto z-40">
         <button
           onClick={handleCheckout}
-          disabled={loading || hasBlockingIssues || quote.loading}
+          disabled={loading || hasBlockingIssues || quote.loading || quoteUnavailable}
           className="w-full min-h-[52px] h-14 bg-brand hover:bg-brand-strong text-white font-bold text-sm rounded-2xl shadow-[0_6px_20px_rgba(255,106,0,0.35)] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer flex items-center justify-between px-5"
         >
           <span>
@@ -476,6 +486,8 @@ export default function Cart() {
               ? "Procesando..."
               : quote.loading
               ? "Validando precios..."
+              : quoteUnavailable
+              ? "No se pudo cotizar"
               : hasBlockingIssues
               ? "Revisa el carrito"
               : "Continuar con la entrega"}
@@ -514,7 +526,7 @@ export default function Cart() {
         onFileChange={handleFileChange}
         loading={loading}
         error={checkoutError}
-        canConfirm={!loading && !hasBlockingIssues && !quote.loading && (!needsPin || (!!activePin && total !== null && !quoteError)) && !!getDeliveryAddress().trim() && !(paymentMethod === "transfer" && (!paymentReceipt || !settings.bank_transfer_info?.trim()))}
+        canConfirm={!loading && !hasBlockingIssues && !quote.loading && !quoteUnavailable && (!needsPin || (!!activePin && total !== null && !quoteError)) && !!getDeliveryAddress().trim() && !(paymentMethod === "transfer" && (!paymentReceipt || !settings.bank_transfer_info?.trim()))}
         onConfirmOrder={confirmOrder}
       />
 

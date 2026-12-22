@@ -133,7 +133,7 @@ export default function LegalHub() {
   ];
 
   return (
-    <div className="mobile-container max-w-2xl mx-auto bg-[#F7F7FA] min-h-screen pb-16 selection:bg-[#FF6A00]/20 selection:text-[#0E0E12]">
+    <div className="mobile-container max-w-2xl mx-auto bg-[#F7F7FA] dark:bg-[#0A0A0D] min-h-screen pb-16 selection:bg-[#FF6A00]/20 selection:text-[#0E0E12]">
       {/* Cabecera fija Dark Velvet (#0E0E12) con border-white/10 y botón volver */}
       <header className="sticky top-0 z-50 bg-[#0E0E12] border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-xl">
         <button
@@ -171,23 +171,23 @@ export default function LegalHub() {
       {/* Contenedor Principal Superpuesto */}
       <main className="px-4 -mt-4 space-y-4">
         {/* Tarjeta 1: Manifiesto de Intermediación Tecnológica */}
-        <section className="bg-white rounded-3xl p-4 sm:p-5 border border-zinc-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+        <section className="bg-white dark:bg-[#16161B] rounded-3xl p-4 sm:p-5 border border-zinc-100 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#FF6A00]/10 border border-[#FF6A00]/20 flex items-center justify-center text-[#FF6A00] shrink-0 mt-0.5">
               <Building2 className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-xs font-black uppercase tracking-wider text-zinc-900 flex items-center gap-1.5">
+              <h2 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
                 Plataforma de Intermediación Tecnológica
               </h2>
-              <p className="text-xs text-zinc-600 leading-relaxed">
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
                 En <strong>Rapidy</strong> operamos en la <strong>República del Ecuador 🇪🇨</strong> como una plataforma neutral de intermediación digital que conecta a clientes con establecimientos comerciales y repartidores independientes, con cobertura según las zonas habilitadas en la aplicación.
               </p>
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                Titular: <strong className="text-zinc-700">{COMPANY_LEGAL_NAME}</strong> • RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}.
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                Titular: <strong className="text-zinc-700 dark:text-zinc-200">{COMPANY_LEGAL_NAME}</strong> • RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}.
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded-lg">
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 px-2 py-0.5 rounded-lg">
                   <MapPin className="w-3 h-3 text-[#FF6A00]" /> Cobertura según zonas activas
                 </span>
                 <span className="text-[10px] font-bold bg-[#FF6A00]/10 text-[#FF6A00] px-2 py-0.5 rounded-lg border border-[#FF6A00]/20">
@@ -204,7 +204,7 @@ export default function LegalHub() {
         {/* Sección: Los 6 Pilares de Protección Legal */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-xs font-black uppercase tracking-wider text-zinc-500">
+            <h2 className="text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Pilares de Protección Legal (6)
             </h2>
             <span className="text-[10px] font-bold text-zinc-400">Normativa 2026</span>
@@ -217,7 +217,7 @@ export default function LegalHub() {
                 <button
                   key={doc.id}
                   onClick={() => navigate(doc.path)}
-                  className="w-full bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 border border-zinc-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between text-left hover:border-[#FF6A00]/40 hover:shadow-md transition-all active:scale-[0.99] group cursor-pointer"
+                  className="w-full bg-white dark:bg-[#16161B] rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 border border-zinc-100 dark:border-white/10 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between text-left hover:border-[#FF6A00]/40 hover:shadow-md transition-all active:scale-[0.99] group cursor-pointer"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl sm:rounded-2xl bg-[#FF6A00]/10 border border-[#FF6A00]/20 text-[#FF6A00] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#FF6A00] group-hover:text-white transition-colors">
@@ -225,14 +225,14 @@ export default function LegalHub() {
                     </div>
                     <div className="min-w-0 pr-1">
                       <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                        <span className="text-xs sm:text-sm font-bold text-zinc-900 group-hover:text-[#FF6A00] transition-colors line-clamp-1">
+                        <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#FF6A00] transition-colors line-clamp-1">
                           {doc.title}
                         </span>
                         <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-[#FF6A00]/10 text-[#FF6A00] border border-[#FF6A00]/20 shrink-0">
                           {doc.badge}
                         </span>
                       </div>
-                      <p className="text-[11px] text-zinc-500 line-clamp-2 leading-relaxed">
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
                         {doc.description}
                       </p>
                       <span className="text-[10px] text-zinc-400 mt-1 block font-medium">
@@ -248,8 +248,8 @@ export default function LegalHub() {
         </section>
 
         {/* Tarjeta: Canales Oficiales Ecuatorianos de Soporte y Mediación */}
-        <section className="bg-white rounded-3xl p-4 sm:p-5 border border-zinc-100 shadow-[0_4px_20px_rgba(0,0,0,0.04)] space-y-3">
-          <h2 className="text-xs font-black uppercase tracking-wider text-zinc-900 flex items-center gap-1.5">
+        <section className="bg-white dark:bg-[#16161B] rounded-3xl p-4 sm:p-5 border border-zinc-100 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)] space-y-3">
+          <h2 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
             Canales Oficiales en Ecuador
           </h2>
 
@@ -257,17 +257,17 @@ export default function LegalHub() {
             {/* Defensoría del Pueblo */}
             <a
               href="tel:1800333367"
-              className="p-3 rounded-2xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-100 flex items-center justify-between transition-colors group"
+              className="p-3 rounded-2xl bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100/80 dark:hover:bg-white/10 border border-zinc-100 dark:border-white/10 flex items-center justify-between transition-colors group"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-[#FF6A00]/10 text-[#FF6A00] flex items-center justify-center shrink-0">
                   <Phone className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] font-bold text-zinc-900 block truncate">
+                  <span className="text-[11px] font-bold text-zinc-900 dark:text-zinc-100 block truncate">
                     Defensoría del Pueblo
                   </span>
-                  <span className="text-[10px] text-zinc-500 font-semibold block">
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold block">
                     1800-DEFENSA (333 367)
                   </span>
                 </div>
@@ -278,17 +278,17 @@ export default function LegalHub() {
             {/* Soporte Legal Rapidy */}
             <a
               href={LEGAL_CONTACT_TEL}
-              className="p-3 rounded-2xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-100 flex items-center justify-between transition-colors group"
+              className="p-3 rounded-2xl bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100/80 dark:hover:bg-white/10 border border-zinc-100 dark:border-white/10 flex items-center justify-between transition-colors group"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-[#FF6A00]/10 text-[#FF6A00] flex items-center justify-center shrink-0">
                   <Phone className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] font-bold text-zinc-900 block truncate">
+                  <span className="text-[11px] font-bold text-zinc-900 dark:text-zinc-100 block truncate">
                     Atención Legal y Privacidad
                   </span>
-                  <span className="text-[10px] text-zinc-500 font-semibold block">
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold block">
                     {LEGAL_CONTACT_PHONE_DISPLAY}
                   </span>
                 </div>
@@ -297,14 +297,14 @@ export default function LegalHub() {
             </a>
           </div>
 
-          <div className="text-[11px] text-zinc-500 bg-zinc-50 p-2.5 rounded-xl border border-zinc-100 leading-relaxed">
+          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-white/5 p-2.5 rounded-xl border border-zinc-100 dark:border-white/10 leading-relaxed">
             Ley aplicable y controversias: Se rige por el ordenamiento jurídico de la <strong>República del Ecuador</strong> y respeta los derechos de la Ley Orgánica de Defensa del Consumidor. Puedes escribirnos por los canales de atención o acudir a organismos de protección al consumidor y a la justicia ordinaria; la mediación, si se utiliza, se realiza en centros autorizados en Ecuador.
           </div>
         </section>
 
         {/* Footer de Confianza y Transparencia */}
         <footer className="text-center pt-2 pb-6 space-y-1">
-          <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-500 font-medium">
+          <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
             <span>{COMPANY_LEGAL_NAME} • Rapidy Ecuador</span>
           </div>

@@ -73,6 +73,7 @@ const REQUIRED_TABLES = [
   "wallet_bank_accounts",
   "wallet_requests",
   "wallet_debt_notices",
+  "legal_requests",
 ];
 
 const COUNT_TABLES = [
@@ -86,6 +87,7 @@ const COUNT_TABLES = [
   "chat_messages",
   "driver_earnings",
   "app_settings",
+  "legal_requests",
 ];
 
 const HELP = `Verificación de backups de PostgreSQL (Rapidy)

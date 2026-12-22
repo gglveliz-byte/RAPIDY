@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ArrowLeft, Banknote, Landmark, Receipt, Wallet } from "lucide-react";
+import { createIdempotencyKey } from "@/lib/idempotency";
 import DriverLayout from "@/components/DriverLayout";
 import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 import { trpcCall, trpcMutate, useDriverSession } from "@/hooks/useDeliveryData";
@@ -154,7 +155,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
       setFeedback({scope:"withdrawal", text:"Los retiros están en pausa hasta resolver el saldo pendiente.", error:true});
       return;
     }
-    const key = retry.current.withdrawal?.cents === cents ? retry.current.withdrawal.key : crypto.randomUUID();
+    const key = retry.current.withdrawal?.cents === cents ? retry.current.withdrawal.key : createIdempotencyKey("wd");
     retry.current.withdrawal = {cents,key};
     void submit("withdrawal", async () => {
       await trpcMutate("wallet.requestWithdrawal", {amountCents:cents,idempotencyKey:key});
@@ -176,7 +177,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
       return;
     }
     if (!wallet.platformBankDetails?.trim()) return;
-    const key = sameAttempt && previous ? previous.key : crypto.randomUUID();
+    const key = sameAttempt && previous ? previous.key : createIdempotencyKey("debt");
     retry.current.debt = {cents, reference:ref, file:proofFile, key};
     setPendingDebtRetry(true);
     void submit("debt", async () => {
@@ -255,7 +256,7 @@ function WalletContent({wallet, refresh}: {wallet: WalletState; refresh: () => P
       {wallet.ordersBlocked && <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-400">Tienes pedidos nuevos bloqueados por deuda vencida. Puedes terminar entregas en curso y reportar el pago.</p>}
       {(reportableCents > 0 || pendingDebtRetry) && (wallet.platformBankDetails?.trim()
         ? <details className="mt-3 rounded-xl bg-zinc-100 p-3 dark:bg-white/5">
-          <summary className="min-h-9 cursor-pointer font-bold">Pagar ahora</summary>
+          <summary className="min-h-11 cursor-pointer font-bold">Pagar ahora</summary>
           <p className="mt-2 text-sm">Haz la transferencia fuera de la app y luego adjunta el comprobante para revisión.</p>
           <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-sm dark:bg-zinc-900">{wallet.platformBankDetails}</p>
           <form onSubmit={reportDeposit} className="mt-3 space-y-2">

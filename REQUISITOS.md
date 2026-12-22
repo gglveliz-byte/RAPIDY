@@ -1,5 +1,7 @@
 # REQUISITOS DEL SISTEMA — Plataforma de Delivery Multi-Comercio
 
+> **HISTÓRICO / desactualizado.** Documento de requisitos inicial (stack/cifras/rutas pueden no coincidir con el sistema actual, p. ej. Node 20, login sin cookies o diseño visual). Fuente vigente: [`docs/audit/VERDAD_EN_VIVO.md`](docs/audit/VERDAD_EN_VIVO.md) y [`docs/production/`](docs/production/). Se conserva el contenido sin borrar.
+
 ## Objetivo General
 
 Crear una aplicación móvil y plataforma administrativa que conecte clientes, comercios y repartidores dentro de una ciudad. Los usuarios compran productos de distintos comercios desde una sola app; los comercios gestionan sus pedidos; los repartidores realizan las entregas.

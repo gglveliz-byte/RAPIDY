@@ -40,13 +40,13 @@ export default function PartnerApplications() {
   return <AdminLayout>
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-7">
       <header>
-        <p className="text-xs font-bold uppercase tracking-widest text-orange-800 dark:text-orange-300">Altas de socios</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-brand-strong dark:text-brand">Altas de socios</p>
         <h1 className="mt-1 text-2xl font-black sm:text-3xl">Solicitudes</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">Confirma que la persona controla el contacto antes de aprobar. En repartidores, verifica además los requisitos de conducción aplicables.</p>
       </header>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar solicitudes">
         {filters.map(([value, label]) => <button type="button" key={value} aria-pressed={state === value}
-          className={button + (state === value ? " border-orange-600 bg-orange-100 text-orange-950" : "")}
+          className={button + (state === value ? " border-brand bg-brand/10 text-brand-strong dark:text-brand" : "")}
           onClick={() => { setTarget(null); setPhotoId(null); setNotice(""); setPage(0); setState(value); }}>{label}</button>)}
       </div>
       {notice && <p role="status" className="rounded-lg border bg-white p-3 text-sm dark:border-white/15 dark:bg-zinc-900">{notice}</p>}
@@ -59,7 +59,7 @@ export default function PartnerApplications() {
           const Icon = merchant ? Store : Bike;
           return <article key={row.id} className="min-w-0 space-y-3 rounded-xl border bg-white p-4 dark:border-white/15 dark:bg-zinc-900">
             <header className="flex items-start gap-2">
-              <Icon className="mt-1 shrink-0 text-orange-700 dark:text-orange-300" size={20} />
+              <Icon className="mt-1 shrink-0 text-brand-strong dark:text-brand" size={20} />
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">{merchant ? "Negocio" : "Repartidor"} · {new Date(row.createdAt).toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" })}</p>
                 <h2 className="break-words font-black">{row.businessName ?? row.name}</h2>
@@ -101,7 +101,7 @@ export default function PartnerApplications() {
                 <span>Confirmé que el titular solicitó retirarse desde su contacto registrado.</span>
               </label> : <p>¿Rechazar esta solicitud? No se habilitará ninguna cuenta.</p>}
               <div className="flex flex-wrap gap-2">
-                <button className={button + " bg-[#FF790F] text-stone-950"} onClick={() => void commit()} disabled={review.isPending || (target.decision !== "reject" && !confirmed)}>
+                <button className={button + " bg-brand text-zinc-950"} onClick={() => void commit()} disabled={review.isPending || (target.decision !== "reject" && !confirmed)}>
                   {target.decision === "approve" ? "Confirmar aprobación" : target.decision === "withdraw" ? "Confirmar retiro" : "Confirmar rechazo"}
                 </button>
                 <button className={button} disabled={review.isPending} onClick={() => setTarget(null)}>Cancelar</button>

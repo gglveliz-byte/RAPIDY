@@ -61,6 +61,14 @@ function round2(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+function pngReceipt(tag) {
+  const bytes = Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    Buffer.from(`smoke-receipt-${tag}-${"x".repeat(64)}`),
+  ]);
+  return `data:image/png;base64,${bytes.toString("base64")}`;
+}
+
 function sameMoney(left, right) {
   return Math.abs(Number(left) - Number(right)) < 0.011;
 }
@@ -918,7 +926,7 @@ async function main() {
       return { response, order, id: trackOrder(order?.id) };
     }
 
-    const receiptA = `data:image/png;base64,${"A".repeat(240)}`;
+    const receiptA = pngReceipt("A");
     const transferA = await createTransferOrder("approve", receiptA);
     record(
       "Checkout transferencia queda pendiente de validación",
@@ -1006,7 +1014,7 @@ async function main() {
       "order.updatePaymentReceipt",
       {
         orderId: transferA.id,
-        receipt: `data:image/png;base64,${"B".repeat(240)}`,
+        receipt: pngReceipt("B"),
       },
       customerJar
     );
@@ -1018,7 +1026,7 @@ async function main() {
 
     const transferB = await createTransferOrder(
       "reject",
-      `data:image/png;base64,${"C".repeat(240)}`
+      pngReceipt("C")
     );
     if (!transferB.id)
       throw new Error("No se creó la transferencia B de prueba.");
@@ -1056,7 +1064,7 @@ async function main() {
       `history=${rejectedBHistory?.notes ?? ""}`
     );
 
-    const receiptB2 = `data:image/png;base64,${"D".repeat(240)}`;
+    const receiptB2 = pngReceipt("D");
     const resubmitB = await post(
       "order.updatePaymentReceipt",
       { orderId: transferB.id, receipt: receiptB2 },

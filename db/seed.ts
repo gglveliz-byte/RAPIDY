@@ -45,6 +45,11 @@ import type { InsertCommerce, InsertProduct } from "../db/schema";
 import { sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { assertDestructiveDbAllowed } from "./safety";
+import {
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+} from "../contracts/privacy-contacts";
 
 async function seed() {
   assertDestructiveDbAllowed("db/seed.ts");
@@ -250,13 +255,13 @@ async function seed() {
   console.log("Insertando configuración de la app en USD...");
   await db.insert(appSettings).values([
     { key: "app_name", value: "RAPIDY" },
-    { key: "support_phone", value: "+593 99 123 4567" },
+    { key: "support_phone", value: LEGAL_CONTACT_PHONE_DISPLAY },
     { key: "delivery_fee", value: "2.50" },
     { key: "commission_rate", value: "8.00" },
     { key: "min_order_amount", value: "5.00" },
     {
       key: "bank_transfer_info",
-      value: "Banco Pichincha • Cta. Corriente: 2100894567\nTitular: Rapidy Express S.A.\nRUC: 1793214567001\nEmail: transferencias@rapidy.com",
+      value: `Datos bancarios de demostración — configúralos en Admin > Configuración.\nTitular: ${COMPANY_LEGAL_NAME}\nRUC: ${COMPANY_RUC}`,
     },
   ]);
 
@@ -276,7 +281,7 @@ async function seed() {
   await db.insert(users).values([
     {
       unionId: "admin-local",
-      email: process.env.ADMIN_EMAIL || "admin@admin.com",
+      email: (process.env.ADMIN_EMAIL || "admin@admin.com").trim().toLowerCase(),
       name: process.env.ADMIN_NAME || "Administrador",
       passwordHash: adminHash,
       role: "admin",

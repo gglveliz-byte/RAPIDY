@@ -12,6 +12,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { queryClient } from "@/providers/trpc";
 import { settleNonFatal } from "@/lib/errors";
 import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
+import { removeLocalAdminPush } from "@/components/AdminWebPush";
 
 type Period = "day" | "week" | "month" | "year";
 
@@ -166,6 +167,7 @@ export default function AdminDashboard() {
 
   const handleLogout = async () => {
     await settleNonFatal(trpcMutate("login.logout", { scope: "admin" }), "admin logout");
+    await settleNonFatal(removeLocalAdminPush(), "remove admin push");
     clearRoleUser("admin");
     clearSession("admin");
     dispatchLogout("admin");

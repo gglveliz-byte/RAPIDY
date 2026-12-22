@@ -13,7 +13,7 @@ async function check() {
   console.log("═══════════════════════════════════════\n");
 
   async function count(table: string, label: string) {
-    const r = await db.execute(sql.raw(`SELECT COUNT(*)::int AS count FROM ${table}`));
+    const r = await db.execute(sql`SELECT COUNT(*)::int AS count FROM ${sql.identifier(table)}`);
     console.log(`  ${label.padEnd(30)} ${r.rows[0].count} registros`);
   }
   await count("users", "Usuarios");
@@ -34,6 +34,8 @@ async function check() {
   await count("delivery_campaigns", "Campanas");
   await count("wallet_entries", "Movimientos billetera");
   await count("wallet_requests", "Solicitudes billetera");
+  await count("legal_requests", "Solicitudes legales");
+  await count("account_deletion_requests", "Solicitudes de baja");
 
   console.log("\n── USUARIOS ──");
   const users = await db.execute(sql`SELECT id, role FROM users ORDER BY id`);
@@ -46,10 +48,14 @@ async function check() {
   }
 
   console.log("\n── REPARTIDORES ──");
-  const drivers = await db.execute(sql`SELECT id, status, commission_rate, total_earnings FROM drivers ORDER BY id`);
+  const drivers = await db.execute(
+    sql`SELECT d.id, d.status, d.commission_rate,
+               COALESCE((SELECT SUM(e.amount) FROM driver_earnings e WHERE e.driver_id = d.id), 0) AS total_ganado
+          FROM drivers d ORDER BY d.id`,
+  );
   for (const d of drivers.rows) {
     console.log(
-      `  #${d.id} | estado: ${d.status} | ganancia: ${d.commission_rate}% | total: $${d.total_earnings}`,
+      `  #${d.id} | estado: ${d.status} | comision: ${d.commission_rate}% | total ganado: $${d.total_ganado}`,
     );
   }
 

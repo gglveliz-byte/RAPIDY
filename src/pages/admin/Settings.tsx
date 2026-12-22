@@ -21,6 +21,7 @@ import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import AdminLayout from "@/components/AdminLayout";
 import AdminWhatsAppTemplates from "@/components/AdminWhatsAppTemplates";
+import { removeLocalAdminPush } from "@/components/AdminWebPush";
 
 function guayaquilDateKey(value: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -86,13 +87,13 @@ export default function AdminSettings() {
     }
     if (
       !Number.isFinite(deliveryFee) ||
-      deliveryFee < 0 ||
+      deliveryFee <= 0 ||
       deliveryFee > 100_000 ||
       !Number.isFinite(minOrderAmount) ||
-      minOrderAmount < 0 ||
+      minOrderAmount <= 0 ||
       minOrderAmount > 100_000
     ) {
-      toast.error("El costo de envío y el mínimo deben ser números positivos.");
+      toast.error("El costo de envío y el mínimo deben ser números mayores que cero.");
       return;
     }
 
@@ -203,6 +204,7 @@ export default function AdminSettings() {
 
   const handleLogout = async () => {
     await settleNonFatal(trpcMutate("login.logout", { scope: "admin" }), "admin logout");
+    await settleNonFatal(removeLocalAdminPush(), "remove admin push");
     clearRoleUser("admin");
     clearSession("admin");
     dispatchLogout("admin");
@@ -281,6 +283,7 @@ export default function AdminSettings() {
                     <input
                       id="settings-app-name"
                       type="text"
+                      maxLength={80}
                       value={settings.appName}
                       onChange={(e) => setSettings({ ...settings, appName: e.target.value })}
                       className="w-full h-11 px-4 bg-white dark:bg-[#16161B] border border-zinc-200 dark:border-white/10 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition-colors"

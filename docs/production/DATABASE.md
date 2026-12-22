@@ -14,7 +14,7 @@ migraciones, la aplicación en producción, backup/rollback, verificación de
 > `DB_POOL_MAX`, `DB_IDLE_TIMEOUT_MS`, `DB_CONNECT_TIMEOUT_MS`,
 > `DB_STATEMENT_TIMEOUT_MS`.
 
-**Estado verificado (2026-11-13):**
+**Estado verificado (histórico 2026-11-13; ver actualización arriba):**
 
 - 12 migraciones registradas: `0000_dear_shooting_star` … `0011_icy_satana`.
 - `db:generate` no detecta cambios pendientes: `db/schema.ts` coincide con el
@@ -75,9 +75,9 @@ Qué valida:
    se conecta a la base. Si `0008` está pendiente (o la DB no tiene historial),
    `--db` falla a propósito por el bloqueante de la sección 2.1.
 
-Salida esperada hoy: **0 errores** y warnings por el snapshot 0005, por el pool
-sin timeouts y por el riesgo de enum de 0008 (ver 2.1). Código de salida: `0`
-OK, `1` errores, `2` uso inválido.
+Salida esperada hoy: **0 errores** y 3 warnings conocidos (snapshot 0005,
+enum de 0008 y 20/21 snapshots). Código de salida: `0` OK, `1` errores,
+`2` uso inválido.
 
 En CI, ejecutar el preflight después de `npm ci`; el dry-run necesita
 `node_modules/drizzle-kit`. No requiere credenciales.
@@ -94,12 +94,37 @@ Reglas:
   directamente, sin journal ni historial, y puede destruir datos.
 - **Nunca** ejecutar `db:generate` en producción. Si `db:generate` tiene drift,
   el release se bloquea; se corrige en el repo.
-- **Nunca** aplicar migraciones automáticamente en el arranque de la app. El
-  boot actual solo intenta crear el admin inicial; no migra. Usar un job
-  one-off: `npm run db:migrate` con el artefacto de release.
-- Un solo migrador a la vez. Drizzle no toma un advisory lock entre procesos;
-  usar el lock de despliegue de la plataforma (concurrency group) o un lock
-  externo. No correr dos releases en paralelo.
+- **`dist/boot.js` no ejecuta migraciones** (`server/boot.ts` solo llama a
+  `seedAdmin()` y abre el servidor). `scripts/start.mjs`/`npm start` tampoco
+  migran: solo importan `dist/boot.js`. **Pero la imagen Docker/Render sí aplica
+  esquema antes de arrancar la app:** `Dockerfile:65` ejecuta
+  `node scripts/ensure-partner-schema.mjs && node scripts/ensure-release-schema.mjs && exec node dist/boot.js`.
+  - `ensure-partner-schema.mjs`: crea/verifica `0012_partner_applications.sql` y
+    `0013_partner_document_review.sql` si faltan las tablas (`BEGIN`,
+    `pg_advisory_xact_lock(624793118,0)`, `lock_timeout` 8 s,
+    `statement_timeout` 30 s); no registra entradas en el journal de Drizzle.
+  - `ensure-release-schema.mjs`: aplica desde `0014` hasta la última del journal
+    (hoy `0020`) con advisory lock, validación de journal/hash y transacción;
+    si `drizzle.__drizzle_migrations` tiene al menos 14 entradas y coincide como
+    prefijo, registra en el historial canónico; si no (instalación legacy),
+    registra solo `0014+` en `public.rapidy_release_migrations`. Ante conflicto
+    falla cerrado y el contenedor no arranca la app.
+  - El contenedor garantiza el esquema aditivo del release, pero **no sustituye
+    el backup ni la verificación**: conviene snapshot/dump y revisar logs
+    `[partner-schema] listo`/`[release-schema] listo` (y `db-migrate-check --db`
+    cuando el historial sea canónico).
+- **Vercel/serverless (`api/vercel.ts`) y otros despliegues sin el entrypoint
+  Docker no migran.** Para esos destinos ejecutar `npm run db:migrate`
+  (`scripts/db-migrate.mjs`) **antes de desplegar**, con backup y verificación
+  posterior (`--db --expect-current`). Es la estrategia recomendada de job único
+  de release.
+- **No mezclar runners sin reconciliar historial:** si la base tiene
+  `public.rapidy_release_migrations` (flujo legacy de Docker) o hashes antiguos,
+  `npm run db:migrate` solo entiende `drizzle.__drizzle_migrations` y puede
+  intentar reaplicar `0014+`. Revisar ambos historiales y reconciliar antes de
+  ejecutarlo (ver `WALLET_CUTOVER.md` §7).
+- Un solo migrador a la vez. `db-migrate` y los scripts del contenedor usan
+  advisory locks, pero no corras dos releases/migradores en paralelo.
 - Rol separado: `rapidy_migrator` con permisos DDL para el job; el rol de la
   app solo DML. La app no debe poder alterar el schema.
 - Conexión **directa** para migrar (puerto 5432 del proveedor), no el pooler en
@@ -116,16 +141,18 @@ Ventana recomendada:
 | 2 | Preflight estático y `--db` | 0 errores; resolver 0008 si está pendiente (2.1) |
 | 3 | Modo mantenimiento / bajar tráfico | Evitar escrituras durante DDL |
 | 4 | `npm run db:migrate` una vez | Log guardado; sin reintentos ciegos |
-| 5 | `--db --expect-current` | 12/12, hashes y timestamps OK |
+| 5 | `--db --expect-current` | 21/21, hashes y timestamps OK |
 | 6 | Verificar índices/FKs/enums | Sección 4 |
 | 7 | Desplegar app nueva y smoke tests | Cliente/Negocio/Driver/Admin/SSE |
 | 8 | Monitorear 30–60 min y cerrar | Sin errores ni locks residuales |
 
 Orden recomendado para este release: **migrar → desplegar app nueva**. Las
-migraciones 0010/0011 son aditivas; el código nuevo espera `settled_at`,
-`admin_paused`, `session_version`, `updated_by` y las columnas de comisión. Una
-app vieja tolera columnas nuevas, lo que permite rollback de aplicación sin
-revertir el schema.
+migraciones actuales (hasta `0020_legal_requests`) son aditivas; la app nueva
+espera `legal_requests` y las columnas `admin_note`/`processed_by` de
+`account_deletion_requests` (0020), además de las columnas de 0010/0011. Una app
+vieja tolera columnas nuevas, lo que permite rollback de aplicación sin revertir
+el schema. En Docker/Render el entrypoint aplica/verifica el esquema antes de
+`dist/boot.js`; en Vercel/otros ejecuta `npm run db:migrate` antes de desplegar.
 
 Duración/locks esperados:
 
@@ -255,7 +282,7 @@ El script `--db --expect-current` ya valida historial, orden, timestamps y
 hashes. Complementar con SQL de solo lectura:
 
 ```sql
--- Historial (debe haber 12 filas y la última debe ser 0011)
+-- Historial (debe haber 21 filas y la última debe ser 0020_legal_requests)
 SELECT id, hash, created_at
 FROM drizzle.__drizzle_migrations
 ORDER BY id;
@@ -303,8 +330,10 @@ ORDER BY table_name, column_name;
 
 Esperado:
 
-- 12 filas en el historial, `0011` última, sin índices inválidos y sin
-  constraints `NOT VALID` (estas migraciones no usan `NOT VALID`).
+- 21 filas en el historial, `0020_legal_requests` última, sin índices inválidos
+  y sin constraints `NOT VALID` (estas migraciones no usan `NOT VALID`).
+- Tabla `legal_requests` presente y columnas `admin_note`/`processed_by` en
+  `account_deletion_requests` (0020).
 - `products.admin_paused` boolean `NOT NULL DEFAULT false`;
   `users.session_version` integer `NOT NULL DEFAULT 0`;
   `drivers.commission_rate` numeric(5,2) default `80.00`;
@@ -331,44 +360,25 @@ Opcional recomendado: `ANALYZE` de `orders`, `order_items`,
 Estado actual de `server/queries/connection.ts`:
 
 ```ts
-const pool = new pg.Pool({ connectionString: env.databaseUrl });
-instance = drizzle(pool, { schema: fullSchema });
-```
-
-Implicaciones de los defaults de `pg`:
-
-- `max = 10` conexiones por proceso.
-- `idleTimeoutMillis = 10s`.
-- `connectionTimeoutMillis = 0` (sin límite para conectar).
-- `statement_timeout` sin configurar (consultas pueden colgarse).
-- No hay `pool.on("error")`: un error en un cliente idle puede tumbar el
-  proceso.
-- El pool no se exporta ni se cierra en SIGTERM/SIGINT; no hay apagado
-  ordenado.
-
-Recomendación (no aplicada en este frente porque `connection.ts` no está
-asignado):
-
-```ts
-const pool = new pg.Pool({
+new pg.Pool({
   connectionString: env.databaseUrl,
-  max: Number(process.env.PG_POOL_MAX ?? 10),
-  idleTimeoutMillis: Number(process.env.PG_POOL_IDLE_MS ?? 30_000),
-  connectionTimeoutMillis: Number(process.env.PG_POOL_CONNECT_MS ?? 5_000),
-  statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS ?? 30_000),
-  query_timeout: Number(process.env.PG_QUERY_TIMEOUT_MS ?? 30_000),
+  max: DB_POOL_MAX,                  // default 10, rango 1–50
+  idleTimeoutMillis: DB_IDLE_TIMEOUT_MS,   // default 30 s
+  connectionTimeoutMillis: DB_CONNECT_TIMEOUT_MS, // default 10 s
+  statement_timeout: DB_STATEMENT_TIMEOUT_MS, // default 20 s
   application_name: "rapidy-api",
-  maxLifetimeSeconds: 1_800,
 });
-pool.on("error", (err) => console.error("[pg] idle client error", err));
 ```
 
-Además, exportar el pool y llamar `await pool.end()` en el shutdown. Para el
-job de migración usar un cliente propio, no el pool de la app.
+- Tiene `pool.on("error")` (un cliente idle con error ya no tumba el proceso).
+- Exporta `closeDb()` y `server/boot.ts` lo llama en SIGTERM/SIGINT para cierre
+  ordenado; el pool es perezoso (`getDb()`).
+- No configura `query_timeout` ni `maxLifetimeSeconds`; si se añaden, validar
+  con el proveedor.
 
 Dimensionamiento:
 
-- `conexiones_totales = instancias_app × PG_POOL_MAX + margen_admin`.
+- `conexiones_totales = instancias_app × DB_POOL_MAX + margen_admin`.
 - Debe quedar por debajo de `max_connections` del proveedor (o del pooler).
 - Ejemplo: 2 instancias × 10 = 20; dejar 5–10 para migraciones, backups y
   monitoreo. Si se usa PgBouncer en modo transaction, bajar `max` y no usar
@@ -376,14 +386,13 @@ Dimensionamiento:
 - El job de migración usa una conexión directa; no compite con el pool de la
   app.
 
-Timeouts sugeridos:
+Timeouts configurados/sugeridos:
 
 | Contexto | Setting | Valor |
 |---|---|---|
-| App, conexión | `connectionTimeoutMillis` | 5 s |
-| App, sentencia | `statement_timeout` | 30 s |
-| App, query | `query_timeout` | 30 s |
-| App, idle | `idleTimeoutMillis` | 30 s |
+| App, conexión | `connectionTimeoutMillis` | 10 s (`DB_CONNECT_TIMEOUT_MS`) |
+| App, sentencia | `statement_timeout` | 20 s (`DB_STATEMENT_TIMEOUT_MS`) |
+| App, idle | `idleTimeoutMillis` | 30 s (`DB_IDLE_TIMEOUT_MS`) |
 | Migración, lock | `lock_timeout` | 5 s |
 | Migración, sentencia | `statement_timeout` | 15 min |
 | Migración, transacción idle | `idle_in_transaction_session_timeout` | 60 s |
@@ -460,20 +469,21 @@ Matriz de decisión:
 
 ## 8. Checklist de go-live
 
-- [ ] Bloqueante 0008 resuelto/ensayado en base fresca (sección 2.1).
+- [x] Bloqueante 0008 resuelto/ensayado en base fresca (sección 2.1).
 - [ ] Backup del proveedor + `pg_dump` verificados; restore probado.
 - [ ] `node scripts/db-migrate-check.mjs --verbose` con 0 errores.
 - [ ] `--db` pre-migración revisado; pendientes conocidas.
 - [ ] Ventana anunciada y deploys congelados; un solo migrador.
 - [ ] Rol `rapidy_migrator` con DDL, timeouts y conexión directa TLS.
-- [ ] `npm run db:migrate` ejecutado una vez; log guardado.
-- [ ] `--db --expect-current`: 12/12, hashes/timestamps OK.
+- [ ] `npm run db:migrate` ejecutado una vez (en Vercel/otros) o entrypoint Docker verificado con `[partner-schema] listo`/`[release-schema] listo`; log guardado.
+- [ ] `--db --expect-current`: 21/21, hashes/timestamps OK (en historial canónico).
 - [ ] Sin índices inválidos ni constraints no validados.
-- [ ] Columnas/enums/índices de 0010/0011 verificados.
+- [ ] Columnas/enums/índices de 0010/0011 y tabla/columnas de 0020 verificados.
 - [ ] Smoke tests Cliente/Negocio/Driver/Admin y SSE.
-- [ ] Pool/timeouts revisados (pendiente de cambio en `connection.ts`).
+- [x] Pool/timeouts revisados en `connection.ts` (pendiente instrumentación de métricas de pool/query).
 - [ ] Ningún seed/push/empty/clean ejecutado en producción.
 - [ ] Plan de rollback y responsable definidos; monitoreo activo.
+- [ ] Si la base es legacy (`rapidy_release_migrations`), ambos historiales reconciliados antes de usar `db:migrate`.
 
 ---
 
@@ -487,8 +497,6 @@ Matriz de decisión:
 
 Pendientes recomendados (requieren archivos de otros frentes):
 
-- Agregar `"db:check": "node scripts/db-migrate-check.mjs"` a `package.json`.
-- Endurecer `connection.ts` con max/timeouts, `pool.on("error")` y cierre
-  ordenado (sección 5).
 - Job de CI con `node scripts/db-migrate-check.mjs --json` y `npm ci`.
 - Política de backup/PITR y alertas de saturación del pool.
+- Instrumentar métricas del pool/query en `connection.ts` (ver `OBSERVABILITY.md`).

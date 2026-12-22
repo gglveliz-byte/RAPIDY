@@ -140,10 +140,12 @@ export default function RapidyCanvas() {
     window.addEventListener("touchmove", handlePointerMove, { passive: true });
     window.addEventListener("mouseleave", handlePointerLeave);
 
-    let frame = 0;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const render = () => {
-      frame++;
       ctx.clearRect(0, 0, width, height);
 
       // 1. Cyber Ambient Radial Flares
@@ -286,7 +288,7 @@ export default function RapidyCanvas() {
         ctx.shadowBlur = 0;
       }
 
-      animationFrameId = requestAnimationFrame(render);
+      if (!reduceMotion) animationFrameId = requestAnimationFrame(render);
     };
 
     render();
@@ -303,6 +305,7 @@ export default function RapidyCanvas() {
   return (
     <canvas
       ref={canvasRef}
+      aria-hidden="true"
       className="fixed inset-0 w-full h-full pointer-events-none z-0"
     />
   );

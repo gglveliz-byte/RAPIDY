@@ -22,7 +22,7 @@
  */
 
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import {
   COMPANY_DOMICILE,
@@ -81,7 +81,7 @@ const INCIDENT_OPTIONS = [
 ];
 
 const LODC_RIGHTS = [
-  { title: "Información Veraz y Clara", desc: "Precios finales en USD con desglose íntegro de tarifas e impuestos." },
+  { title: "Información Veraz y Clara", desc: "Precios finales en USD con subtotal de productos, costo de envío y total a pagar." },
   { title: "Calidad e Inocuidad", desc: "Alimentos preparados y productos en condiciones óptimas de empaque e higiene." },
   { title: "Reparación o Devolución", desc: "Reposición o reembolso coordinado manualmente con soporte cuando corresponda, conforme a la LODC." },
   { title: "Trato Equitativo y Digno", desc: "No discriminación y mediación transparente, oportuna e imparcial." },
@@ -161,7 +161,7 @@ export default function ConsumerProtection() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7FA] text-gray-900 pb-16">
+    <div className="min-h-screen bg-[#F7F7FA] dark:bg-[#0A0A0D] text-gray-900 dark:text-zinc-100 pb-16">
       {/* Cabecera Fija Dark Velvet Oficial */}
       <header className="sticky top-0 z-30 bg-[#0E0E12] border-b border-white/10 px-4 py-3 shadow-md">
         <div className="max-w-2xl mx-auto flex items-center justify-between">
@@ -193,7 +193,7 @@ export default function ConsumerProtection() {
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
             Defensa del Consumidor
           </h1>
-          <p className="text-xs sm:text-sm text-gray-300 leading-relaxed max-w-xl">
+          <p className="text-xs sm:text-sm text-gray-300 dark:text-zinc-300 leading-relaxed max-w-xl">
             Tus derechos como consumidor están amparados por la legislación ecuatoriana. Aquí puedes registrar tu reclamo en Rapidy para revisión de soporte y encontrar los canales oficiales de las entidades reguladoras nacionales.
           </p>
         </div>
@@ -202,29 +202,29 @@ export default function ConsumerProtection() {
       {/* Contenedor Principal Superpuesto */}
       <main className="max-w-2xl mx-auto px-4 -mt-5 space-y-5">
         {/* Tarjeta 1: Marco Legal Ecuatoriano (LODC) */}
-        <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-4">
+        <section className="bg-white dark:bg-[#16161B] rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 dark:border-white/10 space-y-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#FF6A00]/10 border border-[#FF6A00]/25 flex items-center justify-center shrink-0">
               <Scale className="w-5 h-5 text-[#FF6A00]" />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-gray-900">
+              <h2 className="text-sm sm:text-base font-bold text-gray-900 dark:text-zinc-100">
                 Ley Orgánica de Defensa del Consumidor (LODC)
               </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
+              <p className="text-xs text-gray-500 dark:text-zinc-400 mt-0.5">
                 Marco regulatorio nacional aplicable a todas las transacciones en Rapidy Ecuador
               </p>
             </div>
           </div>
-          <p className="text-xs text-gray-600 leading-relaxed">
+          <p className="text-xs text-gray-600 dark:text-zinc-300 leading-relaxed">
             Conforme a la <strong>Ley Orgánica de Defensa del Consumidor (LODC)</strong> y la Constitución del Ecuador, todo usuario de nuestra app goza de derechos fundamentales:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             {LODC_RIGHTS.map((r) => (
-              <div key={r.title} className="p-3 rounded-2xl bg-[#F7F7FA] border border-gray-100 flex items-start gap-2.5">
+              <div key={r.title} className="p-3 rounded-2xl bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-100 dark:border-white/10 flex items-start gap-2.5">
                 <div className="w-2 h-2 rounded-full bg-[#FF6A00] mt-1.5 shrink-0" />
-                <div className="text-[11px] text-gray-700 leading-normal">
-                  <strong className="text-gray-900 block font-semibold">{r.title}</strong>
+                <div className="text-[11px] text-gray-700 dark:text-zinc-200 leading-normal">
+                  <strong className="text-gray-900 dark:text-zinc-100 block font-semibold">{r.title}</strong>
                   {r.desc}
                 </div>
               </div>
@@ -233,36 +233,36 @@ export default function ConsumerProtection() {
         </section>
 
         {/* Tarjeta 2: Organismos Oficiales de Protección del Estado Ecuatoriano */}
-        <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-4">
+        <section className="bg-white dark:bg-[#16161B] rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 dark:border-white/10 space-y-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#0E0E12] text-[#FF6A00] flex items-center justify-center shrink-0 border border-white/10">
               <Building2 className="w-5 h-5 text-[#FF6A00]" />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-gray-900">
+              <h2 className="text-sm sm:text-base font-bold text-gray-900 dark:text-zinc-100">
                 Organismos Oficiales del Estado Ecuatoriano
               </h2>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-gray-500 dark:text-zinc-400">
                 Instancias públicas de supervisión, tutela constitucional y mediación estatal
               </p>
             </div>
           </div>
-          <p className="text-xs text-gray-600 leading-relaxed">
+          <p className="text-xs text-gray-600 dark:text-zinc-300 leading-relaxed">
             Si tras presentar tu reclamo no obtienes una solución satisfactoria, puedes acudir a las autoridades competentes del Ecuador:
           </p>
 
           <div className="space-y-3 pt-1">
             {/* Defensoría del Pueblo del Ecuador (DPE) */}
-            <div className="p-4 rounded-2xl border border-gray-200/80 bg-gradient-to-br from-white to-[#F7F7FA] space-y-3">
+            <div className="p-4 rounded-2xl border border-gray-200/80 dark:border-white/10 bg-gradient-to-br from-white dark:from-[#1A1A1E] to-[#F7F7FA] dark:to-[#16161B] space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-gray-900">Defensoría del Pueblo del Ecuador (DPE)</span>
+                    <span className="text-xs font-bold text-gray-900 dark:text-zinc-100">Defensoría del Pueblo del Ecuador (DPE)</span>
                     <span className="text-[10px] font-semibold bg-[#FF6A00]/15 text-[#FF6A00] px-2 py-0.5 rounded-full">
                       Tutela Constitucional
                     </span>
                   </div>
-                  <p className="text-[11px] text-gray-600 mt-1">
+                  <p className="text-[11px] text-gray-600 dark:text-zinc-300 mt-1">
                     Institución Nacional de Derechos Humanos encargada de tutelar los derechos de consumidores en todo el país.
                   </p>
                 </div>
@@ -270,14 +270,14 @@ export default function ConsumerProtection() {
                   href="https://www.dpe.gob.ec"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold rounded-xl border border-gray-300 shadow-2xs transition-all shrink-0 hover:border-[#FF6A00] hover:text-[#FF6A00]"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#16161B] hover:bg-gray-50 dark:hover:bg-white/5 text-gray-800 dark:text-zinc-200 text-xs font-semibold rounded-xl border border-gray-300 dark:border-white/20 shadow-2xs transition-all shrink-0 hover:border-[#FF6A00] hover:text-[#FF6A00]"
                 >
                   <span>Portal Oficial DPE</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-gray-200 text-xs">
-                <div className="flex items-center gap-2 text-gray-700">
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-[#16161B] border border-gray-200 dark:border-white/10 text-xs">
+                <div className="flex items-center gap-2 text-gray-700 dark:text-zinc-200">
                   <Phone className="w-4 h-4 text-[#FF6A00] shrink-0" />
                   <span className="text-[11px] sm:text-xs">
                     Línea Nacional Gratuita de Asesoría: <strong>1800-DEFENSA (1800 333 367)</strong>
@@ -290,13 +290,13 @@ export default function ConsumerProtection() {
             </div>
 
             {/* MPCEIP */}
-            <div className="p-4 rounded-2xl border border-gray-200/80 bg-gradient-to-br from-white to-[#F7F7FA] space-y-2">
+            <div className="p-4 rounded-2xl border border-gray-200/80 dark:border-white/10 bg-gradient-to-br from-white dark:from-[#1A1A1E] to-[#F7F7FA] dark:to-[#16161B] space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <span className="text-xs font-bold text-gray-900 block">
+                  <span className="text-xs font-bold text-gray-900 dark:text-zinc-100 block">
                     Ministerio de Producción, Comercio Exterior, Inversiones y Pesca (MPCEIP)
                   </span>
-                  <p className="text-[11px] text-gray-600 mt-1">
+                  <p className="text-[11px] text-gray-600 dark:text-zinc-300 mt-1">
                     Órgano rector del control comercial, metrología y cumplimiento de estándares de calidad en bienes y servicios.
                   </p>
                 </div>
@@ -304,7 +304,7 @@ export default function ConsumerProtection() {
                   href="https://www.produccion.gob.ec/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold rounded-xl border border-gray-300 shadow-2xs transition-all shrink-0 hover:border-[#FF6A00] hover:text-[#FF6A00]"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white dark:bg-[#16161B] hover:bg-gray-50 dark:hover:bg-white/5 text-gray-800 dark:text-zinc-200 text-xs font-semibold rounded-xl border border-gray-300 dark:border-white/20 shadow-2xs transition-all shrink-0 hover:border-[#FF6A00] hover:text-[#FF6A00]"
                 >
                   <span>Portal MPCEIP</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -315,24 +315,24 @@ export default function ConsumerProtection() {
         </section>
 
         {/* Tarjeta 3: Registro de reclamo del consumidor */}
-        <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-4">
+        <section className="bg-white dark:bg-[#16161B] rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 dark:border-white/10 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-[#FF6A00]/15 border border-[#FF6A00]/30 flex items-center justify-center shrink-0">
                 <MessageSquare className="w-5 h-5 text-[#FF6A00]" />
               </div>
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-gray-900">Reclamo de consumidor</h2>
-                <p className="text-xs text-gray-500">Tu reclamo se registra en Rapidy con folio para revisión de soporte</p>
+                <h2 className="text-sm sm:text-base font-bold text-gray-900 dark:text-zinc-100">Reclamo de consumidor</h2>
+                <p className="text-xs text-gray-500 dark:text-zinc-400">Tu reclamo se registra en Rapidy con folio para revisión de soporte</p>
               </div>
             </div>
-            <div className="hidden sm:flex items-center gap-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-medium">
+            <div className="hidden sm:flex items-center gap-1 text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-2.5 py-1 rounded-full font-medium">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Registro con folio</span>
             </div>
           </div>
 
-          <div className="flex items-start gap-1.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+          <div className="flex items-start gap-1.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-100">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
               Este formulario registra tu reclamo en Rapidy para revisión de soporte; no reemplaza la
@@ -343,26 +343,26 @@ export default function ConsumerProtection() {
           </div>
 
           {localDraft ? (
-            <div className="p-6 rounded-2xl bg-orange-50/60 border border-orange-200/80 text-center space-y-3">
+            <div className="p-6 rounded-2xl bg-orange-50/60 dark:bg-brand/10 border border-orange-200/80 dark:border-brand/30 text-center space-y-3">
               <div className="w-12 h-12 bg-[#FF6A00] text-white rounded-full flex items-center justify-center mx-auto shadow-md shadow-[#FF6A00]/25">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-gray-900">Reclamo registrado</h3>
-                <p className="text-xs text-gray-600 mt-1 max-w-md mx-auto">
+                <h3 className="text-base font-bold text-gray-900 dark:text-zinc-100">Reclamo registrado</h3>
+                <p className="text-xs text-gray-600 dark:text-zinc-300 mt-1 max-w-md mx-auto">
                   Recibimos tu reclamo en Rapidy con el folio de seguimiento. El equipo de soporte lo
                   revisará y responderá en el plazo legal de hasta 15 días.
                 </p>
               </div>
-              <div className="my-3 p-3 bg-white rounded-xl border border-orange-200 max-w-sm mx-auto shadow-2xs">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">
+              <div className="my-3 p-3 bg-white dark:bg-[#16161B] rounded-xl border border-orange-200 dark:border-brand/30 max-w-sm mx-auto shadow-2xs">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 block">
                   Folio de seguimiento
                 </span>
                 <span className="font-mono text-base font-extrabold text-[#FF6A00] tracking-wider block mt-0.5">
                   {localDraft.reference}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-600 space-y-1 max-w-md mx-auto">
+              <div className="text-[11px] text-gray-600 dark:text-zinc-300 space-y-1 max-w-md mx-auto">
                 <p><strong>Contacto registrado:</strong> {localDraft.contact}</p>
                 <p><strong>Fecha de registro:</strong> {localDraft.createdAt}</p>
                 <p>
@@ -370,7 +370,7 @@ export default function ConsumerProtection() {
                   estado, usa Soporte en la app o comunícate al{" "}
                   <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>.
                   Conoce también nuestra{" "}
-                  <a href="/politica-de-privacidad" className="underline font-semibold">Política de Privacidad</a>.
+                  <Link to="/politica-de-privacidad" className="underline font-semibold">Política de Privacidad</Link>.
                 </p>
               </div>
               <div className="pt-2">
@@ -386,26 +386,26 @@ export default function ConsumerProtection() {
           ) : (
             <form onSubmit={handleClaimSubmit} className="space-y-4 pt-1">
               {errorMessage && (
-                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <div className="p-3 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="text-xs font-semibold text-gray-700 block mb-1">Nombres y Apellidos *</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">Nombres y Apellidos *</label>
                   <input
                     type="text"
                     required
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     placeholder="Ej. Juan Pérez Morejón"
-                    className="w-full h-11 px-3.5 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-700 block mb-1">Cédula (10 dígitos) o RUC *</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">Cédula (10 dígitos) o RUC *</label>
                   <input
                     type="text"
                     required
@@ -413,52 +413,52 @@ export default function ConsumerProtection() {
                     value={form.idNumber}
                     onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\D/g, "") })}
                     placeholder="Ej. 1712345678 o RUC"
-                    className="w-full h-11 px-3.5 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="text-xs font-semibold text-gray-700 block mb-1">Teléfono Celular (+593) *</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">Teléfono Celular (+593) *</label>
                   <input
                     type="tel"
                     required
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="Ej. 0991234567 o +593 99..."
-                    className="w-full h-11 px-3.5 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-700 block mb-1">Correo Electrónico (opcional)</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">Correo Electrónico (opcional)</label>
                   <input
                     type="email"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     placeholder="correo@ejemplo.com"
-                    className="w-full h-11 px-3.5 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="text-xs font-semibold text-gray-700 block mb-1">N° de Pedido o Comercio</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">N° de Pedido o Comercio</label>
                   <input
                     type="text"
                     value={form.orderId}
                     onChange={(e) => setForm({ ...form, orderId: e.target.value })}
                     placeholder="Ej. #RP-1048 o Local"
-                    className="w-full h-11 px-3.5 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3.5 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-700 block mb-1">Tipo de Incidencia *</label>
+                  <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">Tipo de Incidencia *</label>
                   <select
                     value={form.incidentType}
                     onChange={(e) => setForm({ ...form, incidentType: e.target.value })}
-                    className="w-full h-11 px-3 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
+                    className="w-full h-11 px-3 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   >
                     {INCIDENT_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>{opt}</option>
@@ -468,27 +468,27 @@ export default function ConsumerProtection() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-gray-700 block mb-1">Descripción Detallada de los Hechos *</label>
+                <label className="text-xs font-semibold text-gray-700 dark:text-zinc-200 block mb-1">Descripción Detallada de los Hechos *</label>
                 <textarea
                   rows={4}
                   required
                   value={form.details}
                   onChange={(e) => setForm({ ...form, details: e.target.value })}
                   placeholder="Explica detalladamente lo sucedido con el pedido, comercio o repartidor..."
-                  className="w-full p-3.5 bg-[#F7F7FA] border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all resize-none"
+                  className="w-full p-3.5 bg-[#F7F7FA] dark:bg-[#0A0A0D] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-[#16161B] focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all resize-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-12 bg-[#FF6A00]/ hover:bg-[#e65f00] text-white text-xs sm:text-sm font-bold rounded-2xl shadow-md shadow-[#FF6A00]/25 transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+                className="w-full h-12 bg-[#FF6A00] hover:bg-[#e65f00] disabled:opacity-50 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-md shadow-[#FF6A00]/25 transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
               >
                 <Send className="w-4 h-4" />
                 <span>{loading ? "Enviando reclamo…" : "Enviar reclamo"}</span>
               </button>
 
-              <div className="flex items-start justify-center gap-2 pt-1 text-gray-500 text-[11px]">
+              <div className="flex items-start justify-center gap-2 pt-1 text-gray-500 dark:text-zinc-400 text-[11px]">
                 <FileText className="w-3.5 h-3.5 text-[#FF6A00] shrink-0 mt-0.5" />
                 <span>
                   Tus datos se guardan en Rapidy únicamente para gestionar este reclamo y cumplir la LOPDP.
@@ -505,7 +505,7 @@ export default function ConsumerProtection() {
           </div>
           <div className="text-center sm:text-left space-y-1">
             <h3 className="text-xs sm:text-sm font-bold text-white">Registro y canales oficiales</h3>
-            <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-gray-300 dark:text-zinc-300 leading-relaxed">
               Tu reclamo queda registrado en Rapidy para revisión de soporte. También puedes presentarlo
               ante la Defensoría del Pueblo o la autoridad competente, o comunicarte al{" "}
               <a href={LEGAL_CONTACT_TEL} className="underline font-semibold text-white">{LEGAL_CONTACT_PHONE_DISPLAY}</a>{" "}
@@ -516,15 +516,15 @@ export default function ConsumerProtection() {
 
         {/* Footer institucional */}
         <footer className="text-center pt-2 pb-6 space-y-1">
-          <p className="text-[11px] text-gray-400">
+          <p className="text-[11px] text-gray-400 dark:text-zinc-400">
             {COMPANY_LEGAL_NAME} • Rapidy Ecuador • RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}
           </p>
-          <p className="text-[10px] text-gray-400">
+          <p className="text-[10px] text-gray-400 dark:text-zinc-400">
             Contacto oficial:{" "}
             <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>{" "}
             • Operaciones bajo legislación de comercio electrónico y LODC de la República del Ecuador
           </p>
-          <p className="text-[10px] text-gray-400">
+          <p className="text-[10px] text-gray-400 dark:text-zinc-400">
             Orientación conforme a la Ley Orgánica de Defensa del Consumidor (LODC)
           </p>
         </footer>

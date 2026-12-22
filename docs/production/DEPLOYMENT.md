@@ -20,7 +20,8 @@ Internet :443 (HTTPS)
 reverse proxy (nginx/Caddy, TLS)
         │  HTTP/1.1 127.0.0.1:3000
         ▼
-contenedor rapidy  (node dist/boot.js, uid 1001, NODE_ENV=production)
+contenedor rapidy  (ensure-partner-schema && ensure-release-schema ->
+                    node dist/boot.js, uid 1001, NODE_ENV=production)
         ├── dist/public        SPA compilada por Vite + assets de public/
         ├── /api/trpc/*        API tRPC (Hono)
         ├── /api/events/*      SSE (Hono streamSSE)
@@ -29,8 +30,10 @@ contenedor rapidy  (node dist/boot.js, uid 1001, NODE_ENV=production)
 
 `server/boot.ts` solo arranca el servidor HTTP cuando
 `env.isProduction && !process.env.VERCEL`. Por eso la imagen fija
-`NODE_ENV=production`, **no** define `VERCEL`, y el comando de arranque es
-`node dist/boot.js` con `WORKDIR /app`.
+`NODE_ENV=production`, **no** define `VERCEL`, y el `CMD` del `Dockerfile`
+ejecuta antes de `dist/boot.js` los scripts de esquema:
+`node scripts/ensure-partner-schema.mjs && node scripts/ensure-release-schema.mjs && exec node dist/boot.js`
+con `WORKDIR /app`. Ver §10.
 
 `server/lib/vite.ts` sirve los estáticos así:
 
@@ -65,9 +68,11 @@ Etapas del `Dockerfile`:
    `esbuild server/boot.ts --bundle --format=esm` (→ `dist/boot.js`). Después
    `npm prune --omit=dev`.
 2. `runtime` (`node:24-bookworm-slim`): copia `dist/`, `node_modules` de
-   producción y `package*.json`; crea el usuario `app` (uid/gid 1001) y ejecuta
-   como no root. Expone `3000`, define `NODE_ENV=production`, `PORT=3000`,
-   `STOPSIGNAL SIGTERM`, healthcheck y `CMD ["node", "dist/boot.js"]`.
+   producción, `package*.json`, `scripts/ensure-partner-schema.mjs`,
+   `scripts/ensure-release-schema.mjs` y `db/migrations`; crea el usuario `app`
+   (uid/gid 1001) y ejecuta como no root. Expone `3000`, define
+   `NODE_ENV=production`, `PORT=3000`, `STOPSIGNAL SIGTERM`, healthcheck y
+   `CMD ["sh", "-c", "node scripts/ensure-partner-schema.mjs && node scripts/ensure-release-schema.mjs && exec node dist/boot.js"]`.
 
 El `package.json` raíz debe estar en la imagen porque declara `"type": "module"`;
 `dist/boot.js` es ESM.
@@ -145,7 +150,9 @@ está disponible en ese instante, el error se registra como `[boot] seedAdmin
 failed` y **no se reintenta** hasta el próximo reinicio. Por eso:
 
 1. Verifica que PostgreSQL acepte conexiones.
-2. Aplica migraciones antes de arrancar la versión nueva (§10).
+2. En Docker/Render el entrypoint aplica/verifica el esquema aditivo antes de
+   `dist/boot.js` (§10); en Vercel/otros destinos aplica las migraciones con
+   `npm run db:migrate` antes de desplegar (§10).
 3. Define `ADMIN_EMAIL`/`ADMIN_PASSWORD` antes del primer arranque.
 4. Si el primer arranque ocurrió sin DB, reinicia el contenedor una vez que la
    DB esté lista.
@@ -376,9 +383,10 @@ en silencio por buffering.
 
 - Política recomendada: `--restart unless-stopped` (o `restart: unless-stopped`
   en Compose). Sobrevive reinicios del host, pero no bucles de configuración.
-- `--stop-timeout 30` da margen a cerrar conexiones. La app no implementa un
-  graceful shutdown explícito; Node termina con SIGTERM y los clientes SSE
-  reconectan. No hay drenaje de pedidos en curso a nivel de aplicación.
+- `--stop-timeout 30` da margen a cerrar conexiones. `server/boot.ts` implementa
+  cierre ordenado en `SIGTERM`/`SIGINT`: `server.close()`, detiene intervalos y
+  recordatorios activos, cierra el pool con `closeDb()` y fuerza salida tras
+  10 s si algo queda colgado. Los clientes SSE reconectan.
 - Actualización recomendada (inmutable, sin `latest`):
 
 ```bash
@@ -411,24 +419,50 @@ docker run -d \
 
 ## 10. Migraciones y base de datos
 
-- Las migraciones **no** se ejecutan al arrancar el contenedor y `drizzle-kit` es
-  dependencia de desarrollo (se elimina con `npm prune --omit=dev`). No está en
-  la imagen de runtime.
-- Aplícalas fuera de banda, antes de arrancar la nueva versión, desde CI o un
-  host controlado con el repo y `DATABASE_URL`:
+- `dist/boot.js` y `scripts/start.mjs` (`npm start`) **no** ejecutan
+  migraciones. `drizzle-kit` es dependencia de desarrollo y se elimina con
+  `npm prune --omit=dev`.
+- **Docker/Render (entrypoint actual):** la imagen copia
+  `scripts/ensure-partner-schema.mjs`, `scripts/ensure-release-schema.mjs` y
+  `db/migrations`, y el `CMD` (`Dockerfile:65`) los ejecuta antes de
+  `dist/boot.js`:
+  - `ensure-partner-schema.mjs` crea/verifica `0012_partner_applications.sql` y
+    `0013_partner_document_review.sql` si faltan las tablas, con transacción,
+    advisory lock y timeouts; no anota en el journal de Drizzle.
+  - `ensure-release-schema.mjs` aplica desde `0014` hasta la última del journal
+    (hoy `0020`) con advisory lock, validación de journal/hash y transacción.
+    Si `drizzle.__drizzle_migrations` tiene al menos 14 entradas y coincide como
+    prefijo, usa el historial canónico; en instalación legacy registra solo
+    `0014+` en `public.rapidy_release_migrations`. Ante error revierte y el
+    contenedor no arranca.
+  - El contenedor garantiza el esquema aditivo del release, pero **conviene
+    backup y verificación antes de desplegar**; revisa los logs
+    `[partner-schema] listo` y `[release-schema] listo` (un HTTP 200 de
+    `/api/health` no prueba que el esquema esté listo).
+- **Vercel/serverless (`api/vercel.ts`) y otros destinos sin el entrypoint
+  Docker no migran.** Ejecuta `npm run db:migrate` (`scripts/db-migrate.mjs`)
+  antes de desplegar, desde CI o un host controlado con el repo y
+  `DATABASE_URL`:
 
 ```bash
-# Solo en el runner de migraciones, nunca en cada réplica ni en el Dockerfile.
+# Solo en el runner de migraciones, nunca en cada réplica.
 DATABASE_URL='postgresql://...' npm run db:migrate
+node scripts/db-migrate-check.mjs --db --expect-current
 ```
 
-- No uses `db:push` en producción. No ejecutes migraciones en paralelo desde
-  varias réplicas.
+- **No uses `db:push` en producción** ni ejecutes migraciones en paralelo.
+- **No mezcles runners sin reconciliar historial:** si la base tiene
+  `public.rapidy_release_migrations` o hashes antiguos, `npm run db:migrate`
+  solo entiende `drizzle.__drizzle_migrations` y puede intentar reaplicar
+  `0014+`. Revisa ambos historiales antes (ver `DATABASE.md` §2 y
+  `WALLET_CUTOVER.md` §7).
 - Haz backup/verificación de restore antes de migraciones destructivas. Una
   migración debe ser compatible hacia atrás mientras exista la versión anterior,
   porque el rollback de imagen no revierte el esquema.
 - Si la migración falla, detén el despliegue; no arranques la app nueva “a ver si
   funciona”.
+- En producción Neon, confirmar que `0020_legal_requests` esté aplicada antes de
+  usar el flujo legal nuevo (`OPEN-08` en `VERDAD_EN_VIVO.md`).
 
 ## 11. Logs
 
@@ -499,7 +533,9 @@ Antes:
 - [ ] `NEUROCHAT_API_KEY` definida si se usará OTP real; `OTP_DEV_FALLBACK`
       ausente o `false` (activo aborta el arranque).
 - [ ] Firebase configurado (JSON o archivo montado) si se esperan push.
-- [ ] Migraciones aplicadas y backup reciente verificado.
+- [ ] Esquema listo y verificado según destino (entrypoint Docker con logs
+      `[partner-schema] listo`/`[release-schema] listo`, o `npm run db:migrate`
+      ejecutado en Vercel/otros) y backup reciente verificado.
 - [ ] Imagen construida con tag SHA y healthcheck en verde.
 - [ ] Una sola réplica (bus SSE en memoria).
 - [ ] `client_max_body_size` ≥ 20 MB (o el valor de `MAX_BODY_BYTES`) y SSE sin
@@ -527,11 +563,17 @@ Después:
 - `/api/health` es liveness; `/api/health/ready` sí verifica la base con `select 1` (200/503).
 - `/api/metrics` solo se expone si `METRICS_TOKEN` está configurado (Bearer, tiempo constante).
 - El bus SSE es en memoria: **no escalar horizontalmente** sin pub/sub.
-- No hay graceful shutdown explícito; se depende de SIGTERM y reconexión SSE.
-- Las migraciones son un paso externo; la imagen no incluye `drizzle-kit`. El
-  arranque del contenedor ejecuta `ensure-partner-schema`/`ensure-release-schema`
-  (ver `Dockerfile`), así que no corras `drizzle-kit migrate` sobre una BD ya
-  migrada por el contenedor sin revisar el historial legacy (`rapidy_release_migrations`).
+- Cierre ordenado implementado en `server/boot.ts` (SIGTERM/SIGINT: `server.close()`, detiene jobs y `closeDb()`; timeout de fuerza 10 s). No hay drenaje de pedidos en curso a nivel de aplicación.
+- Migraciones: Docker/Render ejecuta la auto-aplicación aditiva en el
+  entrypoint (`ensure-partner-schema` 0012/0013 y `ensure-release-schema`
+  0014+ con historial canónico o legacy `rapidy_release_migrations`);
+  Vercel/serverless y `scripts/start.mjs` no migran y requieren
+  `npm run db:migrate` antes de desplegar. No corras `drizzle-kit migrate` ni
+  `db:migrate` sobre una base migrada por el contenedor sin revisar ambos
+  historiales.
+- Los scripts `db-backup.mjs` y `db-restore-check.mjs` no están programados en
+  el repo: configurar cron/scheduler externo, bucket y alertas (pendiente
+  productivo; ver `BACKUP_DR.md`).
 - **Actualización auditoría 2026-12-21:** Docker usa `node:24-bookworm-slim` y
   `package.json` exige `engines.node >=22.12.0` (Node 20 estaba EOL e incompatible
   con firebase-admin 14/Capacitor 8). En Vercel, `vercel.json` programa el cron

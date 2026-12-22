@@ -225,7 +225,7 @@ export const productRouter = createRouter({
         return result[0];
       } catch (err) {
         if (err instanceof TRPCError) throw err;
-        console.error("[product.create] DB error:", err);
+        console.error("[product.create] DB error:", err instanceof Error ? err.name : "unknown");
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "No se pudo crear el producto",
@@ -277,7 +277,7 @@ export const productRouter = createRouter({
         return result[0];
       } catch (err) {
         if (err instanceof TRPCError) throw err;
-        console.error("[product.update] DB error:", err);
+        console.error("[product.update] DB error:", err instanceof Error ? err.name : "unknown");
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "No se pudo actualizar el producto",
@@ -304,7 +304,7 @@ export const productRouter = createRouter({
         return { success: true };
       } catch (err) {
         if (err instanceof TRPCError) throw err;
-        console.error("[product.delete] DB error:", err);
+        console.error("[product.delete] DB error:", err instanceof Error ? err.name : "unknown");
         const pg = err as { code?: string; cause?: { code?: string }; message?: string };
         if (
           pg?.code === "23503" ||

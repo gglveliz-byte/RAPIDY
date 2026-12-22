@@ -1,5 +1,5 @@
 import { reportNonFatal } from "@/lib/errors";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import {
   Phone,
@@ -104,6 +104,10 @@ export default function DriverOrder() {
     onError: (error) => toast.error(error.message || "No se pudo marcar el retiro."),
   });
   const { mutate: reportLocation } = trpc.driver.updateLocation.useMutation();
+  const reportLocationRef = useRef(reportLocation);
+  useEffect(() => {
+    reportLocationRef.current = reportLocation;
+  }, [reportLocation]);
   useEffect(() => {
     setGps(null);
     setGpsError(null);
@@ -119,13 +123,13 @@ export default function DriverOrder() {
       setGpsError(null);
       if (Date.now() - lastReport < 15000) return;
       lastReport = Date.now();
-      reportLocation({ id: driverId, lat: latitude, lng: longitude });
+      reportLocationRef.current({ id: driverId, lat: latitude, lng: longitude });
     }, error => {
       setGps(null);
       setGpsError(error.code === 1 ? "Activa tu ubicación para ver la ruta." : "No se pudo obtener tu ubicación.");
     }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 });
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [id, driverId, active, reportLocation]);
+  }, [id, driverId, active]);
 
   const allCommerceIds: number[] = order?.items ? [...new Set(order.items.map((i: any) => i.commerceId as number))] : [];
   const pickedUpCommerceIds: number[] = (order as any)?.pickedUpCommerceIds || [];

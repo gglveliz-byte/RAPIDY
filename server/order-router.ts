@@ -67,7 +67,7 @@ const checkoutSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(100),
 });
 
-function assertReceipt(receipt: string | undefined) {
+export function assertReceipt(receipt: string | undefined) {
   if (!receipt) {
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -80,11 +80,32 @@ function assertReceipt(receipt: string | undefined) {
       message: "El comprobante supera el tamaño máximo permitido (5 MB).",
     });
   }
-  if (!/^data:(image\/(jpeg|jpg|png|webp)|application\/pdf);base64,/i.test(receipt)) {
+  const match = /^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(receipt);
+  if (!match) {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "El comprobante debe ser una imagen JPG/PNG/WEBP o un PDF.",
     });
+  }
+  const encoded = match[2];
+  if (encoded.length % 4 !== 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "El comprobante no es un archivo válido." });
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.length === 0 || bytes.toString("base64") !== encoded) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "El comprobante no es un archivo válido." });
+  }
+  const mime = match[1].toLowerCase();
+  const validMagic =
+    mime === "application/pdf"
+      ? bytes.subarray(0, 5).toString("ascii") === "%PDF-"
+      : mime === "image/png"
+        ? bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
+        : mime === "image/webp"
+          ? bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP"
+          : bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!validMagic) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "El comprobante no es un archivo válido." });
   }
 }
 
@@ -680,6 +701,10 @@ export const orderRouter = createRouter({
           if (duplicate[0]) {
             return { success: true, order: sanitizeCustomerOrder(duplicate[0]), idempotent: true };
           }
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "La clave de idempotencia ya fue utilizada. Genera un nuevo intento.",
+          });
         }
         throw err;
       }
@@ -824,7 +849,7 @@ export const orderRouter = createRouter({
   getAvailableForDriver: driverQuery.query(async ({ ctx }) => {
     const db = getDb();
     const rate = Number(ctx.driver!.commissionRate ?? "75");
-    const availableOrders = await db
+    const orderRows = await db
       .select({
         id: orders.id,
         status: orders.status,
@@ -833,86 +858,65 @@ export const orderRouter = createRouter({
         total: orders.total,
         paymentMethod: orders.paymentMethod,
         createdAt: orders.createdAt,
-        commerceId: commerces.id,
-        commerceName: commerces.name,
-        commerceAddress: commerces.address,
-        commerceLat: commerces.lat,
-        commerceLng: commerces.lng,
       })
       .from(orders)
-      .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
-      .leftJoin(commerces, eq(commerces.id, orderItems.commerceId))
       .where(
         and(
           eq(orders.status, "ready_for_pickup"),
           isNull(orders.driverId),
         ),
       )
-      .orderBy(orders.createdAt);
+      .orderBy(orders.createdAt)
+      .limit(50);
 
-    const grouped = new Map<
-      number,
-      {
-        id: number;
-        status: string;
-        subtotal: string;
-        deliveryFee: string | null;
-        total: string;
-        paymentMethod: string;
-        createdAt: Date;
-        commerceName: string | null;
-        commerceAddress: string | null;
-        commerceLat: string | null;
-        commerceLng: string | null;
-        commerceIds: Set<number>;
-        itemCount: number;
-      }
-    >();
+    if (orderRows.length === 0) return [];
+    const orderIds = orderRows.map((order) => order.id);
+    const itemRows = await db
+      .select({
+        orderId: orderItems.orderId,
+        commerceId: orderItems.commerceId,
+        commerceName: commerces.name,
+        commerceAddress: commerces.address,
+        commerceLat: commerces.lat,
+        commerceLng: commerces.lng,
+      })
+      .from(orderItems)
+      .leftJoin(commerces, eq(commerces.id, orderItems.commerceId))
+      .where(inArray(orderItems.orderId, orderIds))
+      .orderBy(orderItems.id);
 
-    for (const row of availableOrders) {
-      const existing = grouped.get(row.id);
-      if (existing) {
-        existing.itemCount += 1;
-        if (row.commerceId) existing.commerceIds.add(row.commerceId);
-        continue;
-      }
-      grouped.set(row.id, {
-        id: row.id,
-        status: row.status,
-        subtotal: row.subtotal,
-        deliveryFee: row.deliveryFee,
-        total: row.total,
-        paymentMethod: row.paymentMethod,
-        createdAt: row.createdAt,
-        commerceName: row.commerceName,
-        commerceAddress: row.commerceAddress,
-        commerceLat: row.commerceLat,
-        commerceLng: row.commerceLng,
-        commerceIds: new Set(row.commerceId ? [row.commerceId] : []),
-        itemCount: 1,
-      });
+    const itemsByOrder = new Map<number, typeof itemRows>();
+    for (const item of itemRows) {
+      const list = itemsByOrder.get(item.orderId) ?? [];
+      list.push(item);
+      itemsByOrder.set(item.orderId, list);
     }
 
-    return [...grouped.values()].map((order) => ({
-      id: order.id,
-      status: order.status,
-      subtotal: order.subtotal,
-      deliveryFee: order.deliveryFee,
-      total: order.total,
-      paymentMethod: order.paymentMethod,
-      createdAt: order.createdAt,
-      commerceName: order.commerceName,
-      commerceAddress: order.commerceAddress,
-      commerceLat: order.commerceLat,
-      commerceLng: order.commerceLng,
-      commerceCount: order.commerceIds.size,
-      itemCount: order.itemCount,
-      // La dirección/teléfono/notas del cliente se entregan recién después
-      // de aceptar el pedido, desde order.getById.
-      estimatedEarning: (
-        Number(order.deliveryFee ?? 0) * (rate / 100)
-      ).toFixed(2),
-    }));
+    return orderRows.map((order) => {
+      const items = itemsByOrder.get(order.id) ?? [];
+      const first = items[0];
+      const commerceIds = new Set(items.map((item) => item.commerceId));
+      return {
+        id: order.id,
+        status: order.status,
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee,
+        total: order.total,
+        paymentMethod: order.paymentMethod,
+        createdAt: order.createdAt,
+        commerceName: first?.commerceName ?? null,
+        commerceAddress: first?.commerceAddress ?? null,
+        commerceLat: first?.commerceLat ?? null,
+        commerceLng: first?.commerceLng ?? null,
+        commerceCount: commerceIds.size,
+        itemCount: items.length,
+        // La dirección/teléfono/notas del cliente se entregan recién después
+        // de aceptar el pedido, desde order.getById.
+        estimatedEarning: (
+          Number(order.deliveryFee ?? 0) * (rate / 100)
+        ).toFixed(2),
+      };
+    });
   }),
 
   updateStatus: participantQuery

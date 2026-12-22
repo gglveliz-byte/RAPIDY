@@ -1,73 +1,46 @@
-# React + TypeScript + Vite
+# RAPIDY
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Plataforma de delivery multi-comercio para clientes, comercios, repartidores y
+administración. Incluye SPA/PWA instalable, API tRPC/SSE en Node.js y empaquetado
+Android con Capacitor.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Runtime servidor:** Node.js 24 en Docker (`package.json` exige `>=22.12.0`), Hono + tRPC, SSE.
+- **Frontend:** React 19 + Vite + TypeScript + Tailwind CSS.
+- **Datos:** PostgreSQL + Drizzle ORM (migraciones SQL versionadas).
+- **PWA/Android:** service worker propio, manifests cliente/socios y Capacitor.
 
-## React Compiler
+## Comandos principales
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run dev          # servidor de desarrollo
+npm run build        # build Vite (dist/public) + bundle servidor (dist/boot.js)
+npm test             # Vitest
+npm run lint         # ESLint
+npm run check        # TypeScript (tsc -b)
+npm run db:check     # preflight de migraciones (scripts/db-migrate-check.mjs)
+npm run db:migrate   # aplica migraciones pendientes (scripts/db-migrate.mjs)
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+- En producción **no** se usa `db:push`: las migraciones se aplican con
+  `npm run db:migrate` (Vercel/otros antes de desplegar) o mediante el
+  entrypoint de la imagen Docker/Render (ver `docs/production/DEPLOYMENT.md` y
+  `docs/production/DATABASE.md`).
+- Copia `.env.example` a `.env` solo para desarrollo local y completa tus
+  propios valores. Nunca commitear `.env` ni secretos.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Documentación
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+- **Estado actual y hallazgos:** [`docs/audit/VERDAD_EN_VIVO.md`](docs/audit/VERDAD_EN_VIVO.md)
+- **Despliegue en producción:** [`docs/production/DEPLOYMENT.md`](docs/production/DEPLOYMENT.md)
+- **Base de datos y migraciones:** [`docs/production/DATABASE.md`](docs/production/DATABASE.md)
+- **Entorno y secretos:** [`docs/production/ENVIRONMENT.md`](docs/production/ENVIRONMENT.md)
+- **Seguridad HTTP/sesión:** [`docs/production/SECURITY.md`](docs/production/SECURITY.md)
+- **Backup y recuperación:** [`docs/production/BACKUP_DR.md`](docs/production/BACKUP_DR.md)
+- **Legal/LOPDP:** [`docs/production/LEGAL.md`](docs/production/LEGAL.md)
+- Resto de runbooks: [`docs/production/`](docs/production/)
+
+Los documentos `ROUTES.md`, `REQUISITOS.md`, `MAPA_DEL_SISTEMA.md` y
+`QUICKGO_SUMMARY.md` son históricos/desactualizados; la fuente vigente es
+`docs/audit/VERDAD_EN_VIVO.md` y los runbooks de `docs/production/`.

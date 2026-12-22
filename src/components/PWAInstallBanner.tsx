@@ -33,6 +33,7 @@ export function PWAInstallBanner() {
     location.pathname.startsWith("/commerce/stats") ||
     location.pathname.startsWith("/commerce/profile") ||
     location.pathname === "/login" ||
+    location.pathname === "/socios" ||
     location.pathname === "/descargar-socios";
 
   // iOS no dispara beforeinstallprompt: mostramos instrucciones tras un
@@ -103,7 +104,7 @@ export function PWAInstallBanner() {
               <button
                 type="button"
                 onClick={handlePrimary}
-                className={`flex-1 h-9 ${
+                className={`flex-1 min-h-11 ${
                   isBackoffice
                     ? "bg-gray-900 hover:bg-gray-800 dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900"
                     : "bg-[#FF6A00] hover:bg-[#e65f00] shadow-sm shadow-[#FF6A00]/30"
@@ -115,7 +116,7 @@ export function PWAInstallBanner() {
                 <button
                   type="button"
                   onClick={dismiss}
-                  className="h-9 px-3 border border-gray-300 dark:border-zinc-700 text-gray-700 dark:text-zinc-300 text-sm font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors"
+                  className="min-h-11 px-3 border border-gray-300 dark:border-zinc-700 text-gray-700 dark:text-zinc-300 text-sm font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors"
                 >
                   Ahora no
                 </button>
@@ -126,7 +127,7 @@ export function PWAInstallBanner() {
             type="button"
             onClick={dismiss}
             aria-label="Cerrar aviso de instalación"
-            className="text-gray-400 hover:text-gray-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center -mr-2 -mt-2 text-gray-400 hover:text-gray-600 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>

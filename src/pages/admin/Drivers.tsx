@@ -23,6 +23,7 @@ export default function AdminDrivers() {
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState({ name: "", phone: "", password: "", vehicle: "", licensePlate: "", commissionRate: "75" });
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const phoneFieldRef = useRef<HTMLDivElement>(null);
 
   // PhoneInput no expone props de label; asociamos su input al label visible.
@@ -53,12 +54,16 @@ export default function AdminDrivers() {
   };
 
   const handleDeleteDriver = async (id: number, name: string) => {
+    if (deletingId !== null) return;
     if (!confirm(`Eliminar repartidor "${name}"?`)) return;
+    setDeletingId(id);
     try {
       await trpcMutate("admin.deleteDriver", { id });
       await utils.driver.list.invalidate();
     } catch (err: any) {
       toast.error(err?.message || "Error al eliminar");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -217,7 +222,7 @@ export default function AdminDrivers() {
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1">
                               <Star className="w-3.5 h-3.5 text-amber-400" />
-                              <span className="text-zinc-700 dark:text-zinc-300">{d.rating || "4.5"}</span>
+                              <span className="text-zinc-700 dark:text-zinc-300">{d.rating || "—"}</span>
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -253,7 +258,7 @@ export default function AdminDrivers() {
                               <p className="font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">{d.name}</p>
                               <div className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                                 <Star className="w-3 h-3 text-amber-400" />
-                                {d.rating || "4.5"}
+                                {d.rating || "—"}
                               </div>
                             </div>
                           </div>

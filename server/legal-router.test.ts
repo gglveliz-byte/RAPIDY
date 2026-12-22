@@ -18,6 +18,17 @@ describe("legal request validation without DB", () => {
       details: "Descripción suficientemente larga para el reclamo.",
     })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
+
+  it("rejects invalid email addresses before touching the database", async () => {
+    await expect(publicCaller.createClaim({
+      fullName: "Persona Prueba",
+      idNumber: "1712345678",
+      phone: "0991234567",
+      email: "no-es-un-correo",
+      incidentType: "Demora",
+      details: "Descripción suficientemente larga para el reclamo.",
+    })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
 });
 
 describe.skipIf(process.env.RAPIDY_LEGAL_LOCAL_TEST !== "1")("isolated RAPIDY legal request persistence", () => {

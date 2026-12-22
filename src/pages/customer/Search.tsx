@@ -37,7 +37,7 @@ import {
 import { useCart } from "@/hooks/useCart";
 import { CustomerBottomNav } from "@/components/CustomerBottomNav";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { safeImage } from "@/lib/imageUtils";
+import { imageBackground, safeImage } from "@/lib/imageUtils";
 import { trpc } from "@/providers/trpc";
 import { useProductEvents } from "@/hooks/useOrderEvents";
 
@@ -54,8 +54,8 @@ export default function CustomerSearch() {
   const { data: categories, loading: categoriesLoading } = useCategories();
   const { data: commerces, loading: commercesLoading } = useCommerces();
   const { data: featuredProducts, loading: featuredLoading } = useFeaturedProducts();
-  const { data: catalogProducts, loading: catalogLoading, error: catalogError } = useCatalogProducts();
-  const { data: searchResults, loading: searchLoading, error: searchError } = useProductSearch(deferredQuery);
+  const { data: catalogProducts, loading: catalogLoading, error: catalogError, refetch: refetchCatalog } = useCatalogProducts();
+  const { data: searchResults, loading: searchLoading, error: searchError, refetch: refetchSearch } = useProductSearch(deferredQuery);
 
   const updateParams = (patch: { q?: string | null; category?: number | null }) => {
     const next = new URLSearchParams(searchParams);
@@ -180,7 +180,8 @@ export default function CustomerSearch() {
             <h3 className="text-base font-bold text-zinc-800 dark:text-zinc-100 mb-1">No pudimos buscar</h3>
             <p className="text-zinc-500 dark:text-zinc-400 text-xs mb-4">{error.message}</p>
             <button
-              onClick={() => window.location.reload()}
+              type="button"
+              onClick={() => { if (searching) void refetchSearch(); else void refetchCatalog(); }}
               className="h-10 px-5 rounded-xl bg-brand text-white text-xs font-bold"
             >
               Reintentar
@@ -262,31 +263,24 @@ function ProductSearchCard({ product }: { product: any }) {
   const available = product.isAvailable === "yes" && product.commerceIsOpen === "open";
 
   return (
-    <div
-      className="bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-xs overflow-hidden flex flex-col justify-between group hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:hover:border-white/20 transition-all cursor-pointer"
-      onClick={() => navigate(`/store/${product.commerceId}`)}
-      role="button"
-      tabIndex={0}
-      aria-label={`${product.name} de ${product.commerceName}`}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          navigate(`/store/${product.commerceId}`);
-        }
-      }}
-    >
-      <div
-        className="h-28 bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center group-hover:scale-105 transition-transform duration-300 relative"
-        style={{ backgroundImage: `url(${safeImage(product.image, "product")})` }}
+    <div className="bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-xs overflow-hidden flex flex-col justify-between group hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:hover:border-white/20 transition-all">
+      <button
+        type="button"
+        onClick={() => navigate(`/store/${product.commerceId}`)}
+        aria-label={`${product.name} de ${product.commerceName}`}
+        className="block w-full text-left cursor-pointer"
       >
-        {!available && (
-          <span className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
-            No disponible
-          </span>
-        )}
-      </div>
-      <div className="p-3 flex flex-col justify-between flex-1">
-        <div>
+        <div
+          className="h-28 bg-zinc-100 dark:bg-zinc-800 bg-cover bg-center group-hover:scale-105 transition-transform duration-300 relative"
+          style={{ backgroundImage: imageBackground(product.image, "product") }}
+        >
+          {!available && (
+            <span className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
+              No disponible
+            </span>
+          )}
+        </div>
+        <div className="px-3 pt-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 truncate">
             {product.commerceName}
           </p>
@@ -294,34 +288,33 @@ function ProductSearchCard({ product }: { product: any }) {
             {product.name}
           </p>
         </div>
-        <div className="flex items-center justify-between mt-2 pt-1 border-t border-zinc-50 dark:border-white/5">
-          <span className="text-sm sm:text-base font-black text-brand">${product.price}</span>
-          <button
-            type="button"
-            disabled={!available}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (!available) return;
-              addItem({
-                productId: product.id,
-                commerceId: product.commerceId,
-                name: product.name,
-                price: product.price,
-                image: product.image,
-                commerceName: product.commerceName,
-                unitType: product.unitType,
-              });
-            }}
-            className="w-9 h-9 sm:w-10 sm:h-10 bg-brand hover:bg-brand-strong disabled:bg-zinc-300 dark:disabled:bg-zinc-700 disabled:shadow-none text-white rounded-xl shadow-sm shadow-brand/30 active:scale-90 transition-all flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
-            aria-label={
-              available
-                ? `Añadir ${product.name} al carrito`
-                : `${product.name} no disponible`
-            }
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
+      </button>
+      <div className="flex items-center justify-between mx-3 mt-2 mb-3 pt-1 border-t border-zinc-50 dark:border-white/5">
+        <span className="text-sm sm:text-base font-black text-brand">${product.price}</span>
+        <button
+          type="button"
+          disabled={!available}
+          onClick={() => {
+            if (!available) return;
+            addItem({
+              productId: product.id,
+              commerceId: product.commerceId,
+              name: product.name,
+              price: product.price,
+              image: product.image,
+              commerceName: product.commerceName,
+              unitType: product.unitType,
+            });
+          }}
+          className="w-9 h-9 sm:w-10 sm:h-10 bg-brand hover:bg-brand-strong disabled:bg-zinc-300 dark:disabled:bg-zinc-700 disabled:shadow-none text-white rounded-xl shadow-sm shadow-brand/30 active:scale-90 transition-all flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          aria-label={
+            available
+              ? `Añadir ${product.name} al carrito`
+              : `${product.name} no disponible`
+          }
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+        </button>
       </div>
     </div>
   );
@@ -331,18 +324,11 @@ function CommerceSearchCard({ commerce }: { commerce: any }) {
   const navigate = useNavigate();
 
   return (
-    <div
-      className="bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-xs p-3.5 flex gap-3.5 hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:hover:border-white/20 transition-all cursor-pointer items-center"
+    <button
+      type="button"
+      className="w-full text-left bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-xs p-3.5 flex gap-3.5 hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:hover:border-white/20 transition-all cursor-pointer items-center"
       onClick={() => navigate(`/store/${commerce.id}`)}
-      role="button"
-      tabIndex={0}
       aria-label={`Abrir ${commerce.name}`}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          navigate(`/store/${commerce.id}`);
-        }
-      }}
     >
       <img
         src={safeImage(commerce.logo, "logo")}
@@ -375,6 +361,6 @@ function CommerceSearchCard({ commerce }: { commerce: any }) {
           {commerce.isOpen === "open" ? "Abierto" : "Cerrado"}
         </span>
       </div>
-    </div>
+    </button>
   );
 }

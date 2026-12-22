@@ -1,35 +1,46 @@
 # Observabilidad — Rapidy
 
+> **Actualización 2026-12-22 (Fases 3/4):** `server/boot.ts` ya implementa
+> `requestId`/`X-Request-Id` en `/api/*`, `GET /api/health/ready` (consulta DB
+> con `select 1`, 200/503), `GET /api/metrics` (Bearer `METRICS_TOKEN`
+> comparado en tiempo constante; 404 sin token), métricas de conexiones SSE y de
+> requests/errores tRPC. **Siguen pendientes:** instrumentación de auth/OTP/DB y
+> eventos SSE (§5), APM externo (Sentry/OpenTelemetry), log drain, dashboards y
+> alertas operativas, y retención productiva. El health smoke actual tiene 13
+> checks y pasó 13/13 en Fase 3 sobre BD aislada.
+
 Documento operativo del frente 9. Cubre logging estructurado, métricas en
 memoria, smoke de producción, integración pendiente con Sentry/OpenTelemetry,
 dashboards, alertas y retención.
 
 ## 1. Estado y alcance
 
-Implementado en este frente (sin dependencias nuevas):
+Implementado (logger/métricas del frente 9 y cableado posterior de Seguridad):
 
 | Archivo | Contenido |
 | --- | --- |
 | `server/lib/logger.ts` | Logger JSON por niveles, `requestId`, redacción de secretos/PII |
 | `server/lib/metrics.ts` | Contadores, gauges e histogramas en memoria; render Prometheus |
-| `scripts/production-health-smoke.mjs` | Smoke de `/api/health` y fuga de secretos |
+| `server/boot.ts` | `requestId`/`X-Request-Id` en `/api/*`, `/api/health`, `/api/health/ready`, `/api/metrics` con `METRICS_TOKEN` (comparación en tiempo constante), métricas SSE (conexiones abiertas/cerradas) y tRPC (requests/errores) |
+| `scripts/production-health-smoke.mjs` | Smoke de `/api/health`, readiness y fuga de secretos (13 checks) |
 | `docs/production/OBSERVABILITY.md` | Este runbook |
 
-Pendiente de integrar (archivos propiedad de otros frentes; **no se editaron**):
+Pendiente de integrar:
 
 | Archivo / punto | Cambio pendiente | Dueño |
 | --- | --- | --- |
-| `server/boot.ts` | Middleware de `requestId`, readiness `/api/health/ready`, `/api/metrics`, métricas SSE y tRPC (el liveness `/api/health` ya existe) | Seguridad |
 | `server/login-router.ts` | Métricas de login/OTP y logs de intentos sin credenciales | Seguridad |
 | `server/context.ts`, `server/*-auth.ts` | Métricas de refresh y sesiones rechazadas | Seguridad |
 | `server/queries/connection.ts` | Latencia de queries y gauges del pool | Seguridad / DB |
 | `server/lib/otp.ts` | Métricas de envío/verificación OTP | Seguridad |
-| Despliegue | Log drain, scrape de métricas, Sentry u OTel, probes externos | Infra |
+| SSE (`setupSSE`) | Métricas de eventos y errores de escritura además de conexiones | Seguridad |
+| Despliegue | Log drain, scrape de métricas, Sentry u OTel, probes externos, alertas | Infra |
 
-> El liveness `/api/health` ya está implementado por Seguridad y el smoke pasa
-> contra él. Queda pendiente: `requestId`, readiness, `/api/metrics` y la
-> instrumentación de SSE/tRPC. Registrar cualquier ruta nueva antes del
-> catch-all `app.all("/api/*", ... 404)`.
+> El liveness `/api/health`, readiness `/api/health/ready`, `requestId`/`X-Request-Id`,
+> `/api/metrics` y las métricas tRPC/SSE básicas **ya están implementados** en
+> `server/boot.ts`. Queda pendiente la instrumentación de auth/OTP/DB/eventos
+> SSE (§5), el APM externo, el log drain y las alertas. Registrar cualquier ruta
+> nueva antes del catch-all `app.all("/api/*", ... 404)`.
 
 ## 2. `/api/health` y readiness
 
@@ -73,11 +84,13 @@ para el liveness actual:
 Si se amplía la respuesta, nunca incluir `error.message`, `stack`,
 `DATABASE_URL`, versión de PostgreSQL, cookies, tokens, teléfonos ni emails.
 
-### 2.3 Readiness recomendado `/api/health/ready` (pendiente)
+### 2.3 Readiness `/api/health/ready` (implementado)
 
-Añadir un endpoint separado que sí consulte DB y devuelva `503` cuando esté
-degradado. No aplicar desde este frente; el snippet asume imports existentes y
-`sql` de `drizzle-orm`:
+Implementado en `server/boot.ts`: consulta `select 1` contra la DB, devuelve
+`200` con `status: "ok"` o `503` con `status: "degraded"`, `Cache-Control:
+no-store`, `service`, `uptimeSeconds`, `timestamp` y `checks` (`db`, `sse`,
+`metrics`). El liveness `/api/health` se mantiene barato y separado.
+Snippet de referencia histórico (no volver a añadirlo):
 
 ```ts
 import { sql } from "drizzle-orm";
@@ -123,40 +136,13 @@ El smoke puede apuntar al readiness sin cambiar código:
 HEALTH_PATH=/api/health/ready node scripts/production-health-smoke.mjs
 ```
 
-### 2.4 requestId (pendiente en `server/boot.ts`)
+### 2.4 requestId y `/api/metrics` (implementados)
 
-No aplicar desde este frente. Va antes de las rutas, tRPC y el catch-all
-`app.all("/api/*", ...)`:
-
-```ts
-import { requestIdFromHeaders, runWithRequestId } from "./lib/logger";
-
-app.use("*", async (c, next) => {
-  const requestId = requestIdFromHeaders(c.req.raw.headers);
-  c.header("X-Request-Id", requestId);
-  await runWithRequestId(requestId, next);
-});
-```
-
-`/api/metrics` para Prometheus (no público; red privada o token):
-
-```ts
-import { renderPrometheus } from "./lib/metrics";
-
-app.get("/api/metrics", (c) => {
-  const expected = process.env.METRICS_TOKEN;
-  if (!expected) return c.text("Not Found", 404);
-  const authorization = c.req.header("authorization") ?? "";
-  if (authorization !== `Bearer ${expected}`) return c.text("Unauthorized", 401);
-
-  c.header("Cache-Control", "no-store");
-  c.header("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
-  return c.body(renderPrometheus());
-});
-```
-
-Notas: comparar el token en tiempo constante (`crypto.timingSafeEqual`) o
-restringir el scrape a la red privada. El ejemplo simple prioriza claridad.
+Implementado en `server/boot.ts`: middleware sobre `/api/*` que lee/genera el
+`requestId`, devuelve `X-Request-Id` y lo propaga con `runWithRequestId`;
+`/api/metrics` responde `404` si no hay `METRICS_TOKEN`, `401` si el Bearer no
+coincide y `200` Prometheus si coincide, comparando en tiempo constante
+(`SHA-256` + `timingSafeEqual`). Snippets de referencia:
 
 ## 3. Logger estructurado
 
@@ -308,11 +294,15 @@ Se pueden cambiar al arranque con `configureHistogram(name, buckets)`.
 `droppedSeries`, contadores, gauges, histogramas y `sseActive`. Es apto para
 `/api/health` o tests; no incluye labels sin sanear.
 
-## 5. Integración pendiente: tRPC, SSE y DB
+## 5. Integración tRPC, SSE y DB
 
-Estos cambios no están aplicados. Deben hacerlos los dueños de los archivos.
+Estado: **tRPC** (requests/errores) y **conexiones SSE** (opened/closed) ya
+están instrumentados en `server/boot.ts`. Faltan: eventos/errores de escritura
+SSE, métricas de auth/OTP/refresh, y latencia/gauges del pool en
+`server/queries/connection.ts`. Los snippets siguientes son referencia para lo
+que falta.
 
-### tRPC (`server/boot.ts`)
+### tRPC (`server/boot.ts`, ya implementado en Fase 3; referencia)
 
 ```ts
 import { metrics } from "./lib/metrics";
@@ -345,7 +335,7 @@ app.all("/api/trpc/*", async (c) => {
 Si el adapter permite `onError`, registrar ahí el `TRPCError.code` real
 (`UNAUTHORIZED`, `CONFLICT`, etc.) en lugar del status HTTP.
 
-### SSE (`server/boot.ts`, `setupSSE`)
+### SSE (`server/boot.ts`, `setupSSE`; conexiones ya implementadas, eventos pendientes)
 
 ```ts
 import { metrics } from "./lib/metrics";
@@ -644,17 +634,18 @@ patrones de secretos/stack traces y claves sensibles en el JSON. Si el endpoint
 expone `uptime`, `timestamp`, `service`, `checks` o `X-Request-Id`, también los
 valida; el check de DB solo se exige cuando el endpoint reporta `checks`.
 
-Contra el liveness actual el resultado esperado es todo `PASS` (12 checks). Con
-`HEALTH_PATH=/api/health/ready`, el smoke exige además el check de DB. El script
-nunca imprime el valor de un secreto encontrado, solo la variable o el patrón.
+Contra el liveness actual el resultado esperado es todo `PASS` (13 checks en el
+script actual; Fase 3: 13/13 PASS). Con `HEALTH_PATH=/api/health/ready`, el
+smoke exige además el check de DB. El script nunca imprime el valor de un
+secreto encontrado, solo la variable o el patrón.
 
 ### Checklist de go-live
 
-- [ ] `requestId` en logs y header `X-Request-Id`.
-- [ ] `/api/health` responde 200 sin secretos y con `no-store`; readiness responde 200/503 si se añade.
-- [ ] `/api/metrics` solo accesible por red privada/token.
+- [x] `requestId` en logs y header `X-Request-Id` (`server/boot.ts`, `/api/*`).
+- [x] `/api/health` responde 200 sin secretos y con `no-store`; `/api/health/ready` responde 200/503.
+- [x] `/api/metrics` protegido por `METRICS_TOKEN` en tiempo constante (404 sin token).
 - [ ] Login, refresh, sesión rechazada y OTP instrumentados.
-- [ ] tRPC, SSE y DB instrumentados; gauges del pool actualizados.
+- [ ] Eventos/errores SSE y DB instrumentados; gauges del pool actualizados.
 - [ ] Log drain configurado y JSON parseado; alertas de parseo.
 - [ ] Sentry u OTel inicializado antes de la app; PII desactivada.
 - [ ] Dashboard y las alertas críticas probadas en staging.

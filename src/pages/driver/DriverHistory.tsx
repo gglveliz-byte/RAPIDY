@@ -90,7 +90,7 @@ export default function DriverHistory() {
                 <div className="mt-2 flex items-center justify-between gap-2 border-t border-zinc-100 pt-2 dark:border-white/5">
                   <span className="flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                     <Clock className="h-3 w-3" aria-hidden="true" />
-                    {new Date(order.deliveredAt ?? order.updatedAt).toLocaleDateString("es-ES")}
+                    {new Date(order.deliveredAt ?? order.updatedAt).toLocaleDateString("es-ES", { timeZone: "America/Guayaquil" })}
                   </span>
                   <span className="text-[13px] font-bold text-brand-strong dark:text-brand">
                     ${Number(order.earningAmount || 0).toFixed(2)}

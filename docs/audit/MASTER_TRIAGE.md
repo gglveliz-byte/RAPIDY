@@ -1,5 +1,7 @@
 # Auditoría consolidada Rapidy — 6 rutas críticas
 
+> **HISTÓRICO / desactualizado (2026-11-13).** Documento de contexto de la auditoría original; no es backlog ni estado vigente. Fuente actual: [`VERDAD_EN_VIVO.md`](VERDAD_EN_VIVO.md) y [`docs/production/`](../production/).
+
 > **Este documento no es una lista de tareas.** Registra correcciones ya realizadas y verificadas.
 > No implementes funcionalidades nuevas ni cambios de alcance sin pedido explícito.
 > Estado actual del flujo: [`docs/customer/README.md`](../customer/README.md).

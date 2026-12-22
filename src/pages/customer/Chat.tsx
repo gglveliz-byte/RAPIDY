@@ -79,7 +79,7 @@ export default function Chat() {
       </div>
     );
   }
-  return <CustomerOrderChat key={`${customer?.id ?? "guest"}:${chatOrderId}`} chatOrderId={chatOrderId} customer={customer} />;
+  return <CustomerOrderChat key={chatOrderId} chatOrderId={chatOrderId} customer={customer} />;
 }
 
 function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; customer: ReturnType<typeof useCustomerSession>["customer"] }) {
@@ -97,6 +97,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
   const [text, setText] = useState(() => {
     try { return draftKey ? localStorage.getItem(draftKey) ?? "" : ""; } catch { return ""; }
   });
+  const [hydratedDraftKey, setHydratedDraftKey] = useState<string | null>(draftKey);
   const [optimistic, setOptimistic] = useState<OptimisticMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previousCountRef = useRef(0);
@@ -104,12 +105,18 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
   const allMessages = [...messages, ...optimistic];
 
   useEffect(() => {
-    if (!draftKey) return;
+    if (!draftKey || hydratedDraftKey === draftKey) return;
+    try { setText(localStorage.getItem(draftKey) ?? ""); } catch { setText(""); }
+    setHydratedDraftKey(draftKey);
+  }, [draftKey, hydratedDraftKey]);
+
+  useEffect(() => {
+    if (!draftKey || hydratedDraftKey !== draftKey) return;
     try {
       if (text) localStorage.setItem(draftKey, text);
       else localStorage.removeItem(draftKey);
     } catch (error) { reportNonFatal("chat draft storage", error); }
-  }, [text, draftKey]);
+  }, [text, draftKey, hydratedDraftKey]);
 
   // Scroll al último mensaje solo si el usuario está cerca del final.
   useEffect(() => {
@@ -340,7 +347,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
             type="button"
             disabled={sending || sendChat.isPending}
             onClick={() => void handleSend(quickMessage)}
-            className="min-h-[36px] px-3 py-1.5 bg-zinc-100/90 dark:bg-[#1E1E24] hover:bg-orange-50 dark:hover:bg-brand/15 hover:text-brand dark:hover:text-brand hover:border-orange-200 dark:hover:border-brand/30 border border-zinc-200/70 dark:border-white/10 rounded-full text-xs text-zinc-700 dark:text-zinc-300 whitespace-nowrap active:scale-95 transition-all shadow-2xs cursor-pointer font-medium disabled:opacity-40"
+            className="min-h-11 px-3 py-1.5 bg-zinc-100/90 dark:bg-[#1E1E24] hover:bg-orange-50 dark:hover:bg-brand/15 hover:text-brand dark:hover:text-brand hover:border-orange-200 dark:hover:border-brand/30 border border-zinc-200/70 dark:border-white/10 rounded-full text-xs text-zinc-700 dark:text-zinc-300 whitespace-nowrap active:scale-95 transition-all shadow-2xs cursor-pointer font-medium disabled:opacity-40"
           >
             {quickMessage}
           </button>

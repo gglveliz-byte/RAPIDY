@@ -16,7 +16,7 @@ import { walletEntries } from "@db/schema";
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, desc, inArray, and } from "drizzle-orm";
+import { eq, desc, inArray, and, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import {
   orders,
@@ -298,7 +298,9 @@ export const adminOrdersProcedures = {
         const commerceSettled = updatedRows.every((row) => row.settledAt !== null);
         await tx
           .update(orders)
-          .set({ commerceSettled })
+          // Preserva updated_at: el schema tiene $onUpdate y liquidar no debe
+          // alterar la fecha mutable del pedido.
+          .set({ commerceSettled, updatedAt: sql`${orders.updatedAt}` })
           .where(eq(orders.id, input.id));
 
         return {
@@ -344,7 +346,12 @@ export const adminOrdersProcedures = {
           });
         }
         const driverSettled = !order.driverSettled;
-        await tx.update(orders).set({ driverSettled }).where(eq(orders.id, input.id));
+        await tx
+          .update(orders)
+          // Preserva updated_at: el schema tiene $onUpdate y liquidar no debe
+          // alterar la fecha mutable del pedido.
+          .set({ driverSettled, updatedAt: sql`${orders.updatedAt}` })
+          .where(eq(orders.id, input.id));
         return { driverSettled };
       });
       emit("admin:dashboard", { type: "dashboard_update" });

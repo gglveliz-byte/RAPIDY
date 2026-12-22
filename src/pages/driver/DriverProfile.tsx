@@ -32,6 +32,7 @@ export default function DriverProfile() {
   const [editName, setEditName] = useState("");
   const [editVehicle, setEditVehicle] = useState("");
   const [editLicensePlate, setEditLicensePlate] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -94,12 +95,15 @@ export default function DriverProfile() {
   };
 
   const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
     try {
       await trpcMutate("driver.logoutSession", {});
     } catch (logoutError) {
       const message = logoutError instanceof Error ? logoutError.message : "";
       if (message.toLowerCase().includes("pedido activo")) {
         toast.error(message);
+        setLoggingOut(false);
         return;
       }
       await settleNonFatal(trpcMutate("login.logout", { scope: "driver" }), "driver logout fallback");
@@ -173,6 +177,10 @@ export default function DriverProfile() {
         <div className="flex shrink-0 items-center gap-2">
           {isEditing ? (
             <>
+              <ThemeToggle
+                size="lg"
+                className="!border-white/25 !bg-white/15 !text-white hover:!bg-white/25"
+              />
               <button
                 type="button"
                 onClick={handleCancelEdit}
@@ -365,10 +373,11 @@ export default function DriverProfile() {
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-3 text-[13px] font-bold text-rose-600 transition-colors hover:bg-rose-50 dark:border-rose-500/25 dark:bg-[#15151A] dark:text-rose-400 dark:hover:bg-rose-500/10"
+          disabled={loggingOut}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-3 text-[13px] font-bold text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:border-rose-500/25 dark:bg-[#15151A] dark:text-rose-400 dark:hover:bg-rose-500/10"
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
-          Cerrar sesión
+          {loggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
         </button>
       </div>
     <SupportLink role="driver" />

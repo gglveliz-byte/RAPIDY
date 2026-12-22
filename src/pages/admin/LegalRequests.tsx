@@ -62,9 +62,9 @@ function formatDate(value: Date | string | null | undefined): string {
 
 const panel = "rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#16161B]";
 const muted = "text-xs text-zinc-500 dark:text-zinc-400";
-const primary = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#FF6A00] px-4 text-xs font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50";
+const primary = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-zinc-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50";
 const secondary = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10";
-const field = "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs text-zinc-900 outline-none focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 dark:border-white/15 dark:bg-[#111115] dark:text-zinc-100";
+const field = "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs text-zinc-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/15 dark:bg-[#111115] dark:text-zinc-100";
 const badge = "inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300";
 
 function LegalRequestCard({ item }: { item: LegalRow }) {

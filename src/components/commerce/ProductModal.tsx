@@ -68,7 +68,7 @@ export default function ProductModal({
     price: initialData?.price ? String(initialData.price) : "",
     category: initialData?.category || "",
     image: initialData?.image || "",
-    unitType: initialData?.unitType || "unit",
+    unitType: initialData?.unitType === "kg" ? "kg" : "unit",
     isFeatured: initialData?.isFeatured || "no",
     isAvailable: initialData?.isAvailable || "yes",
   });
@@ -86,7 +86,7 @@ export default function ProductModal({
       price: initialData?.price ? String(initialData.price) : "",
       category: initialData?.category || "",
       image: initialData?.image || "",
-      unitType: initialData?.unitType || "unit",
+      unitType: initialData?.unitType === "kg" ? "kg" : "unit",
       isFeatured: initialData?.isFeatured || "no",
       isAvailable: initialData?.isAvailable || "yes",
     });
@@ -421,12 +421,12 @@ export default function ProductModal({
           </div>
 
           {imageError && (
-            <div role="alert" className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium">
+            <div role="alert" className="p-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 text-[11px] font-medium">
               {imageError}
             </div>
           )}
           {(formError || error) && (
-            <div role="alert" className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium">
+            <div role="alert" className="p-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 text-[11px] font-medium">
               {formError || error}
             </div>
           )}

@@ -1,5 +1,7 @@
 # RAPIDY — Baseline QA, auditoría estática y verificación (Subagente 5)
 
+> **HISTÓRICO / desactualizado (snapshot 2026-12-21).** Las cifras y hallazgos corresponden a ese snapshot de QA, no al estado actual. Fuente vigente: [`VERDAD_EN_VIVO.md`](VERDAD_EN_VIVO.md).
+
 - **Fecha:** 2026-12-21 (hora local `-05:00`)
 - **Repo:** `C:\Users\HP\OneDrive\Desktop\Rapidy`
 - **Rama / commit base:** `master` @ `2044381`

@@ -53,9 +53,10 @@ Leyenda: **Sí** = obligatoria; **No** = opcional; **—** = no aplica.
 | `VITE_NOMINATIM_EMAIL` | No | No | `""` | **Pública**: email de contacto exigido por la política de Nominatim. |
 | `VERCEL` | — | Automática | — | La define Vercel; `server/boot.ts` la usa para no abrir un servidor Node propio. En Docker **no debe definirse**. |
 
-> `render.yaml.bak` está versionado y contiene un `APP_SECRET` de ejemplo
-> (`quickgo_dev_secret_...`). No debe usarse en producción; el validador lo
-> rechaza. Si ese valor llegó a un entorno real, hay que rotarlo.
+> `render.yaml.bak` es un archivo residual de configuración de Render. **No**
+> contiene secretos: `APP_SECRET`, `DATABASE_URL` y `ADMIN_PASSWORD` usan
+> `sync: false` (se inyectan desde el panel). No es una fuente de valores; los
+> secretos viven en el gestor de la plataforma.
 
 ### Variables de scripts (no las lee el servidor)
 
@@ -66,6 +67,7 @@ Leyenda: **Sí** = obligatoria; **No** = opcional; **—** = no aplica.
 | Healthcheck | `HEALTH_BASE_URL`, `HEALTH_PATH`, `HEALTH_TIMEOUT_MS`, `HEALTH_MAX_LATENCY_MS` | `scripts/production-health-smoke.mjs`; defaults `/api/health`, 10 s, 2 s. |
 | Carga | `LOAD_TEST_BASE_URL`, `LOAD_TEST_COOKIE` | `scripts/load-test.mjs`; la cookie es una sesión real, no commitearla. |
 | Respaldos | `BACKUP_DATABASE_URL`, `BACKUP_DIR`, `BACKUP_FORMAT`, `PGPASSWORD`, `RESTORE_CHECK_ADMIN_URL`, `RESTORE_CHECK_TIMEOUT_MS` | `scripts/db-backup.mjs` y `db-restore-check.mjs`; `BACKUP_DATABASE_URL` permite saltar el pooler y `PGPASSWORD` es de libpq. Ver `docs/production/BACKUP_DR.md`. |
+| Tests de integración locales | `RAPIDY_LEGAL_LOCAL_TEST=1`, `RAPIDY_WALLET_LOCAL_TEST=1`, `RAPIDY_SUPPORT_LOCAL_TEST=1`, `RAPIDY_CAMPAIGN_LOCAL_TEST=1` | Opt-in de Vitest contra PostgreSQL en loopback con bases aisladas (`RAPIDY_LEGAL_LOCAL_TEST=1` habilita `server/legal-router.test.ts`, que exige `DATABASE_URL` apuntando a `127.0.0.1/rapidy_legal_test`; sin el flag la suite se omite). Solo desarrollo/pruebas; nunca en producción. |
 
 ### Variables añadidas/actualizadas en la auditoría 2026-12-21
 
@@ -87,6 +89,36 @@ Consulta `.env.example` como fuente de detalles; todas son opcionales salvo indi
 | `BACKUP_DIR/FORMAT/DATABASE_URL`, `PG*_BIN`, `RESTORE_CHECK_*`, `HEALTH_*`, `LOAD_TEST_*` | Scripts de backup/restore/health/carga. |
 
 Variables de wallet (`RAPIDY_WALLET_*`) y `NEUROCHAT_TIMEOUT_MS` ya documentadas arriba; `NEUROCHAT_TIMEOUT_MS` lo valida/acota `server/lib/env.ts`.
+
+### Variables faltantes reales: opcionales por feature
+
+En producción `server/lib/env.ts` solo hace fail-fast por las cinco variables
+obligatorias (`APP_ID`, `APP_SECRET`, `DATABASE_URL`, `ADMIN_EMAIL`,
+`ADMIN_PASSWORD`) y rechaza formatos inválidos. Las variables opcionales
+ausentes (p. ej. credenciales listadas como abiertas en `VERDAD_EN_VIVO.md`
+§3.2) corresponden a features que degradan o se deshabilitan sin bloquear el
+arranque:
+
+- `NEUROCHAT_API_KEY`: sin ella `sendOtp` falla en producción (warning de
+  `env.ts`; `OTP_DEV_FALLBACK` sigue prohibido).
+- `FIREBASE_SERVICE_ACCOUNT_JSON` / `GOOGLE_APPLICATION_CREDENTIALS`: push
+  servidor deshabilitado (warning en `server/lib/firebase.ts`).
+- `GEOAPIFY_API_KEY`: ruta por calles del repartidor degradada.
+- `GOOGLE_ROUTES_API_KEY`: no se puede activar la tarifa por km/calles en Admin.
+- `CRON_SECRET`: `/api/cron/maintenance` responde `404` (el cron de Vercel falla).
+- `METRICS_TOKEN`: `/api/metrics` responde `404`.
+- `WEB_PUSH_VAPID_SUBJECT/PUBLIC_KEY/PRIVATE_KEY`: Web Push admin deshabilitado.
+- `RAPIDY_WALLET_*`: billetera deshabilitada por defecto; no activar sin
+  migración y plan de corte (`WALLET_CUTOVER.md`).
+- `RAPIDY_LEGAL_DATA_KEY` / `RAPIDY_PARTNER_DATA_KEY`: claves dedicadas
+  opcionales (64 hex, 32 bytes) para cifrar cédula/RUC legal y documentos de
+  socios. Si faltan se deriva HKDF de `APP_SECRET` (compatibilidad); los datos
+  antiguos cifrados con `APP_SECRET` siguen descifrándose mientras exista el
+  fallback y `APP_SECRET` no cambie. No hay job de recifrado automático.
+- `OWNER_UNION_ID`: usa el valor local por defecto y emite aviso (recomendada).
+
+`RAPIDY_LEGAL_LOCAL_TEST=1` es un flag de test local (base aislada
+`rapidy_legal_test`), no una variable de producción.
 
 ## Reglas de validación en producción
 
@@ -130,7 +162,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 | Secreto | Procedimiento | Efecto |
 |---|---|---|
-| `APP_SECRET` | Generar uno nuevo → actualizar el gestor → redeploy → verificar login de los 4 roles → destruir el valor anterior. | Invalida **todas** las sesiones (access y refresh) de cliente, negocio, reparto y admin. Rotar en horario de baja actividad y avisar. No hay soporte de doble clave. |
+| `APP_SECRET` | Generar uno nuevo → actualizar el gestor → redeploy → verificar login de los 4 roles → destruir el valor anterior. Antes de rotarlo, configura `RAPIDY_LEGAL_DATA_KEY` y `RAPIDY_PARTNER_DATA_KEY` y migra/recifra los datos existentes: las cédulas/RUC legales y documentos de socios cifrados con HKDF de `APP_SECRET` dejan de poder descifrarse con el secreto nuevo. | Invalida **todas** las sesiones (access y refresh) de cliente, negocio, reparto y admin. Sin claves dedicadas y recifrado, pierde legibilidad de datos legales/documentos cifrados. Rotar en horario de baja actividad y avisar. No hay soporte de doble clave de sesiones. |
 | `DATABASE_URL` | Crear usuario/contraseña nuevos en PostgreSQL → actualizar variable → redeploy → verificar conexión y lecturas → revocar credencial anterior. | El pool toma la nueva cadena al reiniciar el proceso. No imprimir la URL en logs ni pasarla como argumento de build. |
 | `ADMIN_PASSWORD` | Crear un admin nuevo o actualizar el hash bcrypt mediante un script controlado; cambiar la variable **no** actualiza un admin existente. | No hay reset de contraseña de admin en la UI (pendiente conocido). Documentar el cambio y auditar. |
 | `NEUROCHAT_API_KEY` | Crear una clave nueva con scope `otp` → actualizar → probar un OTP real → revocar la clave vieja. | Sin downtime si ambas claves coexisten durante la ventana de cambio. |
@@ -141,25 +173,37 @@ invalidar sesiones (`APP_SECRET`) y documentar fecha, causa y alcance.
 
 ## Qué NO commitear
 
-Ya están cubiertos por `.gitignore` (verificar con `git check-ignore -v .env`):
+Ya están cubiertos por `.gitignore` (`git check-ignore -v .env`):
 
-- `.env`, `.env.local`, `.env.*.local` y cualquier variante con valores reales.
+- `.env` y `.env.*` (incluye `.env.local`, `.env.production`, `.env.staging` y
+  `.env.*.local`), con la única excepción versionada `!.env.example`.
 - `APP_SECRET`, `ADMIN_PASSWORD`, `DATABASE_URL` con credenciales,
   `NEUROCHAT_API_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`.
 - `firebase-adminsdk.json` y el archivo apuntado por
   `GOOGLE_APPLICATION_CREDENTIALS`.
 - Cookies/tokens capturados en screenshots, storage state de Playwright,
-  `dist/`, `.vercel/`, `*.tsbuildinfo` y logs.
+  `dist/`, `.vercel/`, `*.tsbuildinfo`, logs, `backups/`, `screenshots/` y
+  `test-flow-screenshots/`.
 
 `.env.example` es el único archivo de entorno versionado y **nunca** debe
 contener valores reales. Si una variable nueva se agrega al código, se añade
 aquí con su placeholder y su marca de obligatoriedad.
 
-> **Hallazgo:** el `.gitignore` actual cubre `.env`, `.env.local` y
-> `.env.*.local`, pero **no** `.env.production` ni `.env.staging`. Esos archivos
-> deben mantenerse fuera del repo; conviene ampliar la regla a `.env*` con
-> `!.env.example` (archivo compartido: no se edita en este frente). `.dockerignore`
-> sí excluye `.env` y `.env.*`.
+> **Actualización Fase 4:** el `.gitignore` ya cubre `.env` y `.env.*` con
+> `!.env.example`; `.env.production` y `.env.staging` quedan ignorados. Verificar
+> con `git check-ignore -v .env .env.production` que siguen fuera del índice.
+> `.dockerignore` excluye `.env`, `.env.*` y `*.bak`.
+
+## Android / Capacitor (FCM)
+
+- Para FCM real en Android, reemplaza `android/app/google-services.json` (hoy
+  contiene el placeholder `AIzaSy_RAPIDY_PLACEHOLDER_KEY`) por el archivo real
+  de Firebase antes de `npx cap sync android` y del build Gradle de release; sin
+  eso el APK/AAB compila pero el push Android no funciona. El push servidor
+  requiere además `FIREBASE_SERVICE_ACCOUNT_JSON` o
+  `GOOGLE_APPLICATION_CREDENTIALS`.
+- No commitear `FIREBASE_SERVICE_ACCOUNT_JSON`, el keystore
+  (`android/app/rapidy-release.jks`) ni `signing.properties`.
 
 ## Checklist de despliegue
 
@@ -172,9 +216,10 @@ aquí con su placeholder y su marca de obligatoriedad.
 - [ ] `OTP_DEV_FALLBACK` ausente o `false`.
 - [ ] `APP_ORIGIN`/`TRUSTED_ORIGINS` definidos si el front o el dominio cambian.
 - [ ] `GET /api/health` responde `200 {"status":"ok"}`.
-- [ ] Firebase configurado solo si se usarán push.
-- [ ] `git check-ignore -v .env` confirma que `.env` está ignorado y que
-      `.env.production`/`.env.staging` no están trackeados.
+- [ ] Firebase configurado solo si se usarán push; `google-services.json` real
+      reemplazado antes de `npx cap sync android`/release Android.
+- [ ] `git check-ignore -v .env .env.production .env.staging` confirma que están
+      ignorados y no trackeados (`!.env.example` sigue versionado).
 - [ ] Búsqueda de secretos en el diff antes de publicar.
 
 ## Verificación manual (sin build ni migraciones)

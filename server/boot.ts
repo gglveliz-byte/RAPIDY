@@ -156,10 +156,14 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-// Correlation id para logs/errores (sin datos del usuario).
+// Correlation id para logs/errores (sin datos del usuario). Las respuestas de
+// API no deben quedar en cachés intermedias (contienen datos privados).
 app.use("/api/*", async (c, next) => {
   const requestId = requestIdFromHeaders(c.req.raw.headers);
   c.header("X-Request-Id", requestId);
+  if (!c.req.path.startsWith("/api/events/")) {
+    c.header("Cache-Control", "no-store");
+  }
   await runWithRequestId(requestId, () => next());
 });
 

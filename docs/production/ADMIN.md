@@ -1,5 +1,10 @@
 # E2E de producción — Admin
 
+**Actualizado:** 2026-12-22 (Fases 3/4). Referencia vigente de verificación:
+`production-admin-smoke.mjs` **70/70 PASS** en Fase 3 sobre BD aislada (ver
+`docs/audit/VERDAD_EN_VIVO.md`). El baseline local 2026-11-13 (68/68 + 2 SKIP)
+se conserva como histórico.
+
 ## Objetivo
 
 Verificar el panel administrativo completo (navegador + API) contra un entorno
@@ -27,7 +32,7 @@ Archivo ejecutable: `scripts/production-admin-smoke.mjs`.
 
 | Requisito | Detalle |
 | --- | --- |
-| Node.js | 20 o superior (`AbortSignal.timeout`, `fetch`, `getSetCookie`). |
+| Node.js | 22.12 o superior (`package.json` exige `engines.node >=22.12.0`; Docker usa Node 24; `AbortSignal.timeout`, `fetch`, `getSetCookie`). |
 | Servidor | Instancia ya levantada en `E2E_BASE_URL`. El script no inicia, reinicia ni compila nada. |
 | Dependencias | Las del repo: `pg`, `dotenv`, `playwright-core`. No requiere instalación adicional. |
 | Navegador | Chrome/Chromium compatible. Definir `CHROME_PATH` o tener el Chromium de Playwright en `%LOCALAPPDATA%\ms-playwright`. |
@@ -110,8 +115,10 @@ restantes sean justificados.
 15. Limpieza final: `0` pedidos y `0` drivers temporales; producto, tasa y
     settings restaurados.
 
-Referencia local (2026-11-13): `68/68 PASS, 2 SKIP` (credenciales merchant no
-configuradas y comprobación visual de settlement sin pedidos entregados).
+Referencia local histórica (2026-11-13): `68/68 PASS, 2 SKIP` (credenciales
+merchant no configuradas y comprobación visual de settlement sin pedidos
+entregados). Verificación Fase 3 (2026-12-22, BD aislada):
+`production-admin-smoke.mjs` **70/70 PASS**.
 
 ## Datos temporales y limpieza
 
@@ -167,11 +174,13 @@ valores anotados antes de la ventana o revisar el historial operativo.
 
 ## Observaciones
 
-- `admin.orderDetail` devuelve el comprobante (`paymentReceipt`) y la fila
-  completa del cliente, que incluye `fcmToken`. El smoke solo exige que no se
-  filtren credenciales del driver ni `idempotencyKey`; el listado y los reportes
-  sí se validan sin comprobantes. Si se quiere endurecer, el cambio corresponde
-  a `server/admin/orders-router.ts` (archivo no asignado a este frente).
+- `admin.orderDetail` devuelve `paymentReceipt` bajo demanda (solo sesión admin)
+  y **excluye `fcmToken` y `sessionVersion`** del cliente y del driver, además
+  de `passwordHash` del driver e `idempotencyKey` del pedido (ver
+  `server/admin/orders-router.ts:382-403`). El listado (`admin.orders`) y los
+  reportes no exponen `paymentReceipt`. El smoke valida listado/reportes sin
+  comprobantes y credenciales sin fugas; si se quiere endurecer más, revisar
+  proyección de cliente en detalle (archivo no asignado a este frente).
 - El script acepta valores numéricos como string o number en los KPIs, porque
   PostgreSQL puede devolver `COUNT(*)` como string según el driver/consulta.
 - El aviso de `pg` sobre `sslmode=require/prefer` es informativo; para producción

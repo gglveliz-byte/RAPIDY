@@ -3,10 +3,27 @@ import { TRPCError } from "@trpc/server";
 import { env } from "./env";
 
 export const maxAttachmentBytes = 700_000;
-function key() {
-  const secret = env.appSecret;
-  if (secret.length < 32) throw new Error("Missing secret for partner document encryption");
+
+function deriveKey(secret: string) {
   return Buffer.from(hkdfSync("sha256", secret, "rapidy", "partner-documents-v1", 32));
+}
+
+function key() {
+  const secret = env.partnerDataKey || env.appSecret;
+  if (secret.length < 32) throw new Error("Missing secret for partner document encryption");
+  return deriveKey(secret);
+}
+
+function legacyKey() {
+  if (!env.partnerDataKey || env.appSecret.length < 32 || env.partnerDataKey === env.appSecret) return null;
+  return deriveKey(env.appSecret);
+}
+
+function decryptWith(secret: Buffer, iv: Buffer, tag: Buffer, data: Buffer, id: string) {
+  const decipher = createDecipheriv("aes-256-gcm", secret, iv);
+  decipher.setAAD(Buffer.from(id));
+  decipher.setAuthTag(tag);
+  return "data:image/jpeg;base64," + Buffer.concat([decipher.update(data), decipher.final()]).toString("base64");
 }
 
 export function encryptPartnerDocument(id: string, input: string) {
@@ -30,8 +47,11 @@ export function encryptPartnerDocument(id: string, input: string) {
 
 export function readPartnerDocument(id: string, encrypted: string) {
   const [iv, tag, data] = encrypted.split(".").map(s => Buffer.from(s, "base64url"));
-  const decipher = createDecipheriv("aes-256-gcm", key(), iv);
-  decipher.setAAD(Buffer.from(id));
-  decipher.setAuthTag(tag);
-  return "data:image/jpeg;base64," + Buffer.concat([decipher.update(data), decipher.final()]).toString("base64");
+  try {
+    return decryptWith(key(), iv, tag, data, id);
+  } catch (error) {
+    const legacy = legacyKey();
+    if (!legacy) throw error;
+    return decryptWith(legacy, iv, tag, data, id);
+  }
 }
