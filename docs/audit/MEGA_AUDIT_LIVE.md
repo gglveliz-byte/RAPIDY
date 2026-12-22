@@ -208,7 +208,7 @@ _(se completa conforme llegan los reportes de los subagentes)_
 | S4-23 | P3 | varios archivos tocados | Reducción de `any` en archivos tocados; sin `any` nuevo en diff; limpieza imports/variables. |
 
 **Cross-domain pendiente S4:**
-- `contracts/privacy-contacts.ts:2` sigue con `Joelariasreino431@gmail.com` (sin evidencia de buzón institucional verificado en repo): decisión de producto.
+- `contracts/privacy-contacts.ts:2` usaba un correo personal sin buzón institucional verificado en repo; resuelto en Fase 3c con identidad societaria y teléfono oficial +593 98 786 5420.
 - `index.html:21-34` script manifest no contempla `/descargar-socios` ni `/socios` (DynamicManifest lo corrige tras montar React); `public/manifest-partners.json` theme_color naranja e iconos `any maskable`.
 - Persistencia real de reclamos/arrepentimiento (tabla/router/cola admin/SLA) no existe en backend/DB; el frontend ahora no finge radicación.
 - ~45 archivos huérfanos en `src/` no borrados; `ui/chart.tsx` conserva `dangerouslySetInnerHTML` latente.
@@ -247,7 +247,7 @@ _(se completa conforme llegan los reportes de los subagentes)_
 | S5-18 | P3 | S2/S4 | 44 archivos | 279 `no-explicit-any`; 2 eslint-disable `any` en `order-status-sync.ts`. Deuda técnica en backlog. |
 | S5-19 | P3 | S4 | 22 `set-state-in-effect`, `DeliveryMap.tsx:44` exhaustive-deps | Warnings de hooks restantes. Enviado a S4 (al menos exhaustive-deps). |
 | S5-20 | P3 | S4/S2 | `ui/chart.tsx:83-101`, `boot.ts:47-62` | `dangerouslySetInnerHTML` (componente huérfano) y CSP `script-src 'unsafe-inline'`. Enviado a S2 evaluar. |
-| S5-21 | P2 | S2/S4 | `contracts/privacy-contacts.ts`, `LegalHub.tsx:274,286`, `PrivacyPolicy.tsx:414`, `DeleteAccount.tsx:474` | Buzones legales inconsistentes (`soporte@`, `privacidad@rapidy.app`, `privacidad@rapidy.ec`, Gmail personal). Enviado a S2/S4. |
+| S5-21 | P2 | S2/S4 | `contracts/privacy-contacts.ts`, `LegalHub.tsx:274,286`, `PrivacyPolicy.tsx:414`, `DeleteAccount.tsx:474` | Buzones legales inconsistentes (`soporte@`, `privacidad@rapidy.app`, `privacidad@rapidy.ec` y un correo personal). Resuelto en Fase 3c: unificado a teléfono oficial +593 98 786 5420; sin datos personales. |
 | S5-22 | P3 | S1/S2 | `server/lib/logger.ts`, `metrics.ts`, `boot.ts:555`, `OBSERVABILITY.md`, `db/check-db.ts` | Logger/metrics sin conectar; sin requestId/métricas/health-ready; PII en scripts BD/seed. Backlog. |
 | S5-23 | P3 | S5/S1 | tests skipped | 3 tests requieren PostgreSQL loopback con flags `RAPIDY_*_LOCAL_TEST`; intencional. |
 | S5-24 | P3 | S2 | `server/login-router.ts:43-47` | Rate limit usa primer `x-forwarded-for` (spoofeable según proxy). Enviado a S2 evaluar. |
@@ -259,11 +259,11 @@ _(se completa conforme llegan los reportes de los subagentes)_
 - **Frontend ↔ Backend alineados:** `contracts/orderStatus.ts` (cliente solo `cancelled` vía `customerCanCancel`), `order.getCommerceOrders` (`total`/`commerceCommission`, sin totales globales), proyecciones de `getById/getByCustomer/getByDriver` sin `idempotencyKey`/comisión a no-admin, y `Admin Orders` ahora expone avanzar estado, cancelar y asignar/reasignar repartidor usando `canTransition` + `admin.assignDriver`.
 - **Variables de entorno:** `.env.example` completado (S1) y `docs/production/ENVIRONMENT.md` actualizado con `METRICS_TOKEN`, `CRON_SECRET`, `TRUST_PROXY_HOPS`, `HOST`, `DB_*`, `GOOGLE_ROUTES_API_KEY`, `GEOAPIFY_API_KEY`, `RAPIDY_ALLOW_DESTRUCTIVE_SEED`, `RAPIDY_RESET_TEST_ADMIN`, E2E/PILOT/backup/wallet. `.env` local corregido (typo Nominatim + sin `NODE_ENV=production`).
 - **Vercel (resuelto 2026-12-22):** `vercel.json` alineado (rewrite `/api/vercel`, fallback SPA, headers, cron `/api/cron/maintenance`); `runWalletRemindersOnce()` exportado y el cron ejecuta limpieza de expedientes + recordatorios wallet en un pase único paginado (además del intervalo best-effort en `api/vercel.ts`, deduplicado en BD).
-- **Buzón legal (bloqueado por decisión):** frontend unificado a `contracts/privacy-contacts.ts`, que sigue apuntando a un Gmail personal; sin buzón institucional verificado en repo → decisión de producto/legal pendiente.
+- **Contacto legal (resuelto Fase 3c):** frente unificado a `contracts/privacy-contacts.ts`; se reemplazó el correo personal por el teléfono institucional **+593 98 786 5420** y la identidad **NEUROIA S.A.S.** (RUC 1793235505001, domicilio en Quito).
 - **Reclamos/arrepentimiento:** frontend muestra constancia local rotulada como borrador (sin ticket oficial falso ni PII en localStorage); persistencia backend/cola/SLA pendiente de definición legal/producto.
 - **Docs de producción actualizados:** `ENVIRONMENT.md`, `DEPLOYMENT.md`, `DATABASE.md`, `PAYMENTS.md`, `SECURITY.md`, `WALLET.md`, `LEGAL.md` + reporte QA `docs/audit/MEGA_QA_BASELINE_2026-12-21.md` y este documento vivo.
 - **CSP (resuelto 2026-12-22):** scripts inline de `index.html` movidos a `public/manifest-boot.js` y `public/register-sw.js`; `script-src` quedó en `'self'` en Hono y `vercel.json`; manifest-boot cubre `/socios`, `/descargar-socios`, admin, driver, commerce y login. `ui/chart.tsx` eliminado con los huérfanos.
-- **Pendientes que requieren decisión humana (no bloquean build/tests):** buzón institucional verificado, backend real de reclamos/arrepentimiento y cola/verificación de eliminación de cuenta, entidad legal/RUC/DPD, retención/purga y revisión legal LODC/LOPDP; `google-services.json` real y keystore Android para distribuir Play; smokes E2E contra staging/BD aislada.
+- **Pendientes que requieren decisión humana (no bloquean build/tests):** verificación de identidad y ejecución/matriz de anonimización de bajas, retención/purga y DPD/revisión legal LODC/LOPDP; `google-services.json` real; smokes E2E contra staging/BD aislada y credenciales de integraciones externas (`CRON_SECRET`, `METRICS_TOKEN`, etc.). Identidad societaria/contacto resueltos en Fase 3c.
 
 ## Fase 2 — Cierre de backlog para producción (2026-12-22)
 
@@ -286,7 +286,7 @@ _(se completa conforme llegan los reportes de los subagentes)_
   - `node scripts/db-migrate-check.mjs --skip-generate --json` → exit 0 (modo estático; no toca BD)
   - `git diff --check` → exit 0
 - **Cobertura no ejecutada (bloqueada por entorno/decisiones):** smokes E2E/Playwright contra servidor+BD (la única `DATABASE_URL` disponible apunta a Neon remoto, no se usó para no escribir datos reales); 3 tests de integración requieren PostgreSQL loopback; Google Routes/OTP/WhatsApp/Firebase reales requieren credenciales; build Android no se ejecutó (requiere SDK/Gradle + `google-services.json` real y keystore).
-- **Pendientes que requieren decisión humana:** buzón institucional verificado en `contracts/privacy-contacts.ts`; backend de reclamos/arrepentimiento con SLA/cola; cola/verificación de eliminación de cuenta y matriz de retención; entidad legal/RUC/DPD; sustituir `google-services.json` placeholder y aportar keystore; ejecutar smokes en staging con `CRON_SECRET`/`METRICS_TOKEN`.
+- **Pendientes que requieren decisión humana:** verificación/ejecución de bajas y matriz de retención; DPD/revisión legal final (identidad NEUROIA S.A.S. y contacto +593 98 786 5420 ya publicados en Fase 3c); `google-services.json` real; credenciales `CRON_SECRET`/`METRICS_TOKEN` e integraciones externas; smokes en staging.
 
 ## Verificación final (2026-12-21 17:36)
 
@@ -351,11 +351,10 @@ _(se completa conforme llegan los reportes de los subagentes)_
 **Fixtures usados por los smokes:** `e2e-smoke`/`e2e-theme`/`a11y` asumen el pedido activo `#3` (cliente 1, `received`) y el pedido asignado `#5` (driver 1, `on_the_way`, coordenadas) además del seed base; se insertaron solo en la BD aislada para la prueba.
 
 ### Pendientes que siguen bloqueados por decisión humana o credenciales externas
-- **Buzón legal institucional verificado** (`contracts/privacy-contacts.ts` sigue usando Gmail personal).
-- **Backend real de reclamos/arrepentimiento** con SLA, verificación de identidad y cola admin; **cola/verificación de eliminación de cuenta** y matriz de retención/anonimización en pedidos/chat/OTP/backups.
-- **Entidad legal/RUC/DPD**, revisión jurídica LODC/LOPDP final, canales de soporte monitoreados.
+- **Verificación/ejecución de bajas:** definir verificación de identidad (OTP/sesión) y matriz de anonimización/purga sobre pedidos/chat/OTP/backups; la cola admin y el backend legal ya existen.
+- **DPD y revisión jurídica final** LODC/LOPDP; canales de soporte monitoreados (configurar `support_phone` en admin con +593 98 786 5420).
 - **Android Play:** `android/app/google-services.json` sigue siendo placeholder (`AIzaSy_RAPIDY_PLACEHOLDER_KEY`); reemplazar por el real de Firebase para que FCM funcione en el AAB. (El AAB/APK compilan y firman con el keystore local existente; subirlo a Play Console requiere credenciales de la cuenta.)
-- **Integraciones reales:** OTP NeuroChat, WhatsApp cobranza NeuroAPI, Google Routes, Firebase, Web Push VADID y `CRON_SECRET`/`METRICS_TOKEN` de producción no se probaron contra credenciales reales (solo flujos/unit/mocks y build local).
+- **Integraciones reales:** OTP NeuroChat, WhatsApp cobranza NeuroAPI, Google Routes, Firebase, Web Push VAPID y `CRON_SECRET`/`METRICS_TOKEN` de producción no se probaron contra credenciales reales (solo flujos/unit/mocks y build local).
 - **Deuda no bloqueante:** 276 warnings ESLint (252 `no-explicit-any`, 17 `set-state-in-effect`, 6 `react-refresh`, 1 `unused-vars`), 3 warnings conocidos de snapshots de migración (`0005` sin snapshot, `0008` enum, 20/21 snapshots).
 
 ## Fase 3b — Backend legal real y cola admin (2026-12-22)
@@ -367,4 +366,12 @@ _(se completa conforme llegan los reportes de los subagentes)_
 - **Pruebas:** `server/lib/legal-crypto.test.ts` (2 tests) y `server/legal-router.test.ts` (2 tests con flag `RAPIDY_LEGAL_LOCAL_TEST=1` contra `rapidy_legal_test`, incluyendo rate limit, cifrado, cola, cierre único y cola de bajas: **2/2 PASS**). Flujo UI real con Chrome y BD aislada (`/defensa-del-consumidor`, `/boton-de-arrepentimiento`, `/admin/legal`): reclamo `REC-EC-2026-...` resuelto, arrepentimiento `ARR-EC-2026-...` rechazado, baja `BAJA-EC-2026-...` rechazada, cédula descifrada solo al pulsar “Ver identificación”, 0 pageerrors, cédula cifrada en BD.
 - **Migración verificada:** `rapidy_legal_test` vacía → 21/21 migraciones; `rapidy_e2e` y `rapidy_finance_qa` actualizadas a 0020 (1 pendiente cada una). Suite completa tras cambios: `tsc` 0, ESLint 0 errores, Vitest 46 passed/1 skipped (187 passed/4 skipped), integración legal 2/2 PASS.
 - **Verificación final Fase 3b:** tsc exit 0; Vitest 46 passed/1 skipped (187 passed/4 skipped) y `legal-router.test.ts` con `RAPIDY_LEGAL_LOCAL_TEST=1` 2/2 PASS; ESLint 0 errores (276 warnings); `npm run build` exit 0 con nueva UI/admin; `npm audit --omit=dev` 0; `node --check` 35 scripts OK; regresión e2e-admin 12/12, production-admin 70/70, e2e-theme 50/50, a11y 192/192, e2e-smoke 11/11; `qa-release-pilot` PASS contra nuevo `dist/boot.js`; `cap sync android` + Gradle `bundleRelease`/`assembleRelease` firmados OK (assets web `index-R3InPu8v.js` / `index-BtPVDqrW.css`).
-- **Pendientes legales restantes (decisión humana):** buzón institucional verificado, verificación de identidad y ejecución/matriz de anonimización de bajas sobre pedidos/chat/OTP/backups, retención/purga, entidad/RUC/DPD y revisión jurídica final.
+- **Pendientes legales restantes (decisión humana):** verificación de identidad y ejecución/matriz de anonimización de bajas sobre pedidos/chat/OTP/backups, retención/purga, DPD y revisión jurídica final. Identidad societaria (NEUROIA S.A.S., RUC 1793235505001) y contacto +593 98 786 5420 resueltos en Fase 3c.
+
+## Fase 3c — Identidad societaria y contacto institucional (2026-12-22)
+
+- **Datos societarios publicados:** **NEUROIA S.A.S.**, RUC **1793235505001**, domicilio **Pasaje Proaño e2-99 y Rosa Zarate, Quito, Pichincha, Ecuador**; tomados de los datos generales de la compañía (Superintendencia de Compañías). No se publican nombres personales del representante ni correos/teléfonos particulares.
+- **Contacto oficial único:** teléfono **+593 98 786 5420** (`tel:+593987865420`) en `contracts/privacy-contacts.ts`; se eliminaron todos los correos personales y enlaces `mailto:` del código legal.
+- **Páginas legales actualizadas:** `TermsAndConditions.tsx` + `termsData.ts`, `PrivacyPolicy.tsx` (bloque Responsable del Tratamiento), `LegalHub.tsx`, `RefundPolicy.tsx`, `DeleteAccount.tsx`, `ConsumerProtection.tsx`, `RegretButton.tsx` y `Apply.tsx`.
+- **Docs actualizados:** `docs/production/LEGAL.md` y este documento; se redactó el correo personal del baseline histórico.
+- **Verificación Fase 3c:** `npx tsc -b --pretty false` exit 0; Vitest 46 suites passed/1 skipped (187 tests passed/4 skipped); ESLint 0 errores; `npm run build` exit 0; las 7 rutas legales verificadas con Chromium real sobre el build (NEUROIA S.A.S., RUC 1793235505001 y +593 98 786 5420 visibles; 0 correos/PII); `npm audit --omit=dev` 0 vulnerabilidades; `npx cap sync android` + Gradle `bundleRelease`/`assembleRelease` firmados OK (`app-release.aab` 8.42 MB y `app-release.apk` 8.73 MB, `versionCode=3`, `versionName=1.0.2`).

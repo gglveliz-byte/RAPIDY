@@ -42,7 +42,13 @@ import {
   FileText,
   BadgeCheck,
 } from "lucide-react";
-import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 
 export default function RefundPolicy() {
   const navigate = useNavigate();
@@ -273,8 +279,8 @@ export default function RefundPolicy() {
                   <strong className="block mb-0.5">No disponibles:</strong>
                   No existen reembolsos automáticos, pagos con tarjeta de crédito o débito, billetera "Rapidy Cash"
                   ni integración automática con SPI/BCE. Para solicitar un reintegro, usa Soporte dentro de la app o
-                  escribe al correo de atención{" "}
-                  <a href={PRIVACY_MAILTO} className="font-semibold underline break-all">{APP_DELETION_EMAIL}</a>.
+                  comunícate al{" "}
+                  <a href={LEGAL_CONTACT_TEL} className="font-semibold underline">{LEGAL_CONTACT_PHONE_DISPLAY}</a>.
                 </div>
               </div>
             </div>
@@ -361,10 +367,14 @@ export default function RefundPolicy() {
         <div className="text-center pt-3 pb-6">
           <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
-            <span>Garantía de Satisfacción LODC • Rapidy Ecuador</span>
+            <span>Garantía de Satisfacción LODC • {COMPANY_LEGAL_NAME} • Rapidy Ecuador</span>
           </div>
           <p className="text-[11px] text-zinc-400 mt-1">
             Conforme a la normativa de comercio electrónico y protección al consumidor de la República del Ecuador.
+          </p>
+          <p className="text-[10px] text-zinc-400 mt-1">
+            RUC {COMPANY_RUC} • {COMPANY_DOMICILE} • Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
           </p>
         </div>
       </main>

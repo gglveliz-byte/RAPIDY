@@ -33,7 +33,13 @@ import {
   AlertCircle,
   FileText
 } from "lucide-react";
-import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 
 interface DevolutionFormData {
@@ -302,8 +308,9 @@ export default function RegretButton() {
 
             <p className="text-[11.5px] text-gray-500 mb-5 leading-relaxed">
               Tu solicitud fue registrada en Rapidy para revisión de soporte y se atenderá en el plazo
-              legal de hasta 15 días hábiles cuando corresponda. Para consultas usa Soporte en la app o{" "}
-              <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>)
+              legal de hasta 15 días hábiles cuando corresponda. Para consultas usa Soporte en la app o
+              comunícate al{" "}
+              <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>,
               o acude a la Defensoría del Pueblo. Consulta nuestro{" "}
               <Link to="/politica-de-privacidad" className="underline font-semibold">
                 aviso de privacidad
@@ -330,8 +337,8 @@ export default function RegretButton() {
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 Este formulario registra tu solicitud en Rapidy para revisión de soporte; no reemplaza la
-                presentación ante una autoridad. Para seguimiento usa Soporte en la app o escribe a{" "}
-                <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>,
+                presentación ante una autoridad. Para seguimiento usa Soporte en la app o comunícate al{" "}
+                <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>,
                 o acude a la{" "}
                 <Link to="/defensa-del-consumidor" className="underline font-semibold">
                   Defensoría del Pueblo
@@ -458,11 +465,18 @@ export default function RegretButton() {
         )}
 
         {/* Footer institucional de respaldo legal */}
-        <footer className="text-center pt-2 pb-6">
+        <footer className="text-center pt-2 pb-6 space-y-1">
           <div className="flex items-center justify-center gap-1.5 text-xs text-gray-400 font-medium">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
             <span>Ley Orgánica de Defensa del Consumidor • República del Ecuador 🇪🇨</span>
           </div>
+          <p className="text-[10px] text-gray-400">
+            {COMPANY_LEGAL_NAME} • Rapidy • RUC {COMPANY_RUC} • {COMPANY_DOMICILE}
+          </p>
+          <p className="text-[10px] text-gray-400">
+            Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
+          </p>
         </footer>
       </main>
     </div>

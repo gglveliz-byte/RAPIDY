@@ -29,6 +29,12 @@ import {
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+} from "@contracts/privacy-contacts";
 
 export interface LegalClause {
   id: number;
@@ -52,6 +58,10 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
       summary:
         "Rapidy es una plataforma tecnológica de intermediación a distancia (marketplace trilateral) que conecta a tres partes independientes en la República del Ecuador.",
       points: [
+        {
+          label: "Titular de la Plataforma:",
+          text: `${COMPANY_LEGAL_NAME}, RUC ${COMPANY_RUC}, con domicilio en ${COMPANY_DOMICILE}. Contacto oficial: ${LEGAL_CONTACT_PHONE_DISPLAY}.`,
+        },
         {
           label: "Usuarios Consumidores:",
           text: "Personas que emplean la aplicación para solicitar productos y coordinar su adquisición y entrega.",

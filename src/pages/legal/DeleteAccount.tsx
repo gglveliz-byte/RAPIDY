@@ -28,7 +28,13 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { trpcMutate } from "@/hooks/useDeliveryData";
-import { APP_DELETION_EMAIL, APP_DELETION_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 import { parsePhone } from "@contracts/phone";
 
 interface DeletionRecord {
@@ -88,7 +94,7 @@ export default function DeleteAccount() {
         }`,
       });
 
-      if (!result?.success || !result.ticketId) throw new Error("No pudimos confirmar el registro. Escríbenos por correo si el problema continúa.");
+      if (!result?.success || !result.ticketId) throw new Error("No pudimos confirmar el registro. Contáctanos al " + LEGAL_CONTACT_PHONE_DISPLAY + " si el problema continúa.");
       const newRecord: DeletionRecord = {
         ticketId: result.ticketId,
         fullName: form.fullName.trim(),
@@ -152,8 +158,9 @@ export default function DeleteAccount() {
       {/* Contenido Principal */}
       <main className="px-4 pt-4 space-y-4">
         <section className="rounded-2xl border border-orange-200 bg-orange-50 p-4 text-sm text-zinc-800" aria-label="Contacto para eliminación de datos">
-          <h2 className="font-bold">Correo para eliminar tu cuenta o datos</h2>
-          <p className="mt-1">Puedes usar el formulario o escribir a <a className="break-all font-semibold underline" href={APP_DELETION_MAILTO}>{APP_DELETION_EMAIL}</a>. Si tienes un folio, inclúyelo. No envíes contraseñas ni códigos.</p>
+          <h2 className="font-bold">Contacto para eliminar tu cuenta o datos</h2>
+          <p className="mt-1">Puedes usar el formulario o llamar al <a className="font-semibold underline" href={LEGAL_CONTACT_TEL}>{LEGAL_CONTACT_PHONE_DISPLAY}</a>. Si tienes un folio, inclúyelo. No envíes contraseñas ni códigos.</p>
+          <p className="mt-1 text-[11px] text-zinc-600">Responsable: {COMPANY_LEGAL_NAME} • RUC {COMPANY_RUC} • {COMPANY_DOMICILE}</p>
         </section>
         {/* Banner de Garantía Legal */}
         <section className="bg-white rounded-3xl p-4 border border-gray-200/80 shadow-xs">
@@ -485,9 +492,9 @@ export default function DeleteAccount() {
                   <strong>15 días</strong> conforme a la LOPDP.
                 </p>
                 <p>
-                  Para consultar o retirar una solicitud de eliminación, escribe a{" "}
-                  <a href={APP_DELETION_MAILTO} className="break-all text-brand font-semibold underline">
-                    {APP_DELETION_EMAIL}
+                  Para consultar o retirar una solicitud de eliminación, contáctanos al{" "}
+                  <a href={LEGAL_CONTACT_TEL} className="text-brand font-semibold underline">
+                    {LEGAL_CONTACT_PHONE_DISPLAY}
                   </a>{" "}
                   e indica tu folio si ya tienes uno.
                 </p>
@@ -500,8 +507,12 @@ export default function DeleteAccount() {
         <footer className="text-center pt-2 pb-6">
           <div className="inline-flex items-center gap-2 text-xs text-gray-500 bg-white/80 border border-gray-200/80 px-3.5 py-1.5 rounded-full shadow-xs">
             <ShieldCheck className="w-4 h-4 text-brand" />
-            <span>URL pública de eliminación conforme a Google Play Data Safety • Rapidy Ecuador</span>
+            <span>URL pública de eliminación conforme a Google Play Data Safety • {COMPANY_LEGAL_NAME} • Rapidy Ecuador</span>
           </div>
+          <p className="text-[10px] text-gray-400 mt-2">
+            RUC {COMPANY_RUC} • Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
+          </p>
         </footer>
       </main>
     </div>

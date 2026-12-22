@@ -39,7 +39,13 @@ import {
   CheckCircle2,
   Sparkles,
 } from "lucide-react";
-import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 import { ECUADOR_LEGAL_CLAUSES, type LegalClause } from "./termsData";
 
 export default function TermsAndConditions() {
@@ -115,6 +121,9 @@ export default function TermsAndConditions() {
               </div>
               <p className="text-xs text-zinc-600 mt-1 leading-relaxed">
                 Rapidy opera en Ecuador conforme a la <strong>Constitución</strong>, la <strong>Ley Orgánica de Defensa del Consumidor (LODC)</strong>, la <strong>Ley de Comercio Electrónico (Ley 2002-67)</strong>, la normativa sanitaria aplicable a los comercios y las obligaciones tributarias que correspondan a cada parte.
+              </p>
+              <p className="text-[11px] text-zinc-500 mt-1.5 leading-relaxed">
+                Titular: <strong className="text-zinc-800">{COMPANY_LEGAL_NAME}</strong> • RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}.
               </p>
             </div>
           </div>
@@ -260,8 +269,8 @@ export default function TermsAndConditions() {
               ¿Tienes dudas sobre tus derechos como consumidor?
             </h3>
             <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-              Puedes acudir directamente a la <strong>Defensoría del Pueblo de Ecuador</strong> o recurrir a los canales oficiales de reclamos y mediación contemplados en la LODC. Para atención de Rapidy, escríbenos a{" "}
-              <a href={PRIVACY_MAILTO} className="underline font-semibold text-white">{APP_DELETION_EMAIL}</a> o usa Soporte dentro de la app.
+              Puedes acudir directamente a la <strong>Defensoría del Pueblo de Ecuador</strong> o recurrir a los canales oficiales de reclamos y mediación contemplados en la LODC. Para atención de Rapidy, contáctanos al{" "}
+              <a href={LEGAL_CONTACT_TEL} className="underline font-semibold text-white">{LEGAL_CONTACT_PHONE_DISPLAY}</a> o usa Soporte dentro de la app.
             </p>
             <div className="mt-3.5 flex flex-wrap gap-2">
               <button
@@ -311,10 +320,14 @@ export default function TermsAndConditions() {
         <div className="text-center pt-3 pb-6">
           <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
-            <span>Rapidy • Plataforma de intermediación tecnológica en Ecuador</span>
+            <span>{COMPANY_LEGAL_NAME} • Rapidy • Plataforma de intermediación tecnológica en Ecuador</span>
           </div>
           <p className="text-[10px] text-zinc-400 mt-0.5">
-            Todos los derechos reservados © {new Date().getFullYear()} • Plataforma Tecnológica de Intermediación
+            RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}
+          </p>
+          <p className="text-[10px] text-zinc-400 mt-0.5">
+            Todos los derechos reservados © {new Date().getFullYear()} • Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
           </p>
         </div>
       </div>

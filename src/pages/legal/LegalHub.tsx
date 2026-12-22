@@ -37,12 +37,17 @@ import {
   Trash2,
   ChevronRight,
   ShieldCheck,
-  Mail,
   Phone,
   MapPin,
   Building2,
 } from "lucide-react";
-import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 
 /**
  * Representa la metadata técnica y jurídica de cada documento legal en Rapidy Ecuador.
@@ -178,6 +183,9 @@ export default function LegalHub() {
               <p className="text-xs text-zinc-600 leading-relaxed">
                 En <strong>Rapidy</strong> operamos en la <strong>República del Ecuador 🇪🇨</strong> como una plataforma neutral de intermediación digital que conecta a clientes con establecimientos comerciales y repartidores independientes, con cobertura según las zonas habilitadas en la aplicación.
               </p>
+              <p className="text-[11px] text-zinc-500 leading-relaxed">
+                Titular: <strong className="text-zinc-700">{COMPANY_LEGAL_NAME}</strong> • RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}.
+              </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded-lg">
                   <MapPin className="w-3 h-3 text-[#FF6A00]" /> Cobertura según zonas activas
@@ -269,19 +277,19 @@ export default function LegalHub() {
 
             {/* Soporte Legal Rapidy */}
             <a
-              href={PRIVACY_MAILTO}
+              href={LEGAL_CONTACT_TEL}
               className="p-3 rounded-2xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-100 flex items-center justify-between transition-colors group"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-[#FF6A00]/10 text-[#FF6A00] flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
+                  <Phone className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <span className="text-[11px] font-bold text-zinc-900 block truncate">
-                    Privacidad & Legalidad
+                    Atención Legal y Privacidad
                   </span>
-                  <span className="text-[10px] text-zinc-500 font-semibold block break-all">
-                    {APP_DELETION_EMAIL}
+                  <span className="text-[10px] text-zinc-500 font-semibold block">
+                    {LEGAL_CONTACT_PHONE_DISPLAY}
                   </span>
                 </div>
               </div>
@@ -298,10 +306,14 @@ export default function LegalHub() {
         <footer className="text-center pt-2 pb-6 space-y-1">
           <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-500 font-medium">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
-            <span>Rapidy Ecuador • Plataforma de Intermediación Tecnológica</span>
+            <span>{COMPANY_LEGAL_NAME} • Rapidy Ecuador</span>
           </div>
           <p className="text-[10px] text-zinc-400">
-            Marco legal LODC y LOPDP (R.O. 459) • Operaciones en USD ($)
+            RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}
+          </p>
+          <p className="text-[10px] text-zinc-400">
+            Marco legal LODC y LOPDP (R.O. 459) • Operaciones en USD ($) • Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
           </p>
         </footer>
       </main>

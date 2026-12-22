@@ -24,7 +24,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { trpcMutate } from "@/hooks/useDeliveryData";
-import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 import {
   ArrowLeft,
   ExternalLink,
@@ -331,8 +337,8 @@ export default function ConsumerProtection() {
             <span>
               Este formulario registra tu reclamo en Rapidy para revisión de soporte; no reemplaza la
               presentación ante una autoridad. Conserva tu folio y consulta el estado en Soporte. También
-              puedes escribir a{" "}
-              <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>.
+              puedes comunicarte al{" "}
+              <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>.
             </span>
           </div>
 
@@ -361,9 +367,9 @@ export default function ConsumerProtection() {
                 <p><strong>Fecha de registro:</strong> {localDraft.createdAt}</p>
                 <p>
                   Tu reclamo queda guardado en Rapidy para seguimiento por soporte. Para consultar el
-                  estado, usa Soporte en la app o escribe a{" "}
-                  <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>)
-                  . Conoce también nuestra{" "}
+                  estado, usa Soporte en la app o comunícate al{" "}
+                  <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>.
+                  Conoce también nuestra{" "}
                   <a href="/politica-de-privacidad" className="underline font-semibold">Política de Privacidad</a>.
                 </p>
               </div>
@@ -501,8 +507,8 @@ export default function ConsumerProtection() {
             <h3 className="text-xs sm:text-sm font-bold text-white">Registro y canales oficiales</h3>
             <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed">
               Tu reclamo queda registrado en Rapidy para revisión de soporte. También puedes presentarlo
-              ante la Defensoría del Pueblo o la autoridad competente, o escribir a{" "}
-              <a href={PRIVACY_MAILTO} className="underline font-semibold text-white break-all">{APP_DELETION_EMAIL}</a>{" "}
+              ante la Defensoría del Pueblo o la autoridad competente, o comunicarte al{" "}
+              <a href={LEGAL_CONTACT_TEL} className="underline font-semibold text-white">{LEGAL_CONTACT_PHONE_DISPLAY}</a>{" "}
               o acude a los organismos oficiales listados en esta página.
             </p>
           </div>
@@ -511,7 +517,12 @@ export default function ConsumerProtection() {
         {/* Footer institucional */}
         <footer className="text-center pt-2 pb-6 space-y-1">
           <p className="text-[11px] text-gray-400">
-            Rapidy Ecuador • Operaciones bajo legislación de comercio electrónico y LODC de la República del Ecuador
+            {COMPANY_LEGAL_NAME} • Rapidy Ecuador • RUC {COMPANY_RUC} • Domicilio: {COMPANY_DOMICILE}
+          </p>
+          <p className="text-[10px] text-gray-400">
+            Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>{" "}
+            • Operaciones bajo legislación de comercio electrónico y LODC de la República del Ecuador
           </p>
           <p className="text-[10px] text-gray-400">
             Orientación conforme a la Ley Orgánica de Defensa del Consumidor (LODC)

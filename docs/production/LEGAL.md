@@ -1,5 +1,13 @@
 # Frente 12 — Legal, privacidad y LOPDP
 
+## Actualización 2026-12-22 (Fase 3c) — Identidad societaria y contacto institucional
+
+- **Identidad del responsable:** con los datos generales de la compañía (Superintendencia de Compañías) se publica **NEUROIA S.A.S.**, RUC **1793235505001**, domicilio en **Pasaje Proaño e2-99 y Rosa Zarate, Quito, Pichincha, Ecuador**. Por instrucción expresa no se incluyen nombres personales del representante ni correos/teléfonos particulares.
+- **Contacto oficial:** teléfono **+593 98 786 5420** (`tel:+593987865420`), centralizado en `contracts/privacy-contacts.ts` (`COMPANY_LEGAL_NAME`, `COMPANY_RUC`, `COMPANY_DOMICILE`, `LEGAL_CONTACT_PHONE`, `LEGAL_CONTACT_PHONE_DISPLAY`, `LEGAL_CONTACT_TEL`, `LEGAL_CONTACT_WHATSAPP`). Se eliminaron todos los correos personales y enlaces `mailto:` del frontend legal.
+- **Páginas actualizadas:** `TermsAndConditions.tsx` + `termsData.ts` (cláusula 1 con titular/RUC/domicilio/contacto), `PrivacyPolicy.tsx` (bloque “Responsable del Tratamiento”, canal de privacidad y footer), `LegalHub.tsx`, `RefundPolicy.tsx`, `DeleteAccount.tsx`, `ConsumerProtection.tsx`, `RegretButton.tsx`, `Apply.tsx` y `docs/production/LEGAL.md`.
+- **Pruebas:** `src/audit/contracts-misc.test.ts` valida identidad corporativa y contacto institucional.
+- **Sigue pendiente por decisión humano/legal:** verificación de identidad del solicitante de baja y ejecución/matriz de anonimización sobre pedidos/chat/OTP/backups, plazos de retención y jobs de purga, designación/inscripción del DPD si aplica y revisión legal final LODC/LOPDP.
+
 ## Actualización 2026-12-22 (Fase 3b) — Backend legal y cola admin
 
 - **Reclamos y arrepentimiento persistidos en servidor:** `POST legal.createClaim` y `legal.createRegret` guardan en `legal_requests` (migración `0020_legal_requests.sql`) con folio único `REC-EC-AAAA-NNNNNN` / `ARR-EC-AAAA-NNNNNN`, estado (`pending → in_review → resolved/rejected`), rate limit por teléfono (3/hora) e IP (10/hora), y cola admin en `/admin/legal`.
@@ -7,7 +15,7 @@
 - **Formularios:** `ConsumerProtection.tsx` y `RegretButton.tsx` ahora envían al backend, muestran el folio de seguimiento y dejaron de afirmar que eran borradores locales sin registro; el texto legal aclara que el registro es en Rapidy y no sustituye canales oficiales.
 - **Cola de eliminación de cuenta:** los admin ven `account_deletion_requests` en `/admin/legal` (pestaña “Eliminación de cuenta”), con nota de verificación y transición única a `processed`/`rejected` (`legal.deletionQueue`, `legal.resolveDeletion`); columnas `admin_note`/`processed_by` agregadas en la migración 0020.
 - **Pruebas:** `server/lib/legal-crypto.test.ts` (cifrado/descifrado/tamper) y `server/legal-router.test.ts` (claim/regret, rate limit, cola, detalle descifrado, cierre único, cola y resolución de bajas) contra PostgreSQL aislado.
-- **Sigue pendiente por decisión humano/legal:** buzón institucional verificado, verificación de identidad del solicitante de baja y ejecución automática/matriz de anonimización sobre pedidos/chat/OTP/backups, plazos de retención y jobs de purga, entidad/RUC/DPD y revisión legal final.
+- **Sigue pendiente por decisión humano/legal:** verificación de identidad del solicitante de baja y ejecución automática/matriz de anonimización sobre pedidos/chat/OTP/backups, plazos de retención y jobs de purga, DPD y revisión legal final (identidad societaria y contacto resueltos en Fase 3c).
 
 ## Actualización 2026-12-22 — Alineación de textos con el sistema real
 
@@ -21,23 +29,22 @@
 - **Alergias/notas:** se eliminó la instrucción de registrar celiaquía o intolerancias en notas del pedido; ahora se indica que la app no tiene campo específico para datos de salud y se recomienda consultar al comercio.
 - **LOPDP:** se unificaron las citas a **Arts. 13 (acceso), 14 (rectificación), 15 (eliminación), 16 (oposición), 17 (portabilidad) y 19 (suspensión)**; se eliminaron Arts. 21-26 y Art. 23. El plazo de respuesta se presenta como **hasta 15 días** (se quitó “48 a 72 horas”).
 - **Eliminación de cuenta:** se aclaró que el formulario público **registra una solicitud con folio** (`account_deletion_requests`) y no borra datos automáticamente; se describió el flujo autenticado (`customer.deleteAccount`: anonimiza nombre/teléfono/dirección, limpia token push, revoca sesiones y desactiva la cuenta) y que pedidos, chat, comprobantes o registros fiscales/de seguridad pueden conservarse por obligación legal. Se retiraron “borrado irreversible”, “48 horas” y la promesa de borrar historial/chat.
-- **Reclamos y arrepentimiento:** se mantienen como **constancias/borradores locales** (sin backend, sin `localStorage`, sin ticket oficial); se añadió el canal de atención (Soporte en la app y el correo de `@contracts/privacy-contacts`) y la Defensoría del Pueblo para presentarlos formalmente. Se actualizó el plazo del Art. 45 LODC a 15 días hábiles cuando aplique y se retiraron “Libro Digital”, “radicado formalmente” y “auditado por equipo legal”.
+- **Reclamos y arrepentimiento:** se mantienen como **constancias/borradores locales** (sin backend, sin `localStorage`, sin ticket oficial); se añadió el canal de atención (Soporte en la app y el contacto de `@contracts/privacy-contacts`) y la Defensoría del Pueblo para presentarlos formalmente. Se actualizó el plazo del Art. 45 LODC a 15 días hábiles cuando aplique y se retiraron “Libro Digital”, “radicado formalmente” y “auditado por equipo legal”.
 - **LODC:** se retiraron citas no reconciliadas (Art. 46 como “devolución”, Arts. 47 y 50) y la promesa de resolución “en menos de 24 horas hábiles”; el plazo de 2 horas para reportar alimentos se redactó como **plazo recomendado de trazabilidad que no extingue derechos**.
 - **Privacidad:** se eliminaron afirmaciones no verificables (TLS 1.3, AES-256, ISO 27001, PCI-DSS, “Oficial de Protección de Datos” genérico); se ajustaron las categorías de datos al sistema real (pedidos, comprobantes de transferencia, chat, soporte, OTP/IP, push, GPS de cliente y repartidor), se agregó mención de encargados técnicos sin inventar países/garantías y se describió la retención real sin prometer purgas automáticas.
-- **Contacto:** todas las páginas legales usan las constantes de `@contracts/privacy-contacts`; no se hardcodeó ningún otro correo ni se inventó un buzón institucional.
-- **Identidad corporativa:** se retiró “RUC Ecuatoriano en trámite” y las razones sociales no verificadas; las páginas usan la marca **Rapidy** a la espera de datos societarios validados.
+- **Contacto (actualizado en Fase 3c):** todas las páginas legales usan las constantes de `@contracts/privacy-contacts`; el canal oficial es el teléfono **+593 98 786 5420**. No se usan correos personales ni buzones no verificados.
+- **Identidad corporativa (actualizada en Fase 3c):** **NEUROIA S.A.S.**, RUC **1793235505001**, domicilio Pasaje Proaño e2-99 y Rosa Zarate, Quito, Pichincha, Ecuador; sin nombres personales ni datos particulares del representante.
 
-### Pendiente por decisión legal/producto (no resuelto solo con texto)
+### Pendientes por decisión legal/producto (actualizado Fase 3c)
 
-- **Buzón institucional verificado:** `contracts/privacy-contacts.ts` apunta actualmente a `Joelariasreino431@gmail.com` (Gmail personal). Es inconsistente para un canal oficial de privacidad/baja; se debe definir un buzón institucional monitoreado, actualizar el contrato (fuera del perímetro de esta pasada) y verificar recepción/SLA.
-- **Entidad legal:** confirmar razón social, RUC, domicilio, representante legal y datos de contacto del responsable; publicarlos de forma unificada.
-- **Backend real de reclamos y arrepentimiento:** persistir en servidor con ticket verificable, estado, SLA, cola admin, aviso de privacidad y retención; mientras no exista, las páginas solo pueden ofrecer borradores locales.
-- **Cola y verificación de bajas:** el formulario público no verifica identidad y `account_deletion_requests` no tiene cola admin; falta definir verificación (OTP/sesión), ejecución, matriz de anonimización/borrado de `orders`, `chat_messages`, `otp_verifications` y `account_deletion_requests`, backups y confirmación al titular.
+- **Resuelto en Fase 3c:** identidad societaria (NEUROIA S.A.S., RUC 1793235505001, domicilio) y contacto telefónico oficial (+593 98 786 5420) publicados de forma unificada; sin datos personales.
+- **Resuelto en Fase 3b:** backend real de reclamos y arrepentimiento con folio, estado, cola admin y rate limit; cola admin de eliminación de cuenta (`/admin/legal`).
+- **Cola y verificación de bajas:** la cola admin ya existe; falta definir verificación de identidad del solicitante (OTP/sesión), ejecución, matriz de anonimización/borrado de `orders`, `chat_messages`, `otp_verifications` y `account_deletion_requests`, backups y confirmación al titular.
 - **Matriz de retención y purga:** aprobar plazos por categoría (pedidos, chat, OTP/IP, solicitudes de baja, logs) e implementar jobs de purga; hoy no hay purga automática.
 - **DPD:** designar e inscribir Delegado de Protección de Datos si corresponde y publicar sus datos; no afirmar un “Oficial de Protección de Datos” inexistente.
 - **Revisión legal LODC/LOPDP:** validar contra texto vigente las citas conservadas (LODC Arts. 4, 15, 45 —incluido el plazo de 15 días hábiles—, y LOPDP Arts. 13-17 y 19), versionado/fecha de entrada en vigor, aceptación con evidencia en registro/checkout y política de menores.
 - **Encargados y transferencias internacionales:** documentar proveedores (Neon, NeuroChat/WhatsApp, Firebase/FCM, mapas/geocoding, hosting), países, DPAs y garantías; añadir detalle al aviso de privacidad cuando esté validado.
-- **Seguridad y contacto de soporte:** aportar evidencia de controles técnicos antes de volver a afirmar estándares; verificar que `support_phone`/`support_email` configurados en admin sean canales monitoreados.
+- **Seguridad y contacto de soporte:** aportar evidencia de controles técnicos antes de volver a afirmar estándares; verificar que `support_phone` (configurar en admin con +593 98 786 5420) y `support_email` (opcional) sean canales monitoreados.
 
 ---
 
@@ -537,8 +544,8 @@ El borrado autenticado `customer.deleteAccount` (`customer-router.ts:411-431`) n
 
 ### Bloqueantes de lanzamiento
 
-- [ ] **Entidad y RUC:** confirmar razón social, RUC, domicilio, representante y capacidad para contratar; actualizar Términos, Privacidad y footer.
-- [ ] **Contacto:** unificar `privacidad@` y `soporte@`; verificar recepción, alias y SLA.
+- [x] **Entidad y RUC:** NEUROIA S.A.S., RUC 1793235505001, domicilio Pasaje Proaño e2-99 y Rosa Zarate, Quito, Pichincha, Ecuador; publicado en Términos, Privacidad, LegalHub y footers (Fase 3c). Sin nombre del representante ni datos personales por instrucción expresa.
+- [x] **Contacto:** teléfono oficial +593 98 786 5420 centralizado en `contracts/privacy-contacts.ts`; sin correos personales (Fase 3c). Verificar que `support_phone` en admin use el mismo número.
 - [ ] **LOPDP:** validar Arts. 13-20, plazo de 15 días, base legal por finalidad y texto del aviso.
 - [ ] **LODC:** validar Arts. 4, 15, 45 (15 días), 46, 47, 50 y 71 contra el texto vigente; corregir “3 días” y “Art. 46”.
 - [ ] **Pagos:** decidir si se aceptan tarjetas/wallet; alinear Términos, Reembolsos y schema. Si no, eliminar promesas.

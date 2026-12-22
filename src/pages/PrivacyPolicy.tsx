@@ -23,7 +23,13 @@
  */
 
 import { useState } from "react";
-import { APP_DELETION_EMAIL, APP_DELETION_MAILTO, PARTNER_WITHDRAWAL_MAILTO, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
+import {
+  COMPANY_DOMICILE,
+  COMPANY_LEGAL_NAME,
+  COMPANY_RUC,
+  LEGAL_CONTACT_PHONE_DISPLAY,
+  LEGAL_CONTACT_TEL,
+} from "@contracts/privacy-contacts";
 import { useNavigate } from "react-router";
 import {
   ArrowLeft,
@@ -144,6 +150,20 @@ export default function PrivacyPolicy() {
               </p>
             </div>
           </div>
+        </section>
+
+        {/* Responsable del Tratamiento */}
+        <section className="bg-white rounded-2xl p-4 border border-zinc-200/80 shadow-xs">
+          <h2 className="text-xs font-black uppercase tracking-wider text-[#FF6A00] mb-2 flex items-center gap-1.5">
+            <Building2 className="w-4 h-4" /> Responsable del Tratamiento
+          </h2>
+          <p className="text-xs text-zinc-600 leading-relaxed">
+            <strong className="text-zinc-900">{COMPANY_LEGAL_NAME}</strong>, RUC {COMPANY_RUC}, con domicilio en {COMPANY_DOMICILE}, es el titular de la plataforma Rapidy y responsable del tratamiento de los datos personales descritos en esta política.
+          </p>
+          <p className="text-xs text-zinc-600 leading-relaxed mt-1.5">
+            Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="text-[#FF6A00] font-semibold underline">{LEGAL_CONTACT_PHONE_DISPLAY}</a>.
+          </p>
         </section>
 
         {/* Principios del Tratamiento (Art. 10 LOPDP) */}
@@ -316,7 +336,7 @@ export default function PrivacyPolicy() {
           <p>Rapidy usa el nombre, contacto, zona y datos del negocio o vehículo para evaluar tu solicitud y, si la aprueba, habilitar tu acceso. El equipo administrador revisa las solicitudes. Sin los datos necesarios no podremos completar esa revisión.</p>
           <p>Admin puede ver la foto del local o de la licencia solicitada. No se publica ni se copia al perfil de la cuenta. La foto se elimina del expediente activo al cerrar la revisión; el resto del expediente se conserva 30 días después del cierre. Los datos necesarios para operar una cuenta aprobada se conservan por separado.</p>
           <p>Si eliges sugerir una dirección con tu ubicación, se consultan las coordenadas del local con el servicio de mapas. También puedes indicar la dirección manualmente y pegar un punto de Google Maps. La foto no se envía al servicio de mapas.</p>
-          <p>Para consultar tus datos, corregirlos o retirar la solicitud sin cuenta, escribe con tu folio a <a href={PARTNER_WITHDRAWAL_MAILTO} className="font-semibold underline">{APP_DELETION_EMAIL}</a>. No adjuntes contraseñas ni códigos. Admin verificará el contacto de la solicitud antes de procesar un retiro.</p>
+          <p>Para consultar tus datos, corregirlos o retirar la solicitud sin cuenta, contáctanos con tu folio al <a href={LEGAL_CONTACT_TEL} className="font-semibold underline">{LEGAL_CONTACT_PHONE_DISPLAY}</a>. No envíes contraseñas ni códigos. Admin verificará el contacto de la solicitud antes de procesar un retiro.</p>
         </section>
 
         {/* Tarjeta de Solicitud de Eliminación de Cuenta */}
@@ -331,8 +351,8 @@ export default function PrivacyPolicy() {
               </span>
             </div>
             <p className="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">
-              Solicita la eliminación desde el formulario o por correo en{" "}
-              <a className="break-all font-semibold underline" href={APP_DELETION_MAILTO}>{APP_DELETION_EMAIL}</a>.
+              Solicita la eliminación desde el formulario o contáctanos al{" "}
+              <a className="font-semibold underline" href={LEGAL_CONTACT_TEL}>{LEGAL_CONTACT_PHONE_DISPLAY}</a>.
               El formulario registra una solicitud con folio; el flujo con sesión autenticada anonimiza tu perfil/contacto y desactiva tu cuenta, conservando registros transaccionales, fiscales o de seguridad cuando corresponda.
             </p>
           </div>
@@ -438,12 +458,13 @@ export default function PrivacyPolicy() {
                 </p>
                 <div className="p-2.5 bg-white rounded-lg border border-zinc-200">
                   <p className="text-zinc-900 font-bold">Atención de Privacidad • Rapidy</p>
-                  <p className="text-zinc-600">Plataforma de intermediación tecnológica en Ecuador</p>
+                  <p className="text-zinc-600">{COMPANY_LEGAL_NAME} • RUC {COMPANY_RUC}</p>
+                  <p className="text-zinc-600">Domicilio: {COMPANY_DOMICILE}</p>
                   <a
-                    href={PRIVACY_MAILTO}
-                    className="inline-flex items-center gap-1 text-[#FF6A00] font-semibold hover:underline mt-1 break-all"
+                    href={LEGAL_CONTACT_TEL}
+                    className="inline-flex items-center gap-1 text-[#FF6A00] font-semibold hover:underline mt-1"
                   >
-                    {APP_DELETION_EMAIL}
+                    {LEGAL_CONTACT_PHONE_DISPLAY}
                   </a>
                   <p className="text-[11px] text-zinc-500 mt-1">
                     Plazo legal de respuesta: hasta 15 días conforme a la LOPDP.
@@ -465,7 +486,11 @@ export default function PrivacyPolicy() {
             <span>Tus datos y privacidad protegidos por la Ley del Ecuador</span>
           </div>
           <p className="text-[11px] text-zinc-400 mt-2">
-            © 2026 Rapidy • Plataforma de intermediación tecnológica en Ecuador.
+            © 2026 {COMPANY_LEGAL_NAME} • Rapidy • Plataforma de intermediación tecnológica en Ecuador.
+          </p>
+          <p className="text-[11px] text-zinc-400 mt-0.5">
+            RUC {COMPANY_RUC} • Contacto oficial:{" "}
+            <a href={LEGAL_CONTACT_TEL} className="underline font-semibold">{LEGAL_CONTACT_PHONE_DISPLAY}</a>
           </p>
         </footer>
       </main>
