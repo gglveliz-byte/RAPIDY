@@ -15,36 +15,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script>
-      (function() {
-        var path = window.location.pathname;
-        var isBackoffice = 
-          path.startsWith("/admin") || 
-          path.startsWith("/driver") || 
-          path === "/commerce" || 
-          path.startsWith("/commerce/orders") || 
-          path.startsWith("/commerce/products") || 
-          path.startsWith("/commerce/stats") || 
-          path.startsWith("/commerce/profile") || 
-          path === "/login";
-        
-        var link = document.createElement('link');
-        link.rel = 'manifest';
-        link.href = isBackoffice ? '/manifest-partners.json' : '/manifest.json';
-        document.head.appendChild(link);
-      })();
-    </script>
+    <script src="/manifest-boot.js"></script>
   </head>
   <body class="h-full">
     <div id="root" class="notranslate"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker
-          .register('/sw.js', { updateViaCache: 'none' })
-          .then((registration) => registration.update())
-          .catch(() => {});
-      }
-    </script>
+    <script src="/register-sw.js" defer></script>
   </body>
 </html>

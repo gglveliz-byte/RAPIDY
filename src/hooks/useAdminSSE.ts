@@ -43,7 +43,9 @@ export function useAdminSSE(onUpdate: (data?: any) => void) {
           if (data && data.type !== "ping") {
             onUpdateRef.current(data);
           }
-        } catch {}
+        } catch (error) {
+          if (import.meta.env.DEV) console.warn("Evento SSE inválido en update", error);
+        }
       });
 
       // Keep onmessage for standard events just in case
@@ -54,7 +56,9 @@ export function useAdminSSE(onUpdate: (data?: any) => void) {
           if (data && data.type !== "ping") {
             onUpdateRef.current(data);
           }
-        } catch {}
+        } catch (error) {
+          if (import.meta.env.DEV) console.warn("Evento SSE inválido en message", error);
+        }
       };
 
       es.onerror = () => {

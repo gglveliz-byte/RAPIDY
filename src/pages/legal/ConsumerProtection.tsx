@@ -6,7 +6,7 @@
  *   Provee información transparente sobre los derechos del consumidor bajo la Ley Orgánica
  *   de Defensa del Consumidor (LODC), canales directos a organismos estatales (Defensoría del
  *   Pueblo del Ecuador - DPE y Ministerio de Producción, Comercio Exterior, Inversiones y Pesca - MPCEIP),
- *   y un sistema de registro de incidencias con generación de ticket formal ecuatoriano.
+ *   y un borrador local de reclamo sin ticket oficial ni envío al backend.
  *
  * @resumen_contenido
  *   - Cabecera fija Dark Velvet (#0E0E12) con borde border-white/10, botón volver y badge ecuatoriano.
@@ -23,6 +23,7 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 import {
   ArrowLeft,
   ExternalLink,
@@ -75,7 +76,7 @@ const INCIDENT_OPTIONS = [
 const LODC_RIGHTS = [
   { title: "Información Veraz y Clara", desc: "Precios finales en USD con desglose íntegro de tarifas e impuestos." },
   { title: "Calidad e Inocuidad", desc: "Alimentos preparados y productos en condiciones óptimas de empaque e higiene." },
-  { title: "Reparación o Devolución", desc: "Reembolso o crédito inmediato ante cancelaciones imputables al comercio o app." },
+  { title: "Reparación o Devolución", desc: "Reposición o reembolso coordinado manualmente con soporte cuando corresponda, conforme a la LODC." },
   { title: "Trato Equitativo y Digno", desc: "No discriminación y mediación transparente, oportuna e imparcial." },
 ];
 
@@ -314,6 +315,8 @@ export default function ConsumerProtection() {
             <span>
               Este formulario no constituye un reclamo formal ni un canal oficial. Solo genera una
               constancia local en esta pantalla; no se guarda en tu dispositivo ni se envía al servidor.
+              Para presentar un reclamo usa Soporte dentro de la app o escribe a{" "}
+              <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>.
             </span>
           </div>
 
@@ -342,7 +345,9 @@ export default function ConsumerProtection() {
                 <p><strong>Fecha del borrador:</strong> {localDraft.createdAt}</p>
                 <p>
                   Para presentar tu reclamo formalmente, envía estos datos por un canal de atención de
-                  Rapidy o acude a la Defensoría del Pueblo. Consulta también nuestra{" "}
+                  Rapidy (Soporte en la app o{" "}
+                  <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>)
+                  o acude a la Defensoría del Pueblo. Consulta también nuestra{" "}
                   <a href="/politica-de-privacidad" className="underline font-semibold">Política de Privacidad</a>.
                 </p>
               </div>
@@ -480,8 +485,9 @@ export default function ConsumerProtection() {
             <h3 className="text-xs sm:text-sm font-bold text-white">Este borrador no es un reclamo formal</h3>
             <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed">
               Rapidy no recibe ni audita reclamos enviados desde este formulario. Para una reclamación
-              formal, usa los canales de atención publicados o acude a los organismos oficiales
-              listados en esta página.
+              formal, usa Soporte en la app, escribe a{" "}
+              <a href={PRIVACY_MAILTO} className="underline font-semibold text-white break-all">{APP_DELETION_EMAIL}</a>{" "}
+              o acude a los organismos oficiales listados en esta página.
             </p>
           </div>
         </section>
@@ -492,7 +498,7 @@ export default function ConsumerProtection() {
             Rapidy Ecuador • Operaciones bajo legislación de comercio electrónico y LODC de la República del Ecuador
           </p>
           <p className="text-[10px] text-gray-400">
-            Canal de atención al consumidor amparado por los artículos 4 y 9 de la LODC
+            Orientación conforme a la Ley Orgánica de Defensa del Consumidor (LODC)
           </p>
         </footer>
       </main>

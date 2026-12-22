@@ -29,7 +29,7 @@ function readErrorMessage(text: string, status: number): string {
         if (typeof message === "string" && message.trim()) return message;
       }
     } catch {
-      // Non-JSON error responses fall back to the HTTP status message.
+      return `HTTP Error: ${status}`;
     }
   }
   return `HTTP Error: ${status}`;

@@ -5,8 +5,8 @@
  *   Página canónica de Términos y Condiciones de Uso de la plataforma Rapidy en
  *   la República del Ecuador 🇪🇨. Establece el marco regulatorio integral bajo la
  *   Ley Orgánica de Defensa del Consumidor (LODC), Ley de Comercio Electrónico (Ley 2002-67),
- *   normas de inocuidad alimentaria ARCSA, régimen tributario SRI (IVA vigente del 15% y USD)
- *   y resolución de controversias en centros de mediación de Quito y Guayaquil.
+ *   normas de inocuidad alimentaria ARCSA, precios en USD, pagos en efectivo/transferencia
+ *   y resolución de controversias conforme al ordenamiento ecuatoriano.
  *
  * @resumen_contenido
  *   - Cabecera Dark Velvet (#0E0E12) con acentos en Flame Orange (#FF6A00) y badge oficial ecuatoriano.
@@ -39,6 +39,7 @@ import {
   CheckCircle2,
   Sparkles,
 } from "lucide-react";
+import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 import { ECUADOR_LEGAL_CLAUSES, type LegalClause } from "./termsData";
 
 export default function TermsAndConditions() {
@@ -82,7 +83,7 @@ export default function TermsAndConditions() {
               LODC & Ley 2002-67
             </span>
             <span className="text-[11px] font-medium text-zinc-400">
-              Versión Oficial 2026
+              Actualizado 2026-12-22
             </span>
           </div>
 
@@ -113,7 +114,7 @@ export default function TermsAndConditions() {
                 </span>
               </div>
               <p className="text-xs text-zinc-600 mt-1 leading-relaxed">
-                Rapidy opera bajo el imperio de la <strong>Constitución</strong>, la <strong>Ley Orgánica de Defensa del Consumidor (LODC)</strong>, la <strong>Ley de Comercio Electrónico (Ley 2002-67)</strong>, la regulación sanitaria de <strong>ARCSA</strong> y las disposiciones fiscales del <strong>SRI</strong>.
+                Rapidy opera en Ecuador conforme a la <strong>Constitución</strong>, la <strong>Ley Orgánica de Defensa del Consumidor (LODC)</strong>, la <strong>Ley de Comercio Electrónico (Ley 2002-67)</strong>, la normativa sanitaria aplicable a los comercios y las obligaciones tributarias que correspondan a cada parte.
               </p>
             </div>
           </div>
@@ -122,11 +123,11 @@ export default function TermsAndConditions() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3.5 pt-3 border-t border-zinc-100 text-[11px] text-zinc-700 font-medium">
             <div className="bg-[#F7F7FA] rounded-xl p-2 border border-zinc-200/60 flex items-center gap-1.5">
               <DollarSign className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
-              <span>Dólares (USD) con IVA 15%</span>
+              <span>Precios en USD</span>
             </div>
             <div className="bg-[#F7F7FA] rounded-xl p-2 border border-zinc-200/60 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
-              <span>Cédula o RUC ecuatoriano</span>
+              <span>Efectivo o transferencia</span>
             </div>
             <div className="bg-[#F7F7FA] rounded-xl p-2 border border-zinc-200/60 flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
@@ -134,7 +135,7 @@ export default function TermsAndConditions() {
             </div>
             <div className="bg-[#F7F7FA] rounded-xl p-2 border border-zinc-200/60 flex items-center gap-1.5">
               <Scale className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
-              <span>Mediación Quito & GYE</span>
+              <span>LODC y mediación</span>
             </div>
           </div>
         </div>
@@ -259,7 +260,8 @@ export default function TermsAndConditions() {
               ¿Tienes dudas sobre tus derechos como consumidor?
             </h3>
             <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-              Puedes acudir directamente a la <strong>Defensoría del Pueblo de Ecuador</strong> o recurrir a los canales oficiales de reclamos y mediación contemplados en la LODC.
+              Puedes acudir directamente a la <strong>Defensoría del Pueblo de Ecuador</strong> o recurrir a los canales oficiales de reclamos y mediación contemplados en la LODC. Para atención de Rapidy, escríbenos a{" "}
+              <a href={PRIVACY_MAILTO} className="underline font-semibold text-white">{APP_DELETION_EMAIL}</a> o usa Soporte dentro de la app.
             </p>
             <div className="mt-3.5 flex flex-wrap gap-2">
               <button
@@ -309,7 +311,7 @@ export default function TermsAndConditions() {
         <div className="text-center pt-3 pb-6">
           <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-[#FF6A00]" />
-            <span>Rapidy Technologies Ecuador S.A.S. • RUC Ecuatoriano en trámite</span>
+            <span>Rapidy • Plataforma de intermediación tecnológica en Ecuador</span>
           </div>
           <p className="text-[10px] text-zinc-400 mt-0.5">
             Todos los derechos reservados © {new Date().getFullYear()} • Plataforma Tecnológica de Intermediación

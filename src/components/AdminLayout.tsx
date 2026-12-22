@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import { queryClient, trpc } from "@/providers/trpc";
+import { settleNonFatal } from "@/lib/errors";
 import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAdminSSE } from "@/hooks/useAdminSSE";
@@ -60,8 +61,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const handleLogout = async () => {
-    await trpcMutate("login.logout", { scope: "admin" }).catch(() => {});
-    void removeLocalAdminPush().catch(() => {});
+    await settleNonFatal(trpcMutate("login.logout", { scope: "admin" }), "admin logout");
+    void settleNonFatal(removeLocalAdminPush(), "remove admin push");
     clearRoleUser("admin");
     clearSession("admin");
     dispatchLogout("admin");

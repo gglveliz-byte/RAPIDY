@@ -40,7 +40,7 @@ export default defineConfig([
       'react-refresh/only-export-components': 'warn',
       '@typescript-eslint/no-empty-object-type': 'warn',
       'no-useless-escape': 'warn',
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-empty': 'error',
     },
   },
 ])

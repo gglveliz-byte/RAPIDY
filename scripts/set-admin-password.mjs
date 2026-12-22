@@ -1,21 +1,9 @@
-import fs from "node:fs";
 import bcrypt from "bcryptjs";
+import dotenv from "dotenv";
 import pg from "pg";
 
 const envFile = process.env.ENV_FILE || ".env";
-if (fs.existsSync(envFile)) {
-  const parsed = Object.fromEntries(
-    fs
-      .readFileSync(envFile, "utf8")
-      .split(/\r?\n/)
-      .map((line) => line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/))
-      .filter(Boolean)
-      .map((match) => [match[1], match[2].replace(/^["']|["']$/g, "")]),
-  );
-  for (const [key, value] of Object.entries(parsed)) {
-    if (process.env[key] === undefined) process.env[key] = value;
-  }
-}
+dotenv.config({ path: envFile, quiet: true, override: false });
 
 const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD || "";
@@ -41,7 +29,7 @@ try {
   if (result.rowCount === 0) {
     throw new Error("No existe un admin con ese email");
   }
-  console.log(`Admin password updated: ${email} (sessions revoked)`);
+  console.log("Admin password updated (sessions revoked)");
 } finally {
   await pool.end();
 }

@@ -10,6 +10,7 @@ import { trpc } from "@/providers/trpc";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import DriverLayout from "@/components/DriverLayout";
 import { DriverSessionMissing } from "@/components/DriverSessionMissing";
+import { reportNonFatal } from "@/lib/errors";
 
 const quickMessages = [
   "Hola, ya voy en camino",
@@ -62,7 +63,7 @@ export default function DriverChat() {
 
   useEffect(() => {
     if (validOrderId && driverSession && lastMessageId) {
-      trpcMutate("chat.markAsRead", { orderId: chatOrderId, as: "driver" }).catch(() => {});
+      void trpcMutate("chat.markAsRead", { orderId: chatOrderId, as: "driver" }).catch((error) => reportNonFatal("driver chat markAsRead", error));
     }
   }, [validOrderId, chatOrderId, driverSession, lastMessageId]);
 

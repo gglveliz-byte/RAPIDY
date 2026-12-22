@@ -55,7 +55,9 @@ function formatHours(raw: string | null | undefined): string {
         .map(([k, v]) => `${dayMap[k] || k}: ${v}`)
         .join(" | ");
     }
-  } catch {}
+  } catch (error) {
+    if (import.meta.env.DEV) console.warn("Horario del comercio con formato inválido", error);
+  }
   return raw;
 }
 

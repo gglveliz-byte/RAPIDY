@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { trpc } from "@/providers/trpc";
 import { toast } from "sonner";
+import { reportNonFatal } from "@/lib/errors";
 
 function browserSupportsPush() {
   return !Capacitor.isNativePlatform() && window.isSecureContext &&
@@ -32,7 +33,7 @@ export default function AdminWebPush() {
     void navigator.serviceWorker.getRegistration("/").then(async (reg) => {
       const current = await reg?.pushManager.getSubscription();
       if (active) setEndpoint(current?.endpoint ?? "");
-    }).catch(() => {});
+    }).catch((error) => reportNonFatal("admin push subscription lookup", error));
     return () => { active = false; };
   }, [supported]);
 

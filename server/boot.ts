@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createWalletWhatsAppWebhook, recordWhatsAppAccepted } from "./lib/wallet-whatsapp-status";
-import { startWalletReminders } from "./lib/wallet-reminders";
+import { runWalletRemindersOnce, startWalletReminders } from "./lib/wallet-reminders";
 import { purgeClosedPartnerApplications } from "./partner-router";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -57,7 +57,7 @@ seedAdmin();
 // OSM (teselas + Nominatim), Unsplash, Picsum, Supabase y Google Fonts.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://images.unsplash.com https://plus.unsplash.com https://picsum.photos https://fastly.picsum.photos https://upload.wikimedia.org https://unpkg.com https://*.supabase.co",
   "font-src 'self' data: https://fonts.gstatic.com",
@@ -260,7 +260,13 @@ app.all("/api/cron/maintenance", async (c) => {
   }
   try {
     await purgeClosedPartnerApplications();
-    return c.json({ ok: true, task: "partner_applications_cleanup" });
+    const walletReminders = await runWalletRemindersOnce({ recordAccepted: recordWhatsAppAccepted });
+    return c.json({
+      ok: true,
+      task: "maintenance",
+      partnerApplicationsCleanup: true,
+      walletReminders,
+    });
   } catch (error) {
     logger.error("cron_maintenance_failed", {
       error: error instanceof Error ? error.name : "unknown",

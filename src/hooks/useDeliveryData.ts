@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import superjson, { type SuperJSONResult } from "superjson";
 import { useState, useEffect } from "react";
@@ -77,7 +78,7 @@ function handleAuthError() {
   if (role === "customer") {
     try {
       localStorage.removeItem("cart")
-    } catch { /* sin acción */ }
+    } catch (error) { reportNonFatal("logout cart cleanup", error); }
   }
   dispatchLogout(role)
   window.location.href = role === "customer" ? "/customer-login" : "/login"

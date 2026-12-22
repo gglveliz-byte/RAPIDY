@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -327,9 +328,7 @@ export default function AdminOrders() {
         driverId,
         ...(isReassign ? { forceReassign: true } : {}),
       });
-    } catch {
-      // onError de la mutación muestra el mensaje del backend.
-    }
+    } catch (error) { reportNonFatal("admin assign driver", error); }
   };
 
   const nextStatus = orderDetails ? nextAdminStatus(orderDetails.status) : null;

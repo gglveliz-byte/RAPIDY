@@ -305,7 +305,7 @@ export function startTimer(onStop: (durationMs: number) => void): () => number {
     try {
       onStop(durationMs);
     } catch {
-      // Una métrica nunca debe tumbar el flujo principal.
+      return durationMs;
     }
     return durationMs;
   };

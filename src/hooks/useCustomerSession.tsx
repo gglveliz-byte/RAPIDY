@@ -29,6 +29,7 @@ import {
   primeCustomerAuthCache,
 } from "@/lib/customerAuthCache";
 import { fetchTextWithTimeout, fetchWithTimeout } from "@/lib/fetchTimeout";
+import { reportNonFatal } from "@/lib/errors";
 
 export interface CustomerSession {
   id: number;
@@ -64,7 +65,7 @@ function readStoredCustomer(): CustomerSession | null {
   } catch {
     try {
       localStorage.removeItem(CUSTOMER_STORAGE_KEY);
-    } catch { /* sin acción */ }
+    } catch (error) { reportNonFatal("customer localStorage", error); }
   }
   return null;
 }
@@ -73,7 +74,7 @@ function persistStoredCustomer(customer: CustomerSession | null) {
   try {
     if (customer) localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customer));
     else localStorage.removeItem(CUSTOMER_STORAGE_KEY);
-  } catch { /* sin acción */ }
+  } catch (error) { reportNonFatal("customer localStorage", error); }
 }
 
 const CustomerSessionContext = createContext<{
@@ -194,7 +195,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify(superjson.serialize({})),
         credentials: "include",
       }, 10_000);
-    } catch { /* sin acción */ }
+    } catch (error) { reportNonFatal("customer localStorage", error); }
   }, [clearLocalSession]);
 
   const refreshToken = useCallback(async () => {
@@ -227,7 +228,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
       if (deserialized && "customer" in deserialized) {
         clearLocalSession();
       }
-    } catch { /* error de red: conservar la sesión local */ }
+    } catch (error) { reportNonFatal("customer session refresh network", error); }
     finally {
       if (refreshAbortRef.current === controller) refreshAbortRef.current = null;
     }
@@ -238,7 +239,7 @@ export function CustomerSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!customer) return;
     const interval = setInterval(() => {
-      refreshToken().catch(() => {});
+      void refreshToken().catch((error) => reportNonFatal("customer session refresh", error));
     }, 10 * 60 * 1000);
 
     return () => clearInterval(interval);

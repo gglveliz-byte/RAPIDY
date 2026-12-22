@@ -4,12 +4,12 @@
  * @proposito
  *   Estructura de datos, cláusulas jurídicas y tipados oficiales para los Términos y
  *   Condiciones de Rapidy en la República del Ecuador 🇪🇨.
- *   Consolida las disposiciones de la LODC (Arts. 4, 15, 45, 47, 50), Ley 2002-67,
- *   normas ARCSA, tributación SRI (IVA 15%) y fuero de mediación en Quito y Guayaquil.
+ *   Consolida disposiciones generales de la LODC (Arts. 4, 15 y 45), Ley 2002-67,
+ *   normas ARCSA y resolución de controversias en Ecuador. Texto sujeto a revisión legal.
  *
  * @resumen_contenido
  *   - Interfaz `LegalClause` para tipado estricto de cláusulas.
- *   - Catálogo de 10 cláusulas jurídicas ecuatorianas completas y listas para producción.
+ *   - Catálogo de 10 cláusulas jurídicas ecuatorianas alineadas al sistema real.
  *
  * @dependencias_internas
  *   - Ninguna
@@ -66,7 +66,7 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
         },
       ],
       highlight:
-        "Rapidy Technologies no produce, cocina, manipula alimentos ni presta transporte directo. La calidad bromatológica e inocuidad directa es responsabilidad del comercio aliado.",
+        "Rapidy no produce, cocina, manipula alimentos ni presta transporte directo. La calidad bromatológica e inocuidad directa es responsabilidad del comercio aliado.",
     },
   },
   {
@@ -80,11 +80,11 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
       points: [
         {
           label: "Mayoría de Edad:",
-          text: "El usuario declara bajo juramento ser mayor de 18 años y contar con plena aptitud para contratar.",
+          text: "El usuario declara ser mayor de 18 años y contar con capacidad legal para contratar.",
         },
         {
           label: "Identificación Verificable:",
-          text: "Se requiere Cédula de Identidad de la República del Ecuador, RUC vigente o pasaporte legalmente reconocido en el territorio nacional.",
+          text: "Cuando la operación lo requiera (por ejemplo, facturación o verificaciones posteriores), podrá solicitarse Cédula de Identidad, RUC vigente o pasaporte legalmente reconocido en el territorio nacional.",
         },
         {
           label: "Custodia de Cuenta:",
@@ -95,8 +95,8 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
   },
   {
     id: 3,
-    title: "3. Precios en Dólares ($ USD), Desglose de IVA (15%) y Facturación SRI",
-    badge: "Art. 15 LODC & SRI",
+    title: "3. Precios en Dólares ($ USD), Medios de Pago y Comprobantes",
+    badge: "Art. 15 LODC",
     icon: DollarSign,
     content: {
       summary:
@@ -104,19 +104,19 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
       points: [
         {
           label: "Desglose Transparente:",
-          text: "En checkout se desglosa el subtotal del bien, costo de entrega del repartidor, tarifa por servicio de plataforma y el IVA vigente del 15%.",
-        },
-        {
-          label: "Comprobantes Electrónicos SRI:",
-          text: "Los comercios afiliados son sujetos pasivos tributarios obligados a emitir facturas electrónicas autorizadas por el SRI.",
+          text: "En el checkout se muestra el subtotal de los productos, el costo de entrega y el total a pagar. El total confirmado es el monto final del pedido, salvo variaciones informadas antes de confirmar.",
         },
         {
           label: "Medios de Pago:",
-          text: "Efectivo contra entrega en USD, transferencias bancarias y tarjetas bancarias procesadas con protocolos de seguridad cifrados.",
+          text: "Solo se aceptan efectivo contra entrega en USD y transferencia bancaria con comprobante validado manualmente por la administración. No se procesan tarjetas de crédito o débito, billeteras virtuales ni pasarelas de pago automáticas.",
+        },
+        {
+          label: "Comprobantes:",
+          text: "La emisión de facturas o comprobantes fiscales por la venta de productos corresponde al comercio cuando aplique; la aplicación no genera facturación electrónica.",
         },
       ],
       highlight:
-        "Sin recargos sorpresa: el valor total detallado previo a pulsar 'Confirmar Pedido' es el monto final vinculante.",
+        "Sin recargos sorpresa: el total mostrado antes de confirmar el pedido es el monto a pagar. Los pagos por transferencia quedan pendientes hasta que administración valide el comprobante.",
     },
   },
   {
@@ -134,7 +134,7 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
         },
         {
           label: "Alérgenos y Restricciones:",
-          text: "El usuario debe registrar celiaquía o intolerancias alimentarias en las notas del pedido antes de formalizar la orden.",
+          text: "La aplicación no dispone de un campo específico para registrar alergias, celiaquía o condiciones de salud. Si necesitas información sobre ingredientes o alérgenos, consulta directamente con el comercio antes de ordenar y evita incluir datos de salud en campos de texto libre.",
         },
         {
           label: "Farmacia y Medicamentos:",
@@ -158,11 +158,11 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
         },
         {
           label: "Autonomía de Repartidores:",
-          text: "Prestan servicios de micro-logística por cuenta propia, sin relación de dependencia laboral con Rapidy, amparados en el Código de Comercio de Ecuador.",
+          text: "Prestan servicios de micro-logística por cuenta propia y de forma independiente, sin relación de dependencia laboral con Rapidy.",
         },
         {
           label: "Rol de Rapidy:",
-          text: "Garantiza la operatividad del software, la geolocalización en tiempo real y el canal de resolución de controversias.",
+          text: "Opera el software, facilita la geolocalización cuando la función está disponible y el canal de soporte para atender consultas y controversias.",
         },
       ],
     },
@@ -186,35 +186,35 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
         },
         {
           label: "Ausencia del Destinatario:",
-          text: "Superados los 10 minutos sin contacto, el pedido se cancelará por causas imputables al usuario sin derecho a reintegro de alimentos preparados.",
+          text: "Superados los 10 minutos sin contacto, el pedido podrá cancelarse por causas atribuibles al usuario. Los reintegros, si corresponden, se evalúan conforme a la LODC y a la Política de Cancelaciones y Reembolsos.",
         },
       ],
     },
   },
   {
     id: 7,
-    title: "7. Cancelaciones, Devoluciones y Reclamos (Arts. 4, 45, 47 y 50 LODC)",
-    badge: "LODC Arts. 4, 45, 47, 50",
+    title: "7. Cancelaciones, Reembolsos y Reclamos (LODC)",
+    badge: "LODC Arts. 4 y 45",
     icon: Scale,
     content: {
       summary:
-        "Protección integral de los derechos del consumidor ecuatoriano conforme a los artículos 4, 45, 47 y 50 de la LODC.",
+        "Las cancelaciones, incidencias y reembolsos se gestionan de forma manual a través del canal de soporte, conforme a la LODC y a la Política de Cancelaciones y Reembolsos.",
       points: [
         {
-          label: "Derecho a Cancelar (Art. 47 LODC):",
-          text: "Permitido sin costo antes de que el comercio inicie la preparación gastronómica o empaque del pedido.",
+          label: "Cancelación antes de preparación:",
+          text: "Puedes solicitar la cancelación antes de que el comercio inicie la preparación o empaque del pedido. La procedencia se revisa según el estado del pedido; si ya realizaste una transferencia, el reintegro se coordina manualmente con soporte.",
         },
         {
-          label: "Restitución Inmediata o Reemplazo (Art. 45 LODC):",
-          text: "Ante productos incompletos, en mal estado, derramados o no entregados, el usuario accede al reintegro del importe o sustitución sin costo.",
+          label: "Incidencias y reembolsos:",
+          text: "Ante productos incompletos, en mal estado, derramados o no entregados, repórtalo por Soporte con el detalle y fotografías. No existe reembolso automático: cada caso se revisa y, si corresponde, se coordina la reposición o el reintegro manual en USD.",
         },
         {
-          label: "Plazo de Reclamo (Art. 50 LODC):",
-          text: "Debe gestionarse en un plazo máximo de dos (2) horas desde la entrega mediante el botón de Soporte, adjuntando fotografía del paquete.",
+          label: "Plazo recomendado de reporte:",
+          text: "Para facilitar la trazabilidad, se recomienda reportar incidencias dentro de las 2 horas posteriores a la entrega (o 24 horas en productos no perecederos). Este plazo interno no extingue los derechos legales del consumidor.",
         },
       ],
       highlight:
-        "Tu derecho a la garantía y compensación está 100% resguardado por la LODC. Incidencias resueltas en menos de 24 horas hábiles.",
+        "Los derechos reconocidos por la LODC se mantienen vigentes. Los reembolsos no son automáticos y se gestionan caso por caso con soporte; no se prometen plazos ni medios que no estén disponibles.",
     },
   },
   {
@@ -232,7 +232,7 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
         },
         {
           label: "Consentimiento Informado:",
-          text: "Pulsar 'Realizar Pedido' formaliza el acuerdo de intermediación tecnológica y compraventa a distancia.",
+          text: "El uso de la plataforma y la confirmación de un pedido implican la aceptación de estos Términos y de la Política de Privacidad.",
         },
       ],
     },
@@ -248,7 +248,7 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
       points: [
         {
           label: "Titularidad de Marcas y Algoritmos:",
-          text: "Pertenecen exclusivamente a Rapidy Technologies o a sus legítimos licenciantes.",
+          text: "Pertenecen exclusivamente a Rapidy o a sus legítimos licenciantes.",
         },
         {
           label: "Prohibición de Abuso:",
@@ -259,24 +259,24 @@ export const ECUADOR_LEGAL_CLAUSES: LegalClause[] = [
   },
   {
     id: 10,
-    title: "10. Jurisdicción, Ley Aplicable y Centros de Mediación en Ecuador",
-    badge: "Quito & Guayaquil",
+    title: "10. Ley Aplicable, Resolución de Controversias y Jurisdicción",
+    badge: "Ecuador • LODC",
     icon: Scale,
     content: {
       summary:
-        "Los presentes términos se someten de manera privativa al ordenamiento jurídico de la República del Ecuador.",
+        "Los presentes términos se rigen por el ordenamiento jurídico de la República del Ecuador y no limitan los derechos irrenunciables del consumidor.",
       points: [
         {
-          label: "Procedimiento de Mediación Previa:",
-          text: "Toda controversia se somete prioritariamente a mediación en Centros acreditados por el Consejo de la Judicatura en Quito o Guayaquil.",
+          label: "Atención y Mediación:",
+          text: "Toda controversia se atenderá primero mediante los canales de soporte de Rapidy. Las partes podrán acudir a mediación en centros acreditados por el Consejo de la Judicatura en Ecuador cuando lo consideren conveniente.",
         },
         {
-          label: "Justicia Ordinaria:",
-          text: "En caso de falta de acuerdo, intervendrán los jueces competentes de lo civil de Quito o Guayaquil, renunciando a otros fueros.",
+          label: "Justicia Ordinaria y Autoridades:",
+          text: "Sin perjuicio de lo anterior, el consumidor puede acudir a los organismos de protección al consumidor y a los jueces competentes conforme a la LODC; no se le obliga a renunciar a fueros legalmente reconocidos.",
         },
       ],
       highlight:
-        "Jurisdicción territorial: República del Ecuador. Sometimiento ante juzgados y tribunales de Quito o Guayaquil.",
+        "Ley aplicable: República del Ecuador. Se respetan los derechos de los consumidores reconocidos por la LODC y la Constitución.",
     },
   },
 ];

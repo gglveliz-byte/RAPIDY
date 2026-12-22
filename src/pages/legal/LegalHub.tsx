@@ -11,12 +11,12 @@
  *   - 6 pilares normativos de protección legal ecuatoriana:
  *       1. Términos y Condiciones (/terminos-y-condiciones) - LODC y Ley de Comercio Electrónico.
  *       2. Política de Privacidad (/politica-de-privacidad) - LOPDP (R.O. 459 Suplemento).
- *       3. Cancelaciones y Reembolsos (/politica-de-reembolso) - Art. 46 LODC y reintegros en USD.
+ *       3. Cancelaciones y Reembolsos (/politica-de-reembolso) - LODC y reintegros manuales en USD.
  *       4. Derecho de Devolución y Desistimiento (/boton-de-arrepentimiento) - Art. 45 LODC en comercio electrónico.
  *       5. Defensa del Consumidor (/defensa-del-consumidor) - Defensoría del Pueblo del Ecuador (DPE) y MPCEIP.
  *       6. Eliminación de Cuenta y Datos (/eliminar-cuenta) - LOPDP Ecuador y Google Play Data Safety.
- *   - Definición de intermediación tecnológica neutral en Ecuador (Quito, Guayaquil, Cuenca y cobertura nacional).
- *   - Canales oficiales de atención: buzón de privacidad compartido, 1800-DEFENSA (1800 333 367) y mediación arbitral.
+ *   - Definición de intermediación tecnológica neutral en Ecuador, con pagos en efectivo o transferencia y precios en USD.
+ *   - Canales oficiales de atención: buzón de privacidad compartido, 1800-DEFENSA (1800 333 367) y orientación LODC.
  *   - Sistema de diseño oficial Rapidy: Cabecera Dark Velvet (#0E0E12), fondo #F7F7FA y acentos Flame Orange (#FF6A00).
  *
  * @dependencias_internas
@@ -71,7 +71,7 @@ export default function LegalHub() {
       badge: "LODC & E-Commerce",
       path: "/terminos-y-condiciones",
       description:
-        "Condiciones de intermediación tecnológica neutral, derechos de comercios aliados y repartidores independientes.",
+        "Condiciones de intermediación tecnológica neutral, precios en USD, pagos en efectivo o transferencia y derechos de los usuarios.",
       legalBasis: "Ley Orgánica de Defensa del Consumidor y Ley de Comercio Electrónico, Firmas y Mensajes de Datos.",
       icon: FileText,
     },
@@ -81,18 +81,18 @@ export default function LegalHub() {
       badge: "LOPDP Ecuador",
       path: "/politica-de-privacidad",
       description:
-        "Tratamiento legítimo de datos personales, geolocalización GPS en tiempo real y ejercicio de derechos ARCO+.",
+        "Tratamiento de datos personales, geolocalización mientras la app está en uso, plazos de conservación y ejercicio de derechos (Arts. 13-17 y 19 LOPDP).",
       legalBasis: "Ley Orgánica de Protección de Datos Personales (Registro Oficial Suplemento 459).",
       icon: Shield,
     },
     {
       id: "cancelaciones-reembolsos",
       title: "Cancelaciones y Reembolsos",
-      badge: "Art. 46 LODC • USD",
+      badge: "LODC • USD",
       path: "/politica-de-reembolso",
       description:
-        "Tiempos y protocolos de restitución dineraria en dólares (USD), plazos bancarios nacionales y gestión de incidencias.",
-      legalBasis: "Art. 46 de la LODC y regulaciones del Banco Central del Ecuador para débitos/créditos.",
+        "Gestión manual de cancelaciones, incidencias y reembolsos en dólares (USD) mediante soporte, sin pasarelas ni reembolsos automáticos.",
+      legalBasis: "LODC (Arts. 4, 15 y 45) y normativa de protección al consumidor.",
       icon: RefreshCw,
     },
     {
@@ -101,7 +101,7 @@ export default function LegalHub() {
       badge: "Art. 45 LODC",
       path: "/boton-de-arrepentimiento",
       description:
-        "Facultad de revocación y desistimiento para contrataciones electrónicas en el plazo legal vigente de 15 días hábiles.",
+        "Guía y borrador local (no enviado a backend) para preparar una solicitud de desistimiento en compras electrónicas; plazo de 15 días hábiles cuando aplique.",
       legalBasis: "Art. 45 de la LODC para compras a distancia y canales digitales en Ecuador.",
       icon: Undo2,
     },
@@ -111,8 +111,8 @@ export default function LegalHub() {
       badge: "DPE & MPCEIP",
       path: "/defensa-del-consumidor",
       description:
-        "Canal de quejas, libro de reclamaciones digital y articulación directa con la Defensoría del Pueblo del Ecuador.",
-      legalBasis: "Defensoría del Pueblo del Ecuador (DPE) y Ministerio de Producción, Comercio Exterior e Inversiones.",
+        "Guía de derechos, canales oficiales de la Defensoría del Pueblo y borrador local de reclamo (no constituye un reclamo formal ni genera ticket).",
+      legalBasis: "LODC; Defensoría del Pueblo del Ecuador (DPE) y Ministerio de Producción, Comercio Exterior e Inversiones.",
       icon: Scale,
     },
     {
@@ -121,8 +121,8 @@ export default function LegalHub() {
       badge: "Google Play Safe",
       path: "/eliminar-cuenta",
       description:
-        "Solicitud expedita de supresión definitiva de perfil, historial transaccional y borrado irrevocable de credenciales.",
-      legalBasis: "Derecho de Supresión (Art. 15 LOPDP) y directivas Google Play Data Safety.",
+        "Registro de solicitud de eliminación con folio; el flujo autenticado anonimiza perfil/contacto y desactiva la cuenta, conservando registros legales cuando corresponda.",
+      legalBasis: "Derecho de Eliminación (Art. 15 LOPDP) y directivas Google Play Data Safety.",
       icon: Trash2,
     },
   ];
@@ -176,20 +176,17 @@ export default function LegalHub() {
                 Plataforma de Intermediación Tecnológica
               </h2>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                En <strong>Rapidy</strong> operamos en la <strong>República del Ecuador 🇪🇨</strong> como una plataforma neutral de intermediación digital que conecta a clientes con establecimientos comerciales y repartidores independientes con cobertura activa en <strong>Quito, Guayaquil, Cuenca</strong> y a nivel nacional.
+                En <strong>Rapidy</strong> operamos en la <strong>República del Ecuador 🇪🇨</strong> como una plataforma neutral de intermediación digital que conecta a clientes con establecimientos comerciales y repartidores independientes, con cobertura según las zonas habilitadas en la aplicación.
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded-lg">
-                  <MapPin className="w-3 h-3 text-[#FF6A00]" /> Quito
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded-lg">
-                  <MapPin className="w-3 h-3 text-[#FF6A00]" /> Guayaquil
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded-lg">
-                  <MapPin className="w-3 h-3 text-[#FF6A00]" /> Cuenca
+                  <MapPin className="w-3 h-3 text-[#FF6A00]" /> Cobertura según zonas activas
                 </span>
                 <span className="text-[10px] font-bold bg-[#FF6A00]/10 text-[#FF6A00] px-2 py-0.5 rounded-lg border border-[#FF6A00]/20">
-                  Moneda Legal: USD ($)
+                  Moneda: USD ($)
+                </span>
+                <span className="text-[10px] font-bold bg-[#FF6A00]/10 text-[#FF6A00] px-2 py-0.5 rounded-lg border border-[#FF6A00]/20">
+                  Pagos: efectivo o transferencia
                 </span>
               </div>
             </div>
@@ -293,7 +290,7 @@ export default function LegalHub() {
           </div>
 
           <div className="text-[11px] text-zinc-500 bg-zinc-50 p-2.5 rounded-xl border border-zinc-100 leading-relaxed">
-            Jurisdicción y Mediación: En caso de controversias, las partes se someterán a los Centros de Mediación y Arbitraje autorizados en la <strong>República del Ecuador</strong>, con observancia estricta de la Ley Orgánica de Defensa del Consumidor.
+            Ley aplicable y controversias: Se rige por el ordenamiento jurídico de la <strong>República del Ecuador</strong> y respeta los derechos de la Ley Orgánica de Defensa del Consumidor. Puedes escribirnos por los canales de atención o acudir a organismos de protección al consumidor y a la justicia ordinaria; la mediación, si se utiliza, se realiza en centros autorizados en Ecuador.
           </div>
         </section>
 
@@ -304,7 +301,7 @@ export default function LegalHub() {
             <span>Rapidy Ecuador • Plataforma de Intermediación Tecnológica</span>
           </div>
           <p className="text-[10px] text-zinc-400">
-            Cumplimiento normativo LODC & LOPDP (R.O. 459) • Operaciones en USD ($)
+            Marco legal LODC y LOPDP (R.O. 459) • Operaciones en USD ($)
           </p>
         </footer>
       </main>

@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import Support, { AdminSupport } from "@/pages/Support";
 import { Routes, Route, Navigate, useParams } from 'react-router'
 import { lazy, Suspense, useEffect } from 'react'
@@ -94,7 +95,7 @@ function SessionRefresh() {
       if (!hasProfessionalSession) return
       try {
         await trpcMutate("login.refresh", {})
-      } catch { /* sin acción */ }
+      } catch (error) { reportNonFatal("professional session refresh", error); }
     }, 9 * 60 * 1000) // each 9 minutes
     return () => clearInterval(interval)
   }, [])

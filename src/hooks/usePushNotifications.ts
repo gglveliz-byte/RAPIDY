@@ -12,6 +12,7 @@ import { PushNotifications } from '@capacitor/push-notifications';
 import { Capacitor } from '@capacitor/core';
 import { trpcMutate } from '@/hooks/useDeliveryData';
 import { toast } from 'sonner';
+import { reportNonFatal } from '@/lib/errors';
 
 type PushRole = 'customer' | 'driver' | 'merchant' | 'admin';
 
@@ -64,7 +65,7 @@ export function usePushNotifications(
           },
         );
         if (cancelled) {
-          await registrationHandle.remove().catch(() => {});
+          await registrationHandle.remove().catch((error) => reportNonFatal("push notification cleanup", error));
           return;
         }
         handles.push(registrationHandle);
@@ -77,7 +78,7 @@ export function usePushNotifications(
           },
         );
         if (cancelled) {
-          await errorHandle.remove().catch(() => {});
+          await errorHandle.remove().catch((error) => reportNonFatal("push notification cleanup", error));
           return;
         }
         handles.push(errorHandle);
@@ -93,7 +94,7 @@ export function usePushNotifications(
           },
         );
         if (cancelled) {
-          await receivedHandle.remove().catch(() => {});
+          await receivedHandle.remove().catch((error) => reportNonFatal("push notification cleanup", error));
           return;
         }
         handles.push(receivedHandle);
@@ -107,7 +108,7 @@ export function usePushNotifications(
           },
         );
         if (cancelled) {
-          await actionHandle.remove().catch(() => {});
+          await actionHandle.remove().catch((error) => reportNonFatal("push notification cleanup", error));
           return;
         }
         handles.push(actionHandle);
@@ -152,7 +153,7 @@ export function usePushNotifications(
     return () => {
       cancelled = true;
       for (const handle of handles) {
-        handle.remove().catch(() => {});
+        handle.remove().catch((error) => reportNonFatal("push notification cleanup", error));
       }
     };
   }, [role, enabled, navigate]);

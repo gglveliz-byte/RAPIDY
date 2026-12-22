@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { useGetAdminReports, trpcMutate } from "@/hooks/useDeliveryData";
 import { queryClient, trpc } from "@/providers/trpc";
+import { settleNonFatal } from "@/lib/errors";
 import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -192,15 +193,16 @@ export default function AdminSettings() {
         XLSX.utils.book_append_sheet(wb, ws, type);
         XLSX.writeFile(wb, `reporte_${type}_${today}.xlsx`);
       }
-    } catch (err: any) {
-      toast.error(err?.message || "No se pudo generar el reporte.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "";
+      toast.error(message || "No se pudo generar el reporte.");
     } finally {
       setExporting(null);
     }
   };
 
   const handleLogout = async () => {
-    await trpcMutate("login.logout", { scope: "admin" }).catch(() => {});
+    await settleNonFatal(trpcMutate("login.logout", { scope: "admin" }), "admin logout");
     clearRoleUser("admin");
     clearSession("admin");
     dispatchLogout("admin");

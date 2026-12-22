@@ -1,5 +1,37 @@
 # Frente 12 — Legal, privacidad y LOPDP
 
+## Actualización 2026-12-22 — Alineación de textos con el sistema real
+
+**Alcance editado (solo páginas legales y este documento):** `src/pages/legal/termsData.ts`, `TermsAndConditions.tsx`, `RefundPolicy.tsx`, `DeleteAccount.tsx`, `ConsumerProtection.tsx`, `RegretButton.tsx`, `LegalHub.tsx` y `src/pages/PrivacyPolicy.tsx`.
+
+### Corregido en esta pasada
+
+- **Medios de pago:** se eliminaron tarjetas de crédito/débito, pasarelas, “Rapidy Cash”, SPI/BCE automáticos, tokenización y PCI-DSS. Términos, Reembolsos y Privacidad ahora declaran solo **efectivo** y **transferencia bancaria con comprobante validado manualmente por administración**.
+- **Reembolsos:** se retiraron promesas de inmediatez, “acreditación bancaria” y plazos automáticos. La política describe **gestión manual con soporte**, sin flujo automático, y aclara que la app no emite facturación electrónica.
+- **Precios e impuestos:** se eliminó la afirmación de desglose de “tarifa de servicio” e “IVA 15%” en checkout; se describe el desglose real (subtotal + entrega = total en USD) y que la facturación corresponde al comercio cuando aplique.
+- **Alergias/notas:** se eliminó la instrucción de registrar celiaquía o intolerancias en notas del pedido; ahora se indica que la app no tiene campo específico para datos de salud y se recomienda consultar al comercio.
+- **LOPDP:** se unificaron las citas a **Arts. 13 (acceso), 14 (rectificación), 15 (eliminación), 16 (oposición), 17 (portabilidad) y 19 (suspensión)**; se eliminaron Arts. 21-26 y Art. 23. El plazo de respuesta se presenta como **hasta 15 días** (se quitó “48 a 72 horas”).
+- **Eliminación de cuenta:** se aclaró que el formulario público **registra una solicitud con folio** (`account_deletion_requests`) y no borra datos automáticamente; se describió el flujo autenticado (`customer.deleteAccount`: anonimiza nombre/teléfono/dirección, limpia token push, revoca sesiones y desactiva la cuenta) y que pedidos, chat, comprobantes o registros fiscales/de seguridad pueden conservarse por obligación legal. Se retiraron “borrado irreversible”, “48 horas” y la promesa de borrar historial/chat.
+- **Reclamos y arrepentimiento:** se mantienen como **constancias/borradores locales** (sin backend, sin `localStorage`, sin ticket oficial); se añadió el canal de atención (Soporte en la app y el correo de `@contracts/privacy-contacts`) y la Defensoría del Pueblo para presentarlos formalmente. Se actualizó el plazo del Art. 45 LODC a 15 días hábiles cuando aplique y se retiraron “Libro Digital”, “radicado formalmente” y “auditado por equipo legal”.
+- **LODC:** se retiraron citas no reconciliadas (Art. 46 como “devolución”, Arts. 47 y 50) y la promesa de resolución “en menos de 24 horas hábiles”; el plazo de 2 horas para reportar alimentos se redactó como **plazo recomendado de trazabilidad que no extingue derechos**.
+- **Privacidad:** se eliminaron afirmaciones no verificables (TLS 1.3, AES-256, ISO 27001, PCI-DSS, “Oficial de Protección de Datos” genérico); se ajustaron las categorías de datos al sistema real (pedidos, comprobantes de transferencia, chat, soporte, OTP/IP, push, GPS de cliente y repartidor), se agregó mención de encargados técnicos sin inventar países/garantías y se describió la retención real sin prometer purgas automáticas.
+- **Contacto:** todas las páginas legales usan las constantes de `@contracts/privacy-contacts`; no se hardcodeó ningún otro correo ni se inventó un buzón institucional.
+- **Identidad corporativa:** se retiró “RUC Ecuatoriano en trámite” y las razones sociales no verificadas; las páginas usan la marca **Rapidy** a la espera de datos societarios validados.
+
+### Pendiente por decisión legal/producto (no resuelto solo con texto)
+
+- **Buzón institucional verificado:** `contracts/privacy-contacts.ts` apunta actualmente a `Joelariasreino431@gmail.com` (Gmail personal). Es inconsistente para un canal oficial de privacidad/baja; se debe definir un buzón institucional monitoreado, actualizar el contrato (fuera del perímetro de esta pasada) y verificar recepción/SLA.
+- **Entidad legal:** confirmar razón social, RUC, domicilio, representante legal y datos de contacto del responsable; publicarlos de forma unificada.
+- **Backend real de reclamos y arrepentimiento:** persistir en servidor con ticket verificable, estado, SLA, cola admin, aviso de privacidad y retención; mientras no exista, las páginas solo pueden ofrecer borradores locales.
+- **Cola y verificación de bajas:** el formulario público no verifica identidad y `account_deletion_requests` no tiene cola admin; falta definir verificación (OTP/sesión), ejecución, matriz de anonimización/borrado de `orders`, `chat_messages`, `otp_verifications` y `account_deletion_requests`, backups y confirmación al titular.
+- **Matriz de retención y purga:** aprobar plazos por categoría (pedidos, chat, OTP/IP, solicitudes de baja, logs) e implementar jobs de purga; hoy no hay purga automática.
+- **DPD:** designar e inscribir Delegado de Protección de Datos si corresponde y publicar sus datos; no afirmar un “Oficial de Protección de Datos” inexistente.
+- **Revisión legal LODC/LOPDP:** validar contra texto vigente las citas conservadas (LODC Arts. 4, 15, 45 —incluido el plazo de 15 días hábiles—, y LOPDP Arts. 13-17 y 19), versionado/fecha de entrada en vigor, aceptación con evidencia en registro/checkout y política de menores.
+- **Encargados y transferencias internacionales:** documentar proveedores (Neon, NeuroChat/WhatsApp, Firebase/FCM, mapas/geocoding, hosting), países, DPAs y garantías; añadir detalle al aviso de privacidad cuando esté validado.
+- **Seguridad y contacto de soporte:** aportar evidencia de controles técnicos antes de volver a afirmar estándares; verificar que `support_phone`/`support_email` configurados en admin sean canales monitoreados.
+
+---
+
 **Estado:** NO-GO legal para producción hasta cerrar los P0 de este informe.
 **Fecha:** 2026-11-13.
 **Alcance:** páginas legales, enlaces de entrada/footer/PWA, consentimiento, retención, PII en pedidos/chat, borrado de cuenta, cookies, encargados y transferencias internacionales.

@@ -258,12 +258,35 @@ _(se completa conforme llegan los reportes de los subagentes)_
 
 - **Frontend ↔ Backend alineados:** `contracts/orderStatus.ts` (cliente solo `cancelled` vía `customerCanCancel`), `order.getCommerceOrders` (`total`/`commerceCommission`, sin totales globales), proyecciones de `getById/getByCustomer/getByDriver` sin `idempotencyKey`/comisión a no-admin, y `Admin Orders` ahora expone avanzar estado, cancelar y asignar/reasignar repartidor usando `canTransition` + `admin.assignDriver`.
 - **Variables de entorno:** `.env.example` completado (S1) y `docs/production/ENVIRONMENT.md` actualizado con `METRICS_TOKEN`, `CRON_SECRET`, `TRUST_PROXY_HOPS`, `HOST`, `DB_*`, `GOOGLE_ROUTES_API_KEY`, `GEOAPIFY_API_KEY`, `RAPIDY_ALLOW_DESTRUCTIVE_SEED`, `RAPIDY_RESET_TEST_ADMIN`, E2E/PILOT/backup/wallet. `.env` local corregido (typo Nominatim + sin `NODE_ENV=production`).
-- **Vercel:** `vercel.json` alineado (rewrite `/api/vercel`, fallback SPA, headers, cron `/api/cron/maintenance`) y `api/vercel.ts` inicia recordatorios wallet best-effort; falta export single-pass en `server/lib/wallet-reminders.ts` (S3) para cron fiable.
-- **Buzón legal:** frontend unificado a `contracts/privacy-contacts.ts`, que sigue apuntando a un Gmail personal; sin buzón institucional verificado en repo → decisión de producto pendiente.
-- **Reclamos/arrepentimiento:** frontend ahora muestra constancia local rotulada como borrador (sin ticket oficial falso ni PII en localStorage); persistencia backend/cola/SLA pendiente.
-- **Docs de producción actualizados:** `ENVIRONMENT.md`, `DEPLOYMENT.md`, `DATABASE.md`, `PAYMENTS.md` + reporte QA `docs/audit/MEGA_QA_BASELINE_2026-12-21.md` y este documento vivo.
-- **CSP `script-src 'unsafe-inline'`:** se mantiene justificado por los 2 scripts inline de `index.html`/`dist` (S2/S5); plan de hashes/assets pendiente. `index.html` no contempla aún `/descargar-socios` (lo corrige `DynamicManifest` tras montar React).
-- **Pendientes de backlog (no bloquean build/tests):** backend real de reclamos/arrepentimiento, buzón institucional, export wallet-reminders para Vercel, `xlsx` sin fix npm, ~45 huérfanos en `src/`, 241 warnings `no-explicit-any` en `src`, `google-services.json`/signingConfig Android, migración Docker vs runbook, revisión legal.
+- **Vercel (resuelto 2026-12-22):** `vercel.json` alineado (rewrite `/api/vercel`, fallback SPA, headers, cron `/api/cron/maintenance`); `runWalletRemindersOnce()` exportado y el cron ejecuta limpieza de expedientes + recordatorios wallet en un pase único paginado (además del intervalo best-effort en `api/vercel.ts`, deduplicado en BD).
+- **Buzón legal (bloqueado por decisión):** frontend unificado a `contracts/privacy-contacts.ts`, que sigue apuntando a un Gmail personal; sin buzón institucional verificado en repo → decisión de producto/legal pendiente.
+- **Reclamos/arrepentimiento:** frontend muestra constancia local rotulada como borrador (sin ticket oficial falso ni PII en localStorage); persistencia backend/cola/SLA pendiente de definición legal/producto.
+- **Docs de producción actualizados:** `ENVIRONMENT.md`, `DEPLOYMENT.md`, `DATABASE.md`, `PAYMENTS.md`, `SECURITY.md`, `WALLET.md`, `LEGAL.md` + reporte QA `docs/audit/MEGA_QA_BASELINE_2026-12-21.md` y este documento vivo.
+- **CSP (resuelto 2026-12-22):** scripts inline de `index.html` movidos a `public/manifest-boot.js` y `public/register-sw.js`; `script-src` quedó en `'self'` en Hono y `vercel.json`; manifest-boot cubre `/socios`, `/descargar-socios`, admin, driver, commerce y login. `ui/chart.tsx` eliminado con los huérfanos.
+- **Pendientes que requieren decisión humana (no bloquean build/tests):** buzón institucional verificado, backend real de reclamos/arrepentimiento y cola/verificación de eliminación de cuenta, entidad legal/RUC/DPD, retención/purga y revisión legal LODC/LOPDP; `google-services.json` real y keystore Android para distribuir Play; smokes E2E contra staging/BD aislada.
+
+## Fase 2 — Cierre de backlog para producción (2026-12-22)
+
+- **Dependencias:** `xlsx` migrado a SheetJS oficial `0.20.3` (tarball CDN) → `npm audit --omit=dev` = **0 vulnerabilidades**; 35 dependencias Radix/scaffold sin uso eliminadas (`dependencies` 72 → 37).
+- **Código muerto:** 59 archivos huérfanos de `src/` eliminados (incluido `components/ui/chart.tsx` con `dangerouslySetInnerHTML`); verificado con grafo de imports desde `src/main.tsx`.
+- **CSP/manifest/PWA:** scripts inline fuera de `index.html`; `manifest-boot.js` + `register-sw.js`; `manifest-partners.json` con `theme_color #121212` e iconos `purpose: any`; `sw.js` cache v7 y catches explícitos.
+- **Wallet reminders/Vercel:** `runWalletRemindersOnce()` con paginación y resumen `{ enabled, debtorsChecked, pushSent, whatsappSent }`; integrado en `/api/cron/maintenance`; tests nuevos `server/lib/wallet-reminders.test.ts`.
+- **Robustez:** eliminados todos los `catch` vacíos o solo-comentario en `src/` y `server/` (ahora usan `reportNonFatal` en dev o retorno explícito); `eslint.config.js` sin `allowEmptyCatch`; helper `src/lib/errors.ts` + `src/lib/haptics.ts`; alerta sonora con mayor ganancia.
+- **Legal:** 8 páginas legales alineadas al sistema real (solo efectivo/transferencia, sin tarjetas/Rapidy Cash, LOPDP Arts. 13/14/15/16/17/19, baja como solicitud con plazo 15 días, reclamos como borrador local, sin promesas de “borrado irreversible”); `docs/production/LEGAL.md` actualizado con pendientes de decisión.
+- **Infra/scripts:** `scripts/set-admin-password.mjs` usa `dotenv` y no imprime email; `android/app/build.gradle` solo aplica `signingConfig` si existen keystore y `signing.properties`.
+- **Documentación:** `SECURITY.md` actualizado (CSP sin unsafe-inline, headers Vercel, cookies, xlsx); `WALLET.md` documenta cron single-pass Vercel; `ENVIRONMENT.md`/`DEPLOYMENT.md`/`DATABASE.md`/`PAYMENTS.md` actualizados.
+- **Tests nuevos Fase 2:** `server/boot.test.ts` (health + headers CSP + metrics auth + API 404 + cron auth, sin tocar BD), `server/lib/wallet-reminders.test.ts`, `src/audit/manifest-boot.test.ts`, `src/audit/app-contracts.test.ts` (140 procedimientos tRPC y todas las rutas/enlaces internos verificados), `src/audit/xlsx-export.test.ts`.
+- **Verificación Fase 2 (2026-12-22):**
+  - `npx tsc -b --pretty false` → **exit 0**
+  - `npx vitest run --reporter=dot` → **exit 0** · 44 test files passed, 1 skipped (45) · **184 tests passed, 3 skipped (187)**
+  - `npx eslint . --quiet` → **exit 0**, 0 errores (276 warnings no bloqueantes: 252 `no-explicit-any`, 17 `set-state-in-effect`, 6 `react-refresh`, 1 `unused-vars`)
+  - `npm run build` → **exit 0** (Vite + esbuild `dist/boot.js` 3.4MB; `dist/public/index.html` sin scripts inline; `manifest-boot.js` y `register-sw.js` copiados a `dist/public`)
+  - `npm audit --omit=dev` → **0 vulnerabilidades** (0 low/moderate/high/critical)
+  - `node --check` en los 35 `.mjs` de `scripts/` → 0 fallos
+  - `node scripts/db-migrate-check.mjs --skip-generate --json` → exit 0 (modo estático; no toca BD)
+  - `git diff --check` → exit 0
+- **Cobertura no ejecutada (bloqueada por entorno/decisiones):** smokes E2E/Playwright contra servidor+BD (la única `DATABASE_URL` disponible apunta a Neon remoto, no se usó para no escribir datos reales); 3 tests de integración requieren PostgreSQL loopback; Google Routes/OTP/WhatsApp/Firebase reales requieren credenciales; build Android no se ejecutó (requiere SDK/Gradle + `google-services.json` real y keystore).
+- **Pendientes que requieren decisión humana:** buzón institucional verificado en `contracts/privacy-contacts.ts`; backend de reclamos/arrepentimiento con SLA/cola; cola/verificación de eliminación de cuenta y matriz de retención; entidad legal/RUC/DPD; sustituir `google-services.json` placeholder y aportar keystore; ejecutar smokes en staging con `CRON_SECRET`/`METRICS_TOKEN`.
 
 ## Verificación final (2026-12-21 17:36)
 

@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 /**
  * @archivo src/pages/commerce/Profile.tsx
  * @modulo Comercio - Perfil, Horarios y Ubicación
@@ -98,7 +99,11 @@ export default function CommerceProfile() {
   const initMap = useCallback((lat: number, lng: number) => {
     if (!mapRef.current) return;
     if (mapInstanceRef.current) {
-      try { mapInstanceRef.current.remove(); } catch {}
+      try {
+        mapInstanceRef.current.remove();
+      } catch (error) {
+        if (import.meta.env.DEV) console.warn("No se pudo limpiar el mapa anterior", error);
+      }
       mapInstanceRef.current = null;
     }
     if ((mapRef.current as any)._leaflet_id) delete (mapRef.current as any)._leaflet_id;
@@ -141,7 +146,7 @@ export default function CommerceProfile() {
     if (mapInitTimerRef.current) clearTimeout(mapInitTimerRef.current);
     geocodeAbortRef.current?.abort();
     if (mapInstanceRef.current) {
-      try { mapInstanceRef.current.remove(); } catch { /* mapa ya removido */ }
+      try { mapInstanceRef.current.remove(); } catch (error) { reportNonFatal("remove map", error); }
       mapInstanceRef.current = null;
     }
   }, []);
@@ -271,12 +276,10 @@ export default function CommerceProfile() {
   const handleLogout = async () => {
     try {
       await trpcMutate("commerce.unregisterDeviceToken", {});
-    } catch { /* el logout debe continuar */ }
+    } catch (error) { reportNonFatal("commerce logout unregister push", error); }
     try {
       await trpcMutate("login.logout", { scope: "merchant" });
-    } catch {
-      // La cookie se limpia igual en el servidor cuando vuelva la conexión.
-    }
+    } catch (error) { reportNonFatal("merchant logout", error); }
     clearRoleUser("merchant");
     clearSession("merchant");
     dispatchLogout("merchant");

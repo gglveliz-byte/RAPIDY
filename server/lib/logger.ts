@@ -347,7 +347,7 @@ function writeLine(level: LogLevel, line: string): void {
   try {
     stream.write(`${line}\n`);
   } catch {
-    // Nunca dejar que un fallo de logging tumbe el request.
+    return;
   }
 }
 

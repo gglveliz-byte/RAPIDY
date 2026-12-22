@@ -33,6 +33,7 @@ import {
   AlertCircle,
   FileText
 } from "lucide-react";
+import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 
 interface DevolutionFormData {
   fullName: string;
@@ -198,7 +199,7 @@ export default function RegretButton() {
             <span>Marco Legal Ecuatoriano: Art. 45 LODC</span>
           </div>
           <p className="text-xs text-gray-600 leading-relaxed">
-            Conforme al <strong>Artículo 45 de la Ley Orgánica de Defensa del Consumidor (LODC)</strong> de la República del Ecuador, en las compras efectuadas mediante medios electrónicos, internet o similares, el consumidor goza del derecho a revocar o solicitar la devolución dentro del término legal antes de la consumación o ejecución del servicio.
+            Conforme al <strong>Artículo 45 de la Ley Orgánica de Defensa del Consumidor (LODC)</strong> de la República del Ecuador, en las compras efectuadas mediante medios electrónicos, internet o similares, el consumidor goza del derecho a revocar o solicitar la devolución dentro del plazo legal de <strong>15 días hábiles</strong> desde la recepción, cuando la naturaleza del bien lo permita.
           </p>
 
           {/* Excepción explícita en alimentos y perecibles */}
@@ -289,8 +290,9 @@ export default function RegretButton() {
             <p className="text-[11.5px] text-gray-500 mb-5 leading-relaxed">
               Este borrador solo existe en esta pantalla y no fue enviado a Rapidy ni a ninguna autoridad.
               Tampoco se guardó en el almacenamiento del dispositivo. Para presentar tu solicitud
-              formalmente, envía estos datos por un canal de atención de Rapidy o acude a la
-              Defensoría del Pueblo. Consulta nuestro{" "}
+              formalmente, envía estos datos por un canal de atención de Rapidy (Soporte en la app o{" "}
+              <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>)
+              o acude a la Defensoría del Pueblo. Consulta nuestro{" "}
               <Link to="/politica-de-privacidad" className="underline font-semibold">
                 aviso de privacidad
               </Link>.
@@ -317,7 +319,9 @@ export default function RegretButton() {
               <span>
                 Este formulario no envía tu solicitud a Rapidy ni a ninguna autoridad. Solo genera una
                 constancia local en esta pantalla; si recargas o cierras, se pierde. Para presentarla
-                formalmente, usa un canal de atención de Rapidy o acude a la{" "}
+                formalmente, usa Soporte en la app o escribe a{" "}
+                <a href={PRIVACY_MAILTO} className="underline font-semibold break-all">{APP_DELETION_EMAIL}</a>,
+                o acude a la{" "}
                 <Link to="/defensa-del-consumidor" className="underline font-semibold">
                   Defensoría del Pueblo
                 </Link>
@@ -379,7 +383,7 @@ export default function RegretButton() {
                     className="w-full h-11 px-3.5 bg-gray-50/50 border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 focus:bg-white focus:border-[#FF6A00] focus:ring-2 focus:ring-[#FF6A00]/20 outline-none transition-all"
                   />
                   <span className="text-[10.5px] text-gray-400 mt-1 block">
-                    Número de WhatsApp para coordinar mediación
+                    Número de contacto para dar seguimiento a tu solicitud
                   </span>
                 </div>
               </div>

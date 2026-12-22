@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router";
 import {
@@ -165,9 +166,7 @@ export default function DriverOrder() {
     if (!validOrderId || !driverId || markCommercePickupMutation.isPending) return;
     try {
       await markCommercePickupMutation.mutateAsync({ driverId, orderId, commerceId });
-    } catch {
-      // El onError de la mutación ya muestra el mensaje y permite reintentar.
-    }
+    } catch (error) { reportNonFatal("driver mark commerce pickup", error); }
   };
 
   const handleNextStep = async () => {

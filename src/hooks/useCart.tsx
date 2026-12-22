@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 
 export interface CartItem {
@@ -59,7 +60,7 @@ function readStoredCart(): CartItem[] {
   } catch {
     try {
       localStorage.removeItem(CART_KEY);
-    } catch { /* sin acción */ }
+    } catch (error) { reportNonFatal("cart localStorage", error); }
     return [];
   }
 }
@@ -67,8 +68,8 @@ function readStoredCart(): CartItem[] {
 function persistCart(items: CartItem[]) {
   try {
     localStorage.setItem(CART_KEY, JSON.stringify({ items, ts: Date.now() }));
-  } catch {
-    // Sin almacenamiento (modo privado/cuota): el carrito sigue en memoria.
+  } catch (error) {
+    reportNonFatal("persist cart", error);
   }
 }
 
@@ -128,7 +129,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems([]);
     try {
       localStorage.removeItem(CART_KEY);
-    } catch { /* sin acción */ }
+    } catch (error) { reportNonFatal("cart localStorage", error); }
   }, []);
 
   // Sincronización entre pestañas y limpieza al cerrar sesión.
@@ -145,7 +146,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setItems([]);
       try {
         localStorage.removeItem(CART_KEY);
-      } catch { /* sin acción */ }
+      } catch (error) { reportNonFatal("cart localStorage", error); }
     };
     window.addEventListener("storage", onStorage);
     window.addEventListener("rapidy:logout", onLogout);

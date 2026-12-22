@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -152,8 +153,8 @@ export default function DriverHome() {
     try {
       await acceptOrderMutation.mutateAsync({ orderId });
       navigate(`/driver/order/${orderId}`);
-    } catch {
-      // El toast lo muestra la mutación.
+    } catch (error) {
+      reportNonFatal("driver order action", error);
     }
   };
 
@@ -163,8 +164,8 @@ export default function DriverHome() {
     try {
       await updateStatusMutation.mutateAsync({ id: driverId, status: next });
       toast.success(next === "online" ? "Estás en línea." : "Estás desconectado.");
-    } catch {
-      // El toast lo muestra la mutación.
+    } catch (error) {
+      reportNonFatal("driver order action", error);
     }
   };
 

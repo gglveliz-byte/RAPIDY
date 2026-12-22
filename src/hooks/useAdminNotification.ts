@@ -1,3 +1,4 @@
+import { vibrateDevice } from "@/lib/haptics";
 import { playOrderAlert } from "@/lib/orderAlert";
 /**
  * @archivo src/hooks/useAdminNotification.ts
@@ -35,11 +36,7 @@ export function useAdminNotification() {
       playOrderAlert();
 
       // 2. Vibración háptica en dispositivos móviles
-      try {
-        if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-          navigator.vibrate([200, 100, 200]);
-        }
-      } catch {}
+      vibrateDevice([200, 100, 200]);
 
       // 3. Toast visible interactivo con botón de acción directa
       const formattedTotal = Number(payload.total || 0).toFixed(2);

@@ -1,5 +1,7 @@
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
+import { reportNonFatal, settleNonFatal } from "@/lib/errors";
+
 let audio: AudioContext | undefined;
 
 // Browsers allow sound only after a user gesture. Reuse the unlocked context
@@ -9,8 +11,12 @@ function unlockOrderAudio() {
     const Audio = window.AudioContext ?? (window as AudioWindow).webkitAudioContext;
     if (!Audio) return;
     audio ??= new Audio();
-    if (audio.state === "suspended") void audio.resume().catch(() => {});
-  } catch { /* A visual notification still works. */ }
+    if (audio.state === "suspended") {
+      void audio.resume().catch((error) => reportNonFatal("order alert audio resume", error));
+    }
+  } catch (error) {
+    reportNonFatal("order alert audio unlock", error);
+  }
 }
 
 export function disposeOrderAlert() {
@@ -19,7 +25,7 @@ export function disposeOrderAlert() {
     window.removeEventListener("keydown", unlockOrderAudio);
   }
   if (audio) {
-    void audio.close().catch(() => undefined);
+    void settleNonFatal(audio.close(), "order alert audio close");
     audio = undefined;
   }
 }
@@ -37,7 +43,7 @@ export function playOrderAlert() {
     if (!audio || audio.state !== "running") return;
     const start = audio.currentTime;
     const bus = audio.createGain();
-    bus.gain.value = 0.4;
+    bus.gain.value = 0.8;
     bus.connect(audio.destination);
     const tones = [740, 988, 740, 988];
     tones.forEach((frequency, index) => {
@@ -58,5 +64,7 @@ export function playOrderAlert() {
       oscillator.start(time);
       oscillator.stop(stop);
     });
-  } catch { /* A visual notification still works. */ }
+  } catch (error) {
+    reportNonFatal("order alert playback", error);
+  }
 }

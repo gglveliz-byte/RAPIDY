@@ -5,8 +5,8 @@
  *   Política de Privacidad oficial de Rapidy exclusiva para la República del Ecuador.
  *   Cumple con la Ley Orgánica de Protección de Datos Personales (LOPDP, Registro Oficial
  *   Suplemento 459 del 26 de mayo de 2021), las directrices de la Superintendencia de
- *   Protección de Datos Personales del Ecuador y los estándares obligatorios de Google Play
- *   Data Safety (cifrado TLS 1.3, retención fiscal SRI y eliminación directa de cuenta).
+ *   Protección de Datos Personales del Ecuador y los estándares de Google Play Data Safety
+ *   (medidas técnicas básicas, retención legal y solicitud de eliminación de cuenta).
  *
  * @resumen_contenido
  *   - Componente `PrivacyPolicy`: Vista pública con diseño Dark Velvet `#0E0E12` y acentos
@@ -14,8 +14,8 @@
  *   - Principios rectores del Art. 10 de la LOPDP (Juridicidad, lealtad, transparencia,
  *     minimización y pertinencia).
  *   - Tratamiento de datos de geolocalización (GPS) en tiempo real con cero rastreo en segundo plano.
- *   - Derechos ARCO+ (Arts. 21 a 26 LOPDP: Acceso, Rectificación, Eliminación, Oposición, Portabilidad).
- *   - Enlace directo al flujo de borrado irreversible en `/eliminar-cuenta`.
+ *   - Derechos (Arts. 13, 14, 15, 16, 17 y 19 LOPDP: Acceso, Rectificación, Eliminación, Oposición, Portabilidad y Suspensión).
+ *   - Enlace directo al flujo de solicitud de eliminación de cuenta en `/eliminar-cuenta`.
  *   - Canal de atención para solicitudes de privacidad.
  *
  * @dependencias_externas
@@ -51,34 +51,34 @@ export default function PrivacyPolicy() {
 
   const arcoRights = [
     {
-      id: "art-21",
-      name: "Acceso (Art. 21 LOPDP)",
+      id: "art-13",
+      name: "Acceso (Art. 13 LOPDP)",
       desc: "Derecho a conocer de manera gratuita qué datos personales tuyos poseemos, su origen y el tratamiento aplicado."
     },
     {
-      id: "art-22",
-      name: "Rectificación y Actualización (Art. 22 LOPDP)",
+      id: "art-14",
+      name: "Rectificación y Actualización (Art. 14 LOPDP)",
       desc: "Derecho a corregir o completar en cualquier momento información inexacta, desactualizada o incompleta."
     },
     {
-      id: "art-23",
-      name: "Eliminación / Supresión (Art. 23 LOPDP)",
-      desc: "Derecho a exigir la supresión definitiva de tu cuenta y datos cuando hayan dejado de ser necesarios para el servicio."
+      id: "art-15",
+      name: "Eliminación / Supresión (Art. 15 LOPDP)",
+      desc: "Derecho a solicitar la eliminación de tu cuenta y datos cuando hayan dejado de ser necesarios o cuando corresponda, sin perjuicio de los registros que deban conservarse por obligación legal o de seguridad."
     },
     {
-      id: "art-24",
-      name: "Oposición (Art. 24 LOPDP)",
+      id: "art-16",
+      name: "Oposición (Art. 16 LOPDP)",
       desc: "Derecho a oponerte a tratamientos específicos de tus datos, como comunicaciones comerciales no deseadas."
     },
     {
-      id: "art-25",
-      name: "Portabilidad (Art. 25 LOPDP)",
-      desc: "Derecho a recibir tus datos en un formato interoperable, estructurado y legible por medios automatizados."
+      id: "art-17",
+      name: "Portabilidad (Art. 17 LOPDP)",
+      desc: "Derecho a recibir tus datos en un formato interoperable, estructurado y legible por medios automatizados cuando corresponda."
     },
     {
-      id: "art-26",
-      name: "Suspensión del Tratamiento (Art. 26 LOPDP)",
-      desc: "Derecho a pausar temporalmente el uso de tus datos mientras se tramita una rectificación o impugnación legal."
+      id: "art-19",
+      name: "Suspensión del Tratamiento (Art. 19 LOPDP)",
+      desc: "Derecho a solicitar la suspensión del tratamiento de tus datos en los casos previstos por la LOPDP."
     }
   ];
 
@@ -115,7 +115,7 @@ export default function PrivacyPolicy() {
             Política de Privacidad
           </h1>
           <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-            Protección de Datos Personales de Rapidy Delivery Ecuador S.A.S. • Vigente desde Noviembre 2026
+            Protección de Datos Personales • Rapidy Ecuador • Actualizado: 22 de diciembre de 2026
           </p>
         </div>
       </header>
@@ -198,7 +198,7 @@ export default function PrivacyPolicy() {
                 <span>Identificación y Contacto Operativo</span>
               </div>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                Nombre, apellido, número telefónico móvil y correo electrónico para crear tu perfil seguro, validar tu sesión mediante OTP y coordinar la entrega con el repartidor.
+                Nombre, apellido y número telefónico móvil para crear tu perfil, validar tu sesión mediante OTP y coordinar la entrega con el repartidor. En postulaciones de comercios o repartidores también se recibe correo electrónico y datos del negocio o vehículo.
               </p>
             </div>
 
@@ -219,20 +219,32 @@ export default function PrivacyPolicy() {
               <ul className="text-xs text-zinc-600 mt-1.5 space-y-1 list-disc list-inside">
                 <li>Calcular distancias, tarifas de envío justas y tiempos de entrega estimados.</li>
                 <li>Trazar la ruta de despacho hacia tu puerta en el mapa en vivo.</li>
+                <li>En repartidores, mostrar su ubicación mientras están conectados o tienen un pedido activo para asignación y seguimiento.</li>
                 <li>
-                  <strong className="text-zinc-800">Cero rastreo oculto:</strong> Rapidy nunca recopila tu ubicación en segundo plano sin tu consentimiento ni la utiliza para publicidad de terceros.
+                  <strong className="text-zinc-800">Cero rastreo oculto:</strong> Rapidy no recopila tu ubicación en segundo plano sin tu consentimiento ni la utiliza para publicidad de terceros.
                 </li>
               </ul>
             </div>
 
-            {/* Facturación SRI */}
+            {/* Pedidos, entregas y pagos */}
             <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-100">
               <div className="flex items-center gap-2 text-xs font-bold text-zinc-900 mb-1">
                 <Building2 className="w-3.5 h-3.5 text-[#FF6A00]" />
-                <span>Datos Tributarios y Facturación (SRI Ecuador)</span>
+                <span>Pedidos, Entregas y Pagos</span>
               </div>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                Número de Cédula o RUC y dirección fiscal cuando solicitas comprobantes con validez tributaria ante el Servicio de Rentas Internas del Ecuador.
+                Dirección de entrega, teléfono de contacto, detalle e importes del pedido, estado del pedido y, si pagas por transferencia, la imagen del comprobante bancario que adjuntas para validación manual por administración. No se procesan tarjetas de crédito o débito ni se almacenan datos completos de tarjetas.
+              </p>
+            </div>
+
+            {/* Chat, soporte y seguridad */}
+            <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-100">
+              <div className="flex items-center gap-2 text-xs font-bold text-zinc-900 mb-1">
+                <Mail className="w-3.5 h-3.5 text-[#FF6A00]" />
+                <span>Chat, Soporte y Seguridad</span>
+              </div>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Mensajes de chat asociados a un pedido (remitente, contenido y estado de lectura), solicitudes de soporte, registros de verificación OTP (teléfono, IP y fechas) y token de notificaciones push del dispositivo. Se usan para coordinar la entrega, autenticarte, atender solicitudes y enviar avisos operativos.
               </p>
             </div>
           </div>
@@ -262,20 +274,23 @@ export default function PrivacyPolicy() {
               </div>
             </div>
           </div>
+          <p className="text-xs text-zinc-600 leading-relaxed mt-2.5">
+            Para operar el servicio nos apoyamos en proveedores tecnológicos de alojamiento y base de datos, mensajería para códigos OTP por WhatsApp, notificaciones push y mapas/geocodificación. Estos proveedores tratan datos solo para prestar esos servicios y no para publicidad de terceros.
+          </p>
         </section>
 
-        {/* Derechos ARCO+ (Arts. 21 a 26 LOPDP) */}
+        {/* Derechos (Arts. 13-17 y 19 LOPDP) */}
         <section className="bg-white rounded-2xl p-4 border border-zinc-200/80 shadow-xs">
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-black text-zinc-900">
-              3. Tus Derechos ARCO+ en Ecuador
+              3. Tus Derechos sobre tus Datos Personales
             </h2>
             <span className="text-[10px] font-bold text-[#FF6A00] bg-[#FF6A00]/10 px-2 py-0.5 rounded-full">
-              Arts. 21-26 LOPDP
+              Arts. 13-17 y 19 LOPDP
             </span>
           </div>
           <p className="text-xs text-zinc-600 leading-relaxed mb-3">
-            Como titular ecuatoriano, puedes ejercer cualquiera de los siguientes derechos de forma libre y gratuita comunicándote a nuestros canales oficiales:
+            Como titular ecuatoriano, puedes ejercer cualquiera de los siguientes derechos de forma libre y gratuita comunicándote a nuestro canal de privacidad. Las solicitudes se atienden en el plazo legal de hasta 15 días conforme a la LOPDP.
           </p>
 
           <div className="space-y-2">
@@ -298,7 +313,7 @@ export default function PrivacyPolicy() {
 
         <section id="postulantes" className="mb-6 space-y-3 rounded-2xl border bg-white p-5 text-sm text-zinc-700">
           <h2 className="text-lg font-bold text-zinc-900">Solicitudes de negocios y repartidores</h2>
-          <p>Rapidy Delivery Ecuador S.A.S. usa el nombre, contacto, zona y datos del negocio o vehículo para evaluar tu solicitud y, si la aprueba, habilitar tu acceso. El equipo administrador revisa las solicitudes. Sin los datos necesarios no podremos completar esa revisión.</p>
+          <p>Rapidy usa el nombre, contacto, zona y datos del negocio o vehículo para evaluar tu solicitud y, si la aprueba, habilitar tu acceso. El equipo administrador revisa las solicitudes. Sin los datos necesarios no podremos completar esa revisión.</p>
           <p>Admin puede ver la foto del local o de la licencia solicitada. No se publica ni se copia al perfil de la cuenta. La foto se elimina del expediente activo al cerrar la revisión; el resto del expediente se conserva 30 días después del cierre. Los datos necesarios para operar una cuenta aprobada se conservan por separado.</p>
           <p>Si eliges sugerir una dirección con tu ubicación, se consultan las coordenadas del local con el servicio de mapas. También puedes indicar la dirección manualmente y pegar un punto de Google Maps. La foto no se envía al servicio de mapas.</p>
           <p>Para consultar tus datos, corregirlos o retirar la solicitud sin cuenta, escribe con tu folio a <a href={PARTNER_WITHDRAWAL_MAILTO} className="font-semibold underline">{APP_DELETION_EMAIL}</a>. No adjuntes contraseñas ni códigos. Admin verificará el contacto de la solicitud antes de procesar un retiro.</p>
@@ -312,12 +327,13 @@ export default function PrivacyPolicy() {
                 ¿Deseas dar de baja tu cuenta?
               </h3>
               <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-red-100 text-red-700">
-                Art. 23 LOPDP
+                Art. 15 LOPDP
               </span>
             </div>
             <p className="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">
               Solicita la eliminación desde el formulario o por correo en{" "}
               <a className="break-all font-semibold underline" href={APP_DELETION_MAILTO}>{APP_DELETION_EMAIL}</a>.
+              El formulario registra una solicitud con folio; el flujo con sesión autenticada anonimiza tu perfil/contacto y desactiva tu cuenta, conservando registros transaccionales, fiscales o de seguridad cuando corresponda.
             </p>
           </div>
 
@@ -341,7 +357,7 @@ export default function PrivacyPolicy() {
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#FF6A00]" />
                 <span className="text-xs font-bold text-zinc-900">
-                  4. Seguridad Técnica y Cifrado (TLS 1.3 / AES-256)
+                  4. Seguridad Técnica y Tratamiento de Pagos
                 </span>
               </div>
               {openSection === 1 ? (
@@ -353,12 +369,12 @@ export default function PrivacyPolicy() {
             {openSection === 1 && (
               <div className="px-4 pb-4 pt-1 text-xs text-zinc-600 space-y-2 border-t border-zinc-100 bg-zinc-50/50 leading-relaxed">
                 <p>
-                  Rapidy implementa protocolos criptográficos de grado bancario para salvaguardar tu información:
+                  Rapidy aplica medidas técnicas y organizativas para proteger tu información, entre ellas:
                 </p>
                 <ul className="list-disc list-inside space-y-1 text-zinc-600">
-                  <li><strong>Datos en Tránsito:</strong> Canales cifrados de extremo a extremo mediante TLS 1.3 y HTTPS con certificados HSTS.</li>
-                  <li><strong>Datos en Reposo:</strong> Cifrado de bases de datos mediante el estándar AES-256 en servidores certificados ISO 27001.</li>
-                  <li><strong>Tarjetas y Pagos:</strong> Tokenización integral compatible con PCI-DSS; Rapidy nunca almacena números completos de tarjetas de crédito o débito.</li>
+                  <li><strong>Datos en Tránsito:</strong> conexión HTTPS con cabeceras de seguridad (HSTS) entre la aplicación y el servidor.</li>
+                  <li><strong>Sesiones y Acceso:</strong> cookies de sesión HttpOnly, control de acceso por rol y hash de códigos OTP.</li>
+                  <li><strong>Pagos:</strong> solo se aceptan efectivo y transferencia bancaria con comprobante validado manualmente por administración. No se procesan tarjetas de crédito o débito, no existe pasarela de pagos ni billetera virtual, y no se almacenan datos completos de tarjetas.</li>
                 </ul>
               </div>
             )}
@@ -373,7 +389,7 @@ export default function PrivacyPolicy() {
               <div className="flex items-center gap-2">
                 <Server className="w-4 h-4 text-[#FF6A00]" />
                 <span className="text-xs font-bold text-zinc-900">
-                  5. Plazos de Conservación y Retención Fiscal SRI
+                  5. Plazos de Conservación y Retención Legal
                 </span>
               </div>
               {openSection === 2 ? (
@@ -385,10 +401,13 @@ export default function PrivacyPolicy() {
             {openSection === 2 && (
               <div className="px-4 pb-4 pt-1 text-xs text-zinc-600 space-y-2 border-t border-zinc-100 bg-zinc-50/50 leading-relaxed">
                 <p>
-                  Conservamos tus datos personales únicamente mientras mantengas tu cuenta activa en la plataforma.
+                  Conservamos tus datos personales mientras tu cuenta esté activa y mientras sean necesarios para prestar el servicio, atender solicitudes o cumplir obligaciones legales.
                 </p>
                 <p>
-                  <strong>Excepción de Retención Fiscal:</strong> De acuerdo con el Código Tributario del Ecuador y las disposiciones del <strong>Servicio de Rentas Internas (SRI)</strong>, la información de transacciones facturadas debe conservarse durante el plazo legal obligatorio (hasta 7 años) para auditorías fiscales, tras lo cual se anonimiza o destruye de forma segura.
+                  <strong>Retención fiscal y transaccional:</strong> de acuerdo con el Código Tributario del Ecuador y las disposiciones del <strong>Servicio de Rentas Internas (SRI)</strong>, los registros de pedidos, pagos y documentación fiscal aplicable pueden conservarse hasta 7 años cuando corresponda.
+                </p>
+                <p>
+                  <strong>Otros registros:</strong> los mensajes de chat, comprobantes de transferencia y registros de seguridad (como OTP) pueden conservarse cuando sea necesario para resolver disputas, prevenir fraudes o cumplir obligaciones legales. Las solicitudes de baja se conservan para gestionarlas y acreditar su atención. Puedes solicitar la eliminación de datos que no estén sujetos a esas obligaciones a través del canal de privacidad.
                 </p>
               </div>
             )}
@@ -403,7 +422,7 @@ export default function PrivacyPolicy() {
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#FF6A00]" />
                 <span className="text-xs font-bold text-zinc-900">
-                  6. Contacto Oficial de Privacidad y Reclamos
+                  6. Canal Oficial de Privacidad y Reclamos
                 </span>
               </div>
               {openSection === 3 ? (
@@ -415,19 +434,19 @@ export default function PrivacyPolicy() {
             {openSection === 3 && (
               <div className="px-4 pb-4 pt-1 text-xs text-zinc-600 space-y-2 border-t border-zinc-100 bg-zinc-50/50 leading-relaxed">
                 <p>
-                  Para ejercer tus derechos ARCO+, plantear dudas o solicitar aclaraciones sobre el tratamiento de tus datos personales, comunícate con nuestro Oficial de Protección de Datos:
+                  Para ejercer tus derechos (Arts. 13, 14, 15, 16, 17 y 19 LOPDP), plantear dudas o solicitar aclaraciones sobre el tratamiento de tus datos personales, comunícate con nuestro canal de privacidad:
                 </p>
                 <div className="p-2.5 bg-white rounded-lg border border-zinc-200">
-                  <p className="text-zinc-900 font-bold">Oficial de Protección de Datos Personales</p>
-                  <p className="text-zinc-600">Rapidy Delivery Ecuador S.A.S.</p>
+                  <p className="text-zinc-900 font-bold">Atención de Privacidad • Rapidy</p>
+                  <p className="text-zinc-600">Plataforma de intermediación tecnológica en Ecuador</p>
                   <a
                     href={PRIVACY_MAILTO}
-                    className="inline-flex items-center gap-1 text-[#FF6A00] font-semibold hover:underline mt-1"
+                    className="inline-flex items-center gap-1 text-[#FF6A00] font-semibold hover:underline mt-1 break-all"
                   >
                     {APP_DELETION_EMAIL}
                   </a>
                   <p className="text-[11px] text-zinc-500 mt-1">
-                    Tiempo máximo de respuesta legal: 48 a 72 horas hábiles conforme a la LOPDP.
+                    Plazo legal de respuesta: hasta 15 días conforme a la LOPDP.
                   </p>
                 </div>
                 <p className="text-[11px] text-zinc-500">
@@ -446,7 +465,7 @@ export default function PrivacyPolicy() {
             <span>Tus datos y privacidad protegidos por la Ley del Ecuador</span>
           </div>
           <p className="text-[11px] text-zinc-400 mt-2">
-            © 2026 Rapidy Ecuador S.A.S. • Todos los derechos reservados.
+            © 2026 Rapidy • Plataforma de intermediación tecnológica en Ecuador.
           </p>
         </footer>
       </main>

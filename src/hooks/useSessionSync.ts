@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useEffect, useCallback } from "react"
 
 export type AppRole = "customer" | "admin" | "merchant" | "driver"
@@ -49,8 +50,8 @@ export function setSession(role: AppRole, userId?: number) {
       SESSION_KEY,
       JSON.stringify({ role, ts: Date.now(), userId } satisfies SessionInfo),
     )
-  } catch {
-    /* localStorage no disponible */
+  } catch (error) {
+    reportNonFatal("session sync storage", error);
   }
 }
 
@@ -68,8 +69,8 @@ export function clearSession(role?: AppRole) {
     if (!current || current.role === role) {
       localStorage.removeItem(SESSION_KEY)
     }
-  } catch {
-    /* localStorage no disponible */
+  } catch (error) {
+    reportNonFatal("session sync storage", error);
   }
 }
 
@@ -84,16 +85,16 @@ export function getRoleUser<T = Record<string, unknown>>(role: AppRole): T | nul
 export function setRoleUser(role: AppRole, user: unknown) {
   try {
     localStorage.setItem(ROLE_STORAGE_KEYS[role], JSON.stringify(user))
-  } catch {
-    /* localStorage no disponible */
+  } catch (error) {
+    reportNonFatal("session sync storage", error);
   }
 }
 
 export function clearRoleUser(role: AppRole) {
   try {
     localStorage.removeItem(ROLE_STORAGE_KEYS[role])
-  } catch {
-    /* localStorage no disponible */
+  } catch (error) {
+    reportNonFatal("session sync storage", error);
   }
 }
 

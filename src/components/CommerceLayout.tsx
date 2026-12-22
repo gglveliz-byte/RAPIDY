@@ -1,4 +1,6 @@
+import { reportNonFatal } from "@/lib/errors";
 import { playOrderAlert } from "@/lib/orderAlert";
+import { vibrateDevice } from "@/lib/haptics";
 /**
  * @archivo src/components/CommerceLayout.tsx
  * @modulo 03-commerce-panel (Layout Maestro del Panel de Negocio)
@@ -67,11 +69,7 @@ export default function CommerceLayout({ children }: { children: ReactNode }) {
   const notifyCommerceNewOrder = useCallback((data?: any) => {
     playOrderAlert();
 
-    try {
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-        navigator.vibrate([200, 100, 200]);
-      }
-    } catch {}
+    vibrateDevice([200, 100, 200]);
 
     const orderId = data?.orderId;
     toast.success(
@@ -99,12 +97,10 @@ export default function CommerceLayout({ children }: { children: ReactNode }) {
   const handleLogout = async () => {
     try {
       await trpcMutate("commerce.unregisterDeviceToken", {});
-    } catch { /* el logout debe continuar */ }
+    } catch (error) { reportNonFatal("commerce unregister push", error); }
     try {
       await trpcMutate("login.logout", { scope: "merchant" });
-    } catch {
-      // Si falla la red, igual limpiamos la UI local y salimos del panel.
-    }
+    } catch (error) { reportNonFatal("merchant logout", error); }
     clearRoleUser("merchant");
     clearSession("merchant");
     dispatchLogout("merchant");

@@ -2,20 +2,20 @@
  * @archivo src/pages/legal/RefundPolicy.tsx
  * @modulo Legal & Cumplimiento Regulatorio - Rapidy Ecuador
  * @proposito
- *   Presenta la Política Oficial de Cancelaciones y Reembolsos de Rapidy para la
- *   República del Ecuador, bajo el marco de la Ley Orgánica de Defensa del Consumidor
- *   (LODC) Art. 46 (Devolución de lo pagado), regulando tiempos de cancelación sin costo,
- *   cobertura de incidencias logísticas y restitución de fondos en Dólares ($ USD).
+ *   Presenta la Política de Cancelaciones y Reembolsos de Rapidy para la
+ *   República del Ecuador, conforme a la Ley Orgánica de Defensa del Consumidor
+ *   (LODC) y a los medios reales disponibles: efectivo y transferencia bancaria con
+ *   validación manual, sin reembolsos automáticos, tarjetas ni billeteras.
  *
  * @resumen_contenido
  *   - Cabecera oficial Dark Velvet (#0E0E12) con badge tricolor ecuatoriano y border-white/10.
  *   - Pestañas interactivas: "Cancelación", "Incidencias", "Reintegros" y "Marco Legal".
  *   - Cancelación sin costo antes de preparación gastronómica o empaque en comercio.
- *   - Protocolo ante faltantes, derrames, empaque dañado y retraso logístico injustificado.
- *   - Canales y plazos de restitución en instituciones financieras autorizadas por la
- *     Superintendencia de Bancos del Ecuador (Pichincha, Guayaquil, Pacífico, Produbanco, Cooperativas).
- *   - Moneda exclusiva de curso legal: Dólares de los Estados Unidos de América ($ USD).
- *   - Acceso directo al Libro de Reclamaciones digital de Rapidy Ecuador.
+ *   - Protocolo manual ante faltantes, derrames, empaque dañado y retraso logístico.
+ *   - Reintegros coordinados manualmente con soporte en Dólares ($ USD), sin pasarelas
+ *     ni plazos bancarios automáticos.
+ *   - Moneda exclusiva: Dólares de los Estados Unidos de América ($ USD).
+ *   - Acceso a la guía de Defensa del Consumidor y su borrador local de reclamo.
  *
  * @dependencias_internas
  *   - Ninguna (Página legal modular autocontenida).
@@ -42,6 +42,7 @@ import {
   FileText,
   BadgeCheck,
 } from "lucide-react";
+import { APP_DELETION_EMAIL, PRIVACY_MAILTO } from "@contracts/privacy-contacts";
 
 export default function RefundPolicy() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export default function RefundPolicy() {
 
           <div className="flex items-center gap-1.5 bg-[#FF6A00]/20 border border-[#FF6A00]/30 text-[#FF6A00] px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider">
             <span>🇪🇨</span>
-            <span>Ecuador • LODC Art. 46</span>
+            <span>Ecuador • LODC</span>
           </div>
         </div>
 
@@ -81,7 +82,7 @@ export default function RefundPolicy() {
           Cancelaciones y Reembolsos
         </h1>
         <p className="text-zinc-400 text-xs mt-0.5">
-          Política oficial de satisfacción, devoluciones y restitución de fondos
+          Gestión de cancelaciones, incidencias y reembolsos manuales en USD
         </p>
       </header>
 
@@ -138,12 +139,13 @@ export default function RefundPolicy() {
             <div className="bg-white rounded-3xl p-5 border border-zinc-200/80 border-l-4 border-l-[#FF6A00] shadow-xs">
               <div className="flex items-center gap-2 text-xs font-black text-zinc-900 mb-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#FF6A00] shrink-0" />
-                <span>Cancelación Sin Costo (100% Reembolso en $ USD)</span>
+                <span>Cancelación Antes de Preparación (Reembolso Manual en $ USD)</span>
               </div>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                Puedes cancelar tu orden sin cargo alguno siempre que el pedido se encuentre en estado{" "}
+                Puedes solicitar la cancelación sin cargo siempre que el pedido se encuentre en estado{" "}
                 <strong className="text-zinc-900">"Pendiente"</strong> o antes de que el comercio comience su preparación
-                o empaque físico. En tal caso, la retención es liberada de inmediato o se reversa la totalidad del importe pagado.
+                o empaque físico. Si pagaste por transferencia, el reintegro del monto abonado se coordina
+                manualmente con soporte; no existe reembolso automático.
               </p>
             </div>
 
@@ -155,8 +157,9 @@ export default function RefundPolicy() {
               </div>
               <p className="text-xs text-zinc-600 leading-relaxed">
                 Una vez que el establecimiento gastronómico inicia la cocción y preparación de alimentos a medida,
-                no aplica la cancelación unilateral sin costo conforme a las excepciones legales para bienes perecederos
-                de consumo inmediato, protegiendo los insumos ya elaborados por el comercio.
+                por lo general no aplica la cancelación unilateral sin costo, conforme a las excepciones legales para
+                bienes perecederos de consumo inmediato. Esto no limita tu derecho a reportar incidencias de calidad,
+                higiene o entrega en mal estado, que se revisan caso por caso con soporte.
               </p>
             </div>
 
@@ -168,8 +171,9 @@ export default function RefundPolicy() {
               </div>
               <p className="text-xs text-zinc-600 leading-relaxed">
                 Si el local asociado carece de disponibilidad, agotó el stock de un platillo o no puede procesar el pedido
-                por causas operativas, la orden se anula automáticamente y se reintegra el{" "}
-                <strong className="text-zinc-900">100% del dinero abonado en $ USD</strong> de manera inmediata.
+                por causas operativas, la orden puede cancelarse. Si ya habías pagado por transferencia, soporte coordina
+                manualmente el reintegro del <strong className="text-zinc-900">100% del monto abonado en $ USD</strong>;
+                este reintegro no es automático ni inmediato.
               </p>
             </div>
           </div>
@@ -188,28 +192,32 @@ export default function RefundPolicy() {
                   <div className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-zinc-900 block mb-0.5">Producto o ítem faltante:</strong>
-                    Reembolso proporcional exacto del valor del artículo omitido en $ USD más los impuestos proporcionales.
+                    Repórtalo por Soporte con el detalle del pedido. Si se confirma el faltante, se coordina manualmente
+                    el reembolso proporcional del valor del artículo omitido en $ USD.
                   </div>
                 </li>
                 <li className="p-3 bg-zinc-50 rounded-2xl border border-zinc-100 flex items-start gap-2.5">
                   <div className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-zinc-900 block mb-0.5">Empaque dañado o producto derramado:</strong>
-                    Restitución del monto total o reposición inmediata tras enviar fotografía del empaque o precinto vulnerado.
+                    Envía fotografías del empaque o producto por Soporte. El caso se revisa y, según corresponda, se
+                    coordina manualmente la reposición o el reintegro del monto.
                   </div>
                 </li>
                 <li className="p-3 bg-zinc-50 rounded-2xl border border-zinc-100 flex items-start gap-2.5">
                   <div className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-zinc-900 block mb-0.5">Pedido incorrecto o cambiado:</strong>
-                    Envío prioritario sin costo adicional de la orden correcta o restitución íntegra de los fondos a tu cuenta.
+                    Soporte revisa el caso con el comercio y coordina, cuando sea posible, la reposición de la orden
+                    correcta o el reintegro manual del monto abonado.
                   </div>
                 </li>
                 <li className="p-3 bg-zinc-50 rounded-2xl border border-zinc-100 flex items-start gap-2.5">
                   <div className="w-1.5 h-1.5 rounded-full bg-[#FF6A00] mt-1.5 shrink-0" />
                   <div>
                     <strong className="text-zinc-900 block mb-0.5">Retraso injustificado en logística:</strong>
-                    Si el repartidor incurre en una demora desproporcionada que altere la calidad e inocuidad del alimento, podrás rechazar la entrega y obtener la devolución completa.
+                    Reporta la demora por Soporte. La procedencia de un rechazo de entrega o de un reintegro se evalúa
+                    caso por caso según el estado del pedido y la calidad del producto.
                   </div>
                 </li>
               </ul>
@@ -219,11 +227,12 @@ export default function RefundPolicy() {
             <div className="bg-amber-50/80 rounded-2xl border border-amber-200/90 p-4 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-black text-amber-950 mb-1">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Plazo oficial para reportar incidencias</span>
+                <span>Plazo recomendado para reportar incidencias</span>
               </div>
               <p className="text-xs text-amber-900/90 leading-relaxed">
-                Por razones sanitarias y de trazabilidad con el restaurante, los reportes sobre alimentos preparados deben ingresarse dentro de las{" "}
-                <strong>2 horas posteriores a la recepción</strong>. Para productos no perecederos, dispones de hasta 24 horas hábiles.
+                Por razones sanitarias y de trazabilidad con el comercio, se recomienda reportar incidencias sobre alimentos preparados dentro de las{" "}
+                <strong>2 horas posteriores a la recepción</strong>. Para productos no perecederos, se recomienda hacerlo dentro de las 24 horas.
+                Estos plazos internos buscan facilitar la revisión y <strong>no extinguen los derechos legales del consumidor</strong>.
               </p>
             </div>
           </div>
@@ -235,43 +244,37 @@ export default function RefundPolicy() {
             <div className="bg-white rounded-3xl p-5 border border-zinc-200/80 shadow-xs">
               <h3 className="text-xs font-black text-zinc-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                 <Landmark className="w-4 h-4 text-[#FF6A00]" />
-                Acreditación Bancaria en Ecuador ($ USD)
+                Gestión Manual de Reintegros en Ecuador ($ USD)
               </h3>
               <p className="text-xs text-zinc-600 mb-3 leading-relaxed">
-                Los reintegros aprobados se efectúan en Dólares de los Estados Unidos de América a través de entidades autorizadas y supervisadas por la Superintendencia de Bancos del Ecuador y la SEPS:
+                Rapidy no es una entidad financiera ni ejecuta transferencias automáticas. Solo se aceptan pagos en
+                efectivo y transferencia bancaria con comprobante validado manualmente. Los reintegros aprobados se
+                coordinan caso por caso con soporte, en Dólares de los Estados Unidos de América ($ USD):
               </p>
 
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between p-3 bg-zinc-50 rounded-2xl border border-zinc-100">
                   <div>
-                    <span className="font-bold text-zinc-900 block">Cancelación antes de captura</span>
-                    <span className="text-[11px] text-zinc-500">Liberación de retención bancaria</span>
+                    <span className="font-bold text-zinc-900 block">Pago en efectivo</span>
+                    <span className="text-[11px] text-zinc-500">Devolución coordinada con soporte</span>
                   </div>
-                  <span className="font-black text-[#FF6A00] text-xs">Inmediato</span>
+                  <span className="font-bold text-zinc-800 text-xs">Sin plazo automático</span>
                 </div>
 
                 <div className="flex items-center justify-between p-3 bg-zinc-50 rounded-2xl border border-zinc-100">
                   <div>
-                    <span className="font-bold text-zinc-900 block">Transferencia Directa (SPI / BCE)</span>
-                    <span className="text-[11px] text-zinc-500">Banco Pichincha, Guayaquil, Pacífico, Produbanco, Coops</span>
+                    <span className="font-bold text-zinc-900 block">Pago por transferencia bancaria</span>
+                    <span className="text-[11px] text-zinc-500">Reintegro manual con los datos del titular</span>
                   </div>
-                  <span className="font-bold text-zinc-800 text-xs">24 a 72 hs hábiles</span>
+                  <span className="font-bold text-zinc-800 text-xs">Depende de coordinación y banco</span>
                 </div>
 
-                <div className="flex items-center justify-between p-3 bg-zinc-50 rounded-2xl border border-zinc-100">
-                  <div>
-                    <span className="font-bold text-zinc-900 block">Tarjetas de Débito / Crédito</span>
-                    <span className="text-[11px] text-zinc-500">Procesamiento vía pasarela ecuatoriana</span>
-                  </div>
-                  <span className="font-bold text-zinc-800 text-xs">3 a 5 días hábiles</span>
-                </div>
-
-                <div className="flex items-center justify-between p-3 bg-zinc-50 rounded-2xl border border-zinc-100">
-                  <div>
-                    <span className="font-bold text-zinc-900 block">Billetera Rapidy Cash</span>
-                    <span className="text-[11px] text-zinc-500">Saldo reutilizable o transferible</span>
-                  </div>
-                  <span className="font-black text-[#FF6A00] text-xs">Instantáneo</span>
+                <div className="p-3 bg-amber-50/80 rounded-2xl border border-amber-200/90 text-[11px] text-amber-900 leading-relaxed">
+                  <strong className="block mb-0.5">No disponibles:</strong>
+                  No existen reembolsos automáticos, pagos con tarjeta de crédito o débito, billetera "Rapidy Cash"
+                  ni integración automática con SPI/BCE. Para solicitar un reintegro, usa Soporte dentro de la app o
+                  escribe al correo de atención{" "}
+                  <a href={PRIVACY_MAILTO} className="font-semibold underline break-all">{APP_DELETION_EMAIL}</a>.
                 </div>
               </div>
             </div>
@@ -284,7 +287,8 @@ export default function RefundPolicy() {
               <div className="text-xs space-y-1">
                 <span className="font-black text-white block">Moneda de Curso Legal: Dólares ($ USD)</span>
                 <p className="text-zinc-400 leading-relaxed">
-                  Todos los cobros y restituciones se procesan exclusivamente en Dólares ($ USD). Las cuentas receptoras deben pertenecer al titular de la cuenta o estar debidamente autorizadas ante el sistema financiero nacional.
+                  Todos los cobros y restituciones se expresan y gestionan en Dólares ($ USD). Las cuentas receptoras de
+                  un reintegro por transferencia deben pertenecer al titular del pedido o estar debidamente autorizadas.
                 </p>
               </div>
             </div>
@@ -300,27 +304,37 @@ export default function RefundPolicy() {
                 <span>Ley Orgánica de Defensa del Consumidor (LODC)</span>
               </div>
               <p className="text-xs text-zinc-700 font-semibold mb-2">
-                Artículo 46: Devolución de lo Pagado
+                Derechos del consumidor y devolución en compras electrónicas
               </p>
-              <blockquote className="text-xs text-zinc-600 bg-zinc-50 p-3 rounded-2xl border-l-2 border-[#FF6A00] italic leading-relaxed">
-                "En caso de que el proveedor no proporcione el bien o servicio contratado, o cuando las condiciones pactadas no fueren satisfechas, el consumidor tendrá derecho a la restitución inmediata y total del valor pagado en dinero en efectivo o acreditación según el medio utilizado."
-              </blockquote>
-              <p className="text-xs text-zinc-600 mt-2.5 leading-relaxed">
-                Rapidy garantiza el cumplimiento estricto del Artículo 46 y demás disposiciones de la normativa de consumo ecuatoriana, asegurando la transparencia en cada orden emitida en el territorio nacional.
-              </p>
+              <div className="text-xs text-zinc-600 bg-zinc-50 p-3 rounded-2xl border-l-2 border-[#FF6A00] leading-relaxed space-y-2">
+                <p>
+                  La <strong>LODC</strong> reconoce los derechos del consumidor a recibir información veraz y clara
+                  (Art. 4 y Art. 15) y, en compras efectuadas por medios electrónicos, el derecho a solicitar la
+                  devolución o desistimiento en los plazos y condiciones que establece el <strong>Art. 45</strong>,
+                  cuando la naturaleza del bien lo permita.
+                </p>
+                <p>
+                  Cuando una orden no cumpla las condiciones pactadas o presente una incidencia, el consumidor puede
+                  reportarla por los canales de soporte. Rapidy revisa el caso con el comercio y coordina la solución
+                  que corresponda, incluyendo la reposición o el reintegro manual del valor pagado.
+                </p>
+              </div>
             </div>
 
             <div className="bg-white rounded-2xl p-5 border border-zinc-200/80 shadow-xs">
               <h3 className="text-xs font-black text-zinc-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                 <Landmark className="w-4 h-4 text-[#FF6A00]" />
-                Supervisión Regulatoria Nacional
+                Alcance del Servicio y Facturación
               </h3>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                Las operaciones de intermediación tecnológica y los flujos financieros de pago y reintegro cumplen con los estándares de la <strong>Superintendencia de Bancos del Ecuador</strong>, el <strong>Banco Central del Ecuador (BCE)</strong> y el <strong>Servicio de Rentas Internas (SRI)</strong> para la debida facturación electrónica.
+                Rapidy es una plataforma tecnológica de intermediación; no es una entidad financiera ni procesa pagos
+                automáticos. Los pagos se realizan en efectivo o por transferencia bancaria con validación manual y los
+                reintegros son gestionados por soporte. La emisión de comprobantes o facturas por la venta corresponde
+                al comercio cuando aplique; la aplicación no genera facturación electrónica.
               </p>
             </div>
 
-            {/* Enlace al Libro de Reclamaciones */}
+            {/* Enlace a Defensa del Consumidor */}
             <button
               onClick={() => navigate("/defensa-del-consumidor")}
               className="w-full bg-white border border-zinc-200/80 hover:border-[#FF6A00]/50 rounded-2xl p-4 flex items-center justify-between text-left shadow-xs hover:shadow-md transition-all cursor-pointer group"
@@ -331,7 +345,7 @@ export default function RefundPolicy() {
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-black tracking-wider text-[#FF6A00] block">
-                    Libro Digital de Reclamaciones
+                    Guía y borrador local (no oficial)
                   </span>
                   <span className="text-xs font-bold text-zinc-900">
                     Defensa del Consumidor Ecuador
@@ -350,7 +364,7 @@ export default function RefundPolicy() {
             <span>Garantía de Satisfacción LODC • Rapidy Ecuador</span>
           </div>
           <p className="text-[11px] text-zinc-400 mt-1">
-            Supervisado por la normativa de comercio electrónico y protección al consumidor de la República del Ecuador.
+            Conforme a la normativa de comercio electrónico y protección al consumidor de la República del Ecuador.
           </p>
         </div>
       </main>

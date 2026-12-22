@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { trpc, queryClient } from "@/providers/trpc";
 import { trpcMutate, useDriverSession } from "@/hooks/useDeliveryData";
 import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
+import { settleNonFatal } from "@/lib/errors";
 import DriverLayout from "@/components/DriverLayout";
 import { DriverSessionMissing } from "@/components/DriverSessionMissing";
 
@@ -100,7 +101,7 @@ export default function DriverProfile() {
         toast.error(message);
         return;
       }
-      await trpcMutate("login.logout", { scope: "driver" }).catch(() => {});
+      await settleNonFatal(trpcMutate("login.logout", { scope: "driver" }), "driver logout fallback");
     }
     clearRoleUser("driver");
     clearSession("driver");

@@ -1,9 +1,9 @@
 /**
  * @file DeleteAccount.tsx
- * @description Portal público de Eliminación de Cuenta y Supresión de Datos Personales (Rapidy Ecuador 🇪🇨).
- * Cumple con la Ley Orgánica de Protección de Datos Personales (LOPDP Arts. 15 y 16), las políticas de
- * seguridad de Google Play Store (Google Play Data Deletion Policy), y la conservación tributaria de 7 años
- * establecida por el Servicio de Rentas Internas (SRI).
+ * @description Portal público de Eliminación de Cuenta y Datos Personales (Rapidy Ecuador 🇪🇨).
+ * Registra una solicitud con folio conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP
+ * Art. 15), las directivas de Google Play (Data Deletion Policy) y la conservación legal de registros
+ * fiscales/transaccionales. El flujo autenticado anonimiza el perfil y desactiva la cuenta.
  * Sistema de Diseño: Dark Velvet (#0E0E12), fondo #F7F7FA, acentos Flame Orange (#FF6A00) y botones rose-600.
  */
 
@@ -99,11 +99,12 @@ export default function DeleteAccount() {
         }`,
         requestedAt: result?.requestedAt ?? new Date().toISOString(),
         status: "pendiente",
-        legalBasis: "LOPDP Ecuador (Arts. 15 y 16) & Google Play Data Deletion Policy",
+        legalBasis: "LOPDP Ecuador (Art. 15) & Google Play Data Deletion Policy",
       };
       setTicketResult(newRecord);
-    } catch (err: any) {
-      setError(err?.message || "No pudimos registrar la solicitud. Inténtalo de nuevo.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "";
+      setError(message || "No pudimos registrar la solicitud. Inténtalo de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -161,22 +162,23 @@ export default function DeleteAccount() {
               <AlertTriangle className="w-5 h-5 text-amber-600" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-gray-950">Aviso Legal de Supresión Definitiva</h2>
+              <h2 className="text-sm font-bold text-gray-950">Aviso Legal sobre Eliminación de Cuenta y Datos</h2>
               <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                Conforme al <strong>Art. 15 de la LOPDP</strong> y las normativas de{" "}
-                <strong>Google Play Store</strong>, puedes tramitar el borrado irreversible de tu cuenta
-                y datos personales en Rapidy.
+                Conforme al <strong>Art. 15 de la LOPDP</strong> y a las directivas de{" "}
+                <strong>Google Play</strong>, puedes solicitar la eliminación de tu cuenta y datos personales.
+                Este formulario registra una <strong>solicitud con folio</strong>; no borra tus datos automáticamente.
+                Las solicitudes se atienden en el plazo legal de hasta <strong>15 días</strong>.
               </p>
             </div>
           </div>
           <div className="mt-3 pt-3 border-t border-gray-100 grid grid-cols-2 gap-2 text-[11px]">
             <div className="bg-surface p-2.5 rounded-2xl border border-gray-200/60">
               <span className="font-bold text-gray-900 block mb-0.5">⏱️ Tiempo de Respuesta</span>
-              <span className="text-gray-600">La solicitud se revisa tras confirmar la identidad.</span>
+              <span className="text-gray-600">Plazo legal de hasta 15 días para atender la solicitud.</span>
             </div>
             <div className="bg-surface p-2.5 rounded-2xl border border-gray-200/60">
-              <span className="font-bold text-gray-900 block mb-0.5">🔒 Salvedad SRI</span>
-              <span className="text-gray-600">Facturación fiscal por 7 años.</span>
+              <span className="font-bold text-gray-900 block mb-0.5">🔒 Salvedad Legal</span>
+              <span className="text-gray-600">Registros fiscales y transaccionales por 7 años cuando aplique.</span>
             </div>
           </div>
         </section>
@@ -190,15 +192,15 @@ export default function DeleteAccount() {
             <span className="inline-block bg-rose-100 text-rose-800 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full mb-2">
               Solicitud Registrada
             </span>
-            <h2 className="text-lg font-bold text-gray-950">Trámite de Baja en Proceso</h2>
+            <h2 className="text-lg font-bold text-gray-950">Solicitud de Baja Registrada</h2>
             <p className="text-xs text-gray-600 max-w-md mx-auto mt-1 leading-relaxed">
-              Registramos la petición para <strong>{ticketResult.phone}</strong>. Guarda el folio: el registro no elimina tus datos automáticamente.
+              Registramos la solicitud para <strong>{ticketResult.phone}</strong>. Guarda el folio: el registro no elimina tus datos automáticamente y se atenderá en el plazo legal de hasta 15 días.
             </p>
 
             {/* Código de Ticket */}
             <div className="mt-4 p-3.5 bg-ink rounded-2xl text-left border border-white/10">
               <div className="flex items-center justify-between text-[11px] text-white/60 mb-1">
-                <span>Código de Trámite Oficial (Ecuador)</span>
+                <span>Folio de solicitud (Ecuador)</span>
                 <span className="text-brand font-mono font-semibold">Pendiente de revisión</span>
               </div>
               <div className="flex items-center justify-between">
@@ -243,7 +245,7 @@ export default function DeleteAccount() {
               </div>
               <div className="flex justify-between text-gray-700">
                 <span className="text-gray-500">Fundamento:</span>
-                <span className="font-semibold text-gray-900">LOPDP Ecuador & SRI</span>
+                <span className="font-semibold text-gray-900">LOPDP Art. 15 y retención legal</span>
               </div>
             </div>
 
@@ -374,9 +376,12 @@ export default function DeleteAccount() {
                     className="mt-0.5 h-4 w-4 rounded border-gray-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
                   />
                   <span className="text-[11px] text-gray-800 leading-relaxed">
-                    <strong>Confirmación Expresa e Irreversible:</strong> Declaro ser titular de la cuenta
-                    y solicito la supresión definitiva de mi perfil, credenciales, domicilios e historial
-                    en Rapidy Ecuador conforme al Art. 15 de la LOPDP, entendiendo que esta acción es irreversible.
+                    <strong>Solicitud de Eliminación (Art. 15 LOPDP):</strong> Declaro ser titular de la cuenta
+                    o estar autorizado para solicitarla, y pido la eliminación de mi cuenta y datos personales.
+                    Entiendo que esta solicitud se registra con un folio y se atiende en el plazo legal de hasta
+                    15 días; que el flujo con sesión autenticada anonimiza datos de perfil/contacto y desactiva la
+                    cuenta; y que ciertos registros (pedidos, chat, comprobantes o fiscales) pueden conservarse
+                    por obligación legal o de seguridad.
                   </span>
                 </label>
               </div>
@@ -393,7 +398,7 @@ export default function DeleteAccount() {
                 className="w-full h-12 bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold rounded-2xl text-xs shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 <Trash2 className="w-4 h-4" />
-                {loading ? "Generando ticket legal..." : "Solicitar Eliminación Definitiva de Cuenta"}
+                {loading ? "Registrando solicitud..." : "Solicitar Eliminación de Cuenta"}
               </button>
             </form>
           </section>
@@ -417,15 +422,15 @@ export default function DeleteAccount() {
             >
               <span className="text-xs font-semibold text-gray-800 flex items-center gap-2">
                 <Layers className="w-3.5 h-3.5 text-brand" />
-                ¿Qué datos se eliminan de inmediato?
+                ¿Qué hace el flujo de eliminación de cuenta?
               </span>
               {showFaq === "deleted" ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
             </button>
             {showFaq === "deleted" && (
               <div className="p-3 bg-white text-xs text-gray-600 leading-relaxed border-t border-gray-100 space-y-1">
-                <p>• <strong>Perfil y Acceso:</strong> Nombre, celular (+593), credenciales cifradas y token de sesión.</p>
-                <p>• <strong>Ubicación:</strong> Coordenadas GPS guardadas, referencias de entrega y pines en mapa de Ecuador.</p>
-                <p>• <strong>Actividad:</strong> Historial de pedidos en app, favoritos y registros de chat con soporte.</p>
+                <p>• <strong>Formulario público:</strong> registra una solicitud con folio para revisión y contacto; no elimina datos de inmediato.</p>
+                <p>• <strong>Baja con sesión autenticada:</strong> anonimiza nombre, teléfono y dirección del perfil, elimina el token de notificaciones y revoca las sesiones; la cuenta queda desactivada.</p>
+                <p>• <strong>Otros registros:</strong> pedidos, chat, comprobantes de pago y registros de seguridad pueden conservarse cuando exista obligación legal, resolución de disputas o necesidad de seguridad.</p>
               </div>
             )}
           </div>
@@ -446,13 +451,15 @@ export default function DeleteAccount() {
             {showFaq === "sri" && (
               <div className="p-3 bg-white text-xs text-gray-600 leading-relaxed border-t border-gray-100">
                 <p>
-                  Conforme al <strong>Código Tributario del Ecuador</strong> y resoluciones del{" "}
-                  <strong>Servicio de Rentas Internas (SRI)</strong>, las facturas electrónicas y
-                  comprobantes de retención deben conservarse durante <strong>7 años</strong>.
+                  Conforme al <strong>Código Tributario del Ecuador</strong> y las disposiciones del{" "}
+                  <strong>Servicio de Rentas Internas (SRI)</strong>, la documentación fiscal y los
+                  comprobantes de venta deben conservarse hasta <strong>7 años</strong>. Los registros
+                  transaccionales vinculados pueden conservarse para cumplir obligaciones legales,
+                  contables o de defensa en disputas.
                 </p>
                 <p className="mt-1.5 text-gray-500 bg-gray-50 p-2 rounded-xl text-[11px]">
-                  * Estos registros se mantienen en estado bloqueado y disociado, sin uso operativo,
-                  exclusivos para auditoría tributaria oficial.
+                  * Cuando corresponda, estos registros se conservan con acceso restringido y para fines
+                  de cumplimiento legal, sin uso comercial.
                 </p>
               </div>
             )}
@@ -467,12 +474,16 @@ export default function DeleteAccount() {
             >
               <span className="text-xs font-semibold text-gray-800 flex items-center gap-2">
                 <Clock className="w-3.5 h-3.5 text-brand" />
-                Plazos de Tramitación y Revocatoria (LOPDP)
+                Plazos de Tramitación y Consulta (LOPDP)
               </span>
               {showFaq === "sla" ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
             </button>
             {showFaq === "sla" && (
-              <div className="p-3 bg-white text-xs text-gray-600 leading-relaxed border-t border-gray-100">
+              <div className="p-3 bg-white text-xs text-gray-600 leading-relaxed border-t border-gray-100 space-y-1.5">
+                <p>
+                  El plazo legal para responder solicitudes de derechos sobre datos personales es de hasta{" "}
+                  <strong>15 días</strong> conforme a la LOPDP.
+                </p>
                 <p>
                   Para consultar o retirar una solicitud de eliminación, escribe a{" "}
                   <a href={APP_DELETION_MAILTO} className="break-all text-brand font-semibold underline">

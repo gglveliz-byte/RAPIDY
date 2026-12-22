@@ -21,7 +21,7 @@ Hono (API, HTML y estáticos en el servidor Node de producción).
 
 ```
 default-src 'self';
-script-src 'self' 'unsafe-inline';
+script-src 'self';
 style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
 img-src 'self' data: blob:
   https://tile.openstreetmap.org https://*.tile.openstreetmap.org
@@ -37,10 +37,12 @@ object-src 'none'; frame-src 'none'; frame-ancestors 'none';
 base-uri 'self'; form-action 'self';
 ```
 
-- `'unsafe-inline'` en `script-src` es necesario porque `index.html` tiene el
-  script inline que elige el manifest y el registro del service worker. Para
-  retirarlo hacen falta hashes/nonces y editar `index.html` (archivo no asignado
-  a este frente).
+- **Actualización 2026-12-22:** los dos scripts inline de `index.html` se
+  movieron a archivos externos `public/manifest-boot.js` y
+  `public/register-sw.js`; por eso `script-src` ya no necesita `'unsafe-inline'`
+  y queda solo `script-src 'self'` (tanto en `server/boot.ts` como en
+  `vercel.json`). `style-src` mantiene `'unsafe-inline'` por los estilos
+  dinámicos de React/Tailwind.
 - OSM: las teselas se piden a `*.tile.openstreetmap.org` y se muestran como
   imagen; Nominatim solo en `connect-src`. No se abre `https:` completo.
 - `img-src` es una allowlist. Si un comercio pega una URL de imagen de un host
@@ -140,18 +142,19 @@ Cookies: `quickgo_token`/`refresh_token` (cliente),
 No consulta la base de datos, no expone versión, uptime, entorno ni secretos.
 Es liveness, no readiness: no usarlo para decidir si la DB está lista.
 
-## 8. Pendientes en archivos no asignados
+## 8. Puntos resueltos en la auditoría 2026-12-21/22
 
-- `vercel.json`: los estáticos de Vercel no pasan por Hono, así que las
-  cabeceras de seguridad no llegan al HTML/CDN. Añadir un bloque `headers` con
-  HSTS (solo tras validar HTTPS), CSP, XFO, nosniff y Referrer-Policy, o servir
-  todo tras el edge que las inyecte.
-- `index.html`: scripts inline impiden quitar `'unsafe-inline'` de `script-src`
-  (requiere hashes/nonces).
-- `server/admin-auth.ts`, `server/driver-auth.ts`, `server/merchant-auth.ts`:
-  homologar cookies de borrado con `getSessionCookieOptions`.
-- `.env.example`: documentar `APP_ORIGIN`, `TRUSTED_ORIGINS` y
-  `MAX_BODY_BYTES` cuando se definan en el despliegue.
+- `vercel.json`: añadido bloque `headers` con HSTS, CSP, XFO, nosniff y
+  Referrer-Policy; rewrite `/api/vercel` corregido y cron de mantenimiento.
+- `index.html`: scripts inline movidos a `public/manifest-boot.js` y
+  `public/register-sw.js`; `script-src` quedó en `'self'` sin `'unsafe-inline'`.
+- Cookies de borrado homologadas con `serializeSessionCookie` en los cuatro
+  módulos de auth (`server/lib/cookies.ts`).
+- `.env.example` y `docs/production/ENVIRONMENT.md` ampliados con
+  `APP_ORIGIN`, `TRUSTED_ORIGINS`, `MAX_BODY_BYTES`, `METRICS_TOKEN`,
+  `CRON_SECRET`, `TRUST_PROXY_HOPS`, DB pool, Google Routes, wallet y scripts.
+- `xlsx` migrado a la versión oficial SheetJS 0.20.3 (sin vulnerabilidades de
+  producción conocidas; `npm audit --omit=dev` = 0).
 
 ## 9. Checklist antes de exponer el dominio
 

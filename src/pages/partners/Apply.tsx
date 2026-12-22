@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { APP_DELETION_EMAIL, PARTNER_WITHDRAWAL_MAILTO } from "@contracts/privacy-contacts";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -90,7 +91,7 @@ export default function Apply() {
       try {
         const suggestion = await getAddressFromCoords(latitude, longitude);
         if (suggestion) setAddress(current => current.trim() ? current : suggestion);
-      } catch { /* Keep the pin and ask for the address manually. */ }
+      } catch (error) { reportNonFatal("partner reverse geocode", error); }
     } catch { setMapNotice("No se pudo obtener tu ubicación. Escribe la dirección o pega el punto."); }
     finally { setLocating(false); }
   }

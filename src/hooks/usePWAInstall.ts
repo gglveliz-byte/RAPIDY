@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Capacitor } from "@capacitor/core";
 
@@ -85,16 +86,16 @@ function readStorage(key: string): string | null {
 function writeStorage(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
-  } catch {
-    // Safari privado / almacenamiento bloqueado: seguimos en memoria.
+  } catch (error) {
+    reportNonFatal("pwa install storage write", error);
   }
 }
 
 function removeStorage(key: string) {
   try {
     window.localStorage.removeItem(key);
-  } catch {
-    // Noop.
+  } catch (error) {
+    reportNonFatal("pwa install storage remove", error);
   }
 }
 

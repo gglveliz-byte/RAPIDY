@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { trpc } from "@/providers/trpc";
@@ -28,7 +29,7 @@ function createReconnectingEventSource(
     if (eventSource) {
       try {
         eventSource.close();
-      } catch { /* sin acción */ }
+      } catch (error) { reportNonFatal("close event source", error); }
       eventSource = null;
     }
   };
@@ -90,9 +91,7 @@ function createReconnectingEventSource(
           return;
         }
         reconnectAttempts = 0;
-      } catch {
-        // Ignore ping messages that aren't JSON
-      }
+      } catch (error) { reportNonFatal("order SSE non-JSON event", error); }
     };
 
     eventSource.onerror = () => {

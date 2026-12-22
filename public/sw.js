@@ -15,7 +15,7 @@
  */
 
 const CACHE_ROOT = 'rapidy-';
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = `${CACHE_ROOT}static-${CACHE_VERSION}`;
 const MAX_CACHE_ENTRIES = 120;
 
@@ -82,9 +82,9 @@ async function cacheFirst(request) {
   if (isCacheableResponse(response)) {
     try {
       await cache.put(request, response.clone());
-      trimCache(cache).catch(() => {});
-    } catch {
-      // Si falla la escritura de caché, la respuesta de red sigue siendo válida.
+      trimCache(cache).catch((error) => console.warn('[SW] No se pudo recortar la caché', error));
+    } catch (error) {
+      console.warn('[SW] No se pudo guardar en caché; la respuesta de red sigue siendo válida', error);
     }
   }
   return response;
@@ -97,9 +97,9 @@ async function networkFirst(request) {
     if (isCacheableResponse(response)) {
       try {
         await cache.put(request, response.clone());
-        trimCache(cache).catch(() => {});
-      } catch {
-        // Si falla la escritura de caché, la respuesta de red sigue siendo válida.
+        trimCache(cache).catch((error) => console.warn('[SW] No se pudo recortar la caché', error));
+      } catch (error) {
+        console.warn('[SW] No se pudo guardar en caché; la respuesta de red sigue siendo válida', error);
       }
     }
     return response;

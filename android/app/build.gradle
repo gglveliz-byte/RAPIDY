@@ -24,7 +24,7 @@ android {
     }
     signingConfigs {
         release {
-            if (file('rapidy-release.jks').exists()) {
+            if (file('rapidy-release.jks').exists() && signingPropertiesFile.exists()) {
                 storeFile file('rapidy-release.jks')
                 storePassword signingProperties.getProperty('storePassword')
                 keyAlias signingProperties.getProperty('keyAlias')
@@ -34,7 +34,9 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (file('rapidy-release.jks').exists() && signingPropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

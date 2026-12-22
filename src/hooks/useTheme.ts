@@ -1,3 +1,4 @@
+import { reportNonFatal } from "@/lib/errors";
 /**
  * @archivo src/hooks/useTheme.ts
  * @modulo 00-ui-kernel (Gestión de Tema Claro / Oscuro)
@@ -23,8 +24,8 @@ function readInitialTheme(): boolean {
   try {
     const stored = localStorage.getItem(THEME_KEY);
     if (stored) return stored === "dark";
-  } catch {
-    // Almacenamiento bloqueado (Safari privado, iframe o WebView): usar DOM/memoria.
+  } catch (error) {
+    reportNonFatal("theme storage read", error);
   }
   return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 }
@@ -37,8 +38,8 @@ function applyTheme(isDark: boolean) {
   }
   try {
     localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
-  } catch {
-    // Fallback en memoria: currentTheme mantiene la preferencia durante la sesión.
+  } catch (error) {
+    reportNonFatal("theme storage write", error);
   }
   listeners.forEach((listener) => listener());
 }

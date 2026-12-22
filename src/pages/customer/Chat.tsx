@@ -16,6 +16,7 @@ import { useChatMessages, useSendChatMessage, trpcMutate } from "@/hooks/useDeli
 import { useOrderEvents } from "@/hooks/useOrderEvents";
 import { trpc } from "@/providers/trpc";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { reportNonFatal } from "@/lib/errors";
 
 const quickMessages = [
   "Hola, ¿cuánto falta?",
@@ -107,7 +108,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
     try {
       if (text) localStorage.setItem(draftKey, text);
       else localStorage.removeItem(draftKey);
-    } catch { /* almacenamiento no disponible */ }
+    } catch (error) { reportNonFatal("chat draft storage", error); }
   }, [text, draftKey]);
 
   // Scroll al último mensaje solo si el usuario está cerca del final.
@@ -125,7 +126,7 @@ function CustomerOrderChat({ chatOrderId, customer }: { chatOrderId: number; cus
   // Acuse de lectura cuando llegan mensajes nuevos.
   useEffect(() => {
     if (!chatOrderId || messages.length === 0) return;
-    trpcMutate("chat.markAsRead", { orderId: chatOrderId, as: "customer" }).catch(() => {});
+    void trpcMutate("chat.markAsRead", { orderId: chatOrderId, as: "customer" }).catch((error) => reportNonFatal("customer chat markAsRead", error));
   }, [chatOrderId, messages.length]);
 
   const handleSend = async (rawMessage: string) => {
