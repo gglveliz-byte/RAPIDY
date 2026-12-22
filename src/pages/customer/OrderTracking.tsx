@@ -1,4 +1,4 @@
-import { point } from "@contracts/driverRoute";
+import { isOffRoute, nextStop, point } from "@contracts/driverRoute";
 /**
  * @archivo src/pages/customer/OrderTracking.tsx
  * @modulo 02-customer-orders (Rastreo de Pedidos y Mapa en Tiempo Real)
@@ -164,19 +164,27 @@ export default function OrderTracking() {
   const progress =
     currentStepIndex >= 0 ? ((currentStepIndex + 1) / statusSteps.length) * 100 : 0;
 
-  const estimatedMinutes = (() => {
-    if (!currentDriverPos || !deliveryCoords) return null;
-    const R = 6371;
-    const dLat = ((deliveryCoords.lat - currentDriverPos.lat) * Math.PI) / 180;
-    const dLng = ((deliveryCoords.lng - currentDriverPos.lng) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos((currentDriverPos.lat * Math.PI) / 180) *
-        Math.cos((deliveryCoords.lat * Math.PI) / 180) *
-        Math.sin(dLng / 2) ** 2;
-    const distanceKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return Math.max(1, Math.round(distanceKm * 3));
-  })();
+  const stop = order ? nextStop(order, order.items, order.commerces) : null;
+  const routeQuery = trpc.order.trackingRoadRoute.useQuery({ id: orderId }, {
+    enabled: validId && !!order?.driverId && !!stop?.point && !!currentDriverPos && !isTerminalStatus(order?.status),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const previousLeg = useRef("");
+  const leg = order?.driverId && stop?.point ? `${orderId}:${order.driverId}:${stop.id}:${stop.point.join(",")}` : "";
+  const { refetch: refetchRoadRoute } = routeQuery;
+  useEffect(() => {
+    if (previousLeg.current && leg && previousLeg.current !== leg) void refetchRoadRoute();
+    previousLeg.current = leg;
+  }, [leg, refetchRoadRoute]);
+  const calculatedRoute = routeQuery.data;
+  const roadPath = calculatedRoute && !routeQuery.isError && currentDriverPos &&
+    calculatedRoute.driverId === order?.driverId && calculatedRoute.stopId === stop?.id &&
+    calculatedRoute.destination[0] === stop.point?.[0] && calculatedRoute.destination[1] === stop.point?.[1] &&
+    !isTerminalStatus(order?.status) &&
+    !isOffRoute([currentDriverPos.lat, currentDriverPos.lng], calculatedRoute.path)
+    ? calculatedRoute.path : null;
 
   if (loading) {
     return (
@@ -282,7 +290,10 @@ export default function OrderTracking() {
         geoLoading={geoLoading}
         followDriver={followDriver}
         onToggleFollowDriver={() => setFollowDriver(!followDriver)}
-        estimatedMinutes={estimatedMinutes}
+        estimatedMinutes={null}
+        roadPath={roadPath}
+        showRouteStatus={!!stop && !!currentDriverPos}
+        routeLoading={routeQuery.isFetching}
         isDelivered={isDelivered}
         isCancelled={isCancelled}
       />

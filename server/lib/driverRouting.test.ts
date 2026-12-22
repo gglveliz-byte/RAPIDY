@@ -49,3 +49,14 @@ it("separa la caché por origen y falla cerrado con respuestas no JSON", async (
   vi.stubGlobal("fetch", vi.fn(async () => new Response("not json", { status: 200 })));
   expect(await driverRoadRoute(4, 1, stop, [-2, -78])).toBeNull();
 });
+
+it("limita recálculos del seguimiento cuando el conductor se mueve, sin compartir entre paradas", async () => {
+  vi.stubEnv("GEOAPIFY_API_KEY", "test");
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 429 }));
+  vi.stubGlobal("fetch", fetch);
+  const first = driverRoadRoute(500, 1, stop, [-2, -78], true);
+  expect(driverRoadRoute(500, 1, stop, [-2.1, -78.1], true)).toBe(first);
+  expect(driverRoadRoute(500, 1, { ...stop, id: "customer" }, [-2.1, -78.1], true)).not.toBe(first);
+  expect(await first).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

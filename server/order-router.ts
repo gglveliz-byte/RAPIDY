@@ -1,3 +1,5 @@
+import { nextStop, point } from "@contracts/driverRoute";
+import { driverRoadRoute } from "./lib/driverRouting";
 import { awardDeliveryCampaignBonus } from "./lib/delivery-campaigns";
 import { accrueDeliveryWallet, assertWalletCanAccept } from "./lib/driver-wallet";
 import { parseServiceZones, ZONE_PREFIX } from "./lib/service-zones";
@@ -708,6 +710,29 @@ export const orderRouter = createRouter({
         }
         throw err;
       }
+    }),
+
+  trackingRoadRoute: customerQuery
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const { order, items } = await assertOrderAccess(ctx, input.id);
+      if (!order.driverId || isTerminalStatus(order.status)) return null;
+      const db = getDb();
+      const shopIds = [...new Set(items.map((item) => item.commerceId))];
+      const [driverRows, shops] = await Promise.all([
+        db.select({ lat: drivers.currentLat, lng: drivers.currentLng })
+          .from(drivers).where(eq(drivers.id, order.driverId)),
+        shopIds.length ? db.select({
+          id: commerces.id, name: commerces.name, address: commerces.address,
+          lat: commerces.lat, lng: commerces.lng,
+        }).from(commerces).where(inArray(commerces.id, shopIds)) : [],
+      ]);
+      const origin = point(driverRows[0]?.lat ?? null, driverRows[0]?.lng ?? null);
+      const stop = nextStop(order, items, shops);
+      // Do not guess the location of a customer whose order did not store an exact pin.
+      if (!origin || !stop?.point) return null;
+      const route = await driverRoadRoute(order.id, order.driverId, stop, origin, true);
+      return route ? { ...route, stopId: stop.id, driverId: order.driverId } : null;
     }),
 
   getById: participantQuery

@@ -1,3 +1,4 @@
+import type { Point } from "@contracts/driverRoute";
 /**
  * @archivo src/pages/customer/components/OrderTrackingMap.tsx
  * @modulo 02-customer-orders (Mapa de Seguimiento GPS en Vivo)
@@ -108,6 +109,9 @@ interface OrderTrackingMapProps {
   followDriver: boolean;
   onToggleFollowDriver: () => void;
   estimatedMinutes: number | null;
+  roadPath: Point[] | null;
+  showRouteStatus: boolean;
+  routeLoading: boolean;
   isDelivered: boolean;
   isCancelled: boolean;
 }
@@ -120,6 +124,7 @@ export function OrderTrackingMap({
   followDriver,
   onToggleFollowDriver,
   estimatedMinutes,
+  roadPath, showRouteStatus, routeLoading,
   isDelivered,
   isCancelled,
 }: OrderTrackingMapProps) {
@@ -299,24 +304,6 @@ export function OrderTrackingMap({
       }
       bounds.extend([dlat, dlng]);
 
-      let targetLat = effectiveDeliveryCoords?.lat ?? null;
-      let targetLng = effectiveDeliveryCoords?.lng ?? null;
-      if (targetLat === null && order.commerces?.length > 0) {
-        const first = order.commerces.find((c: any) => c.lat && c.lng);
-        if (first) {
-          targetLat = parseFloat(first.lat);
-          targetLng = parseFloat(first.lng);
-        }
-      }
-
-      if (polylineRef.current) {
-        polylineRef.current.setLatLngs([[dlat, dlng], [targetLat ?? dlat, targetLng ?? dlng]]);
-      } else if (targetLat !== null && targetLng !== null) {
-        polylineRef.current = L.polyline(
-          [[dlat, dlng], [targetLat, targetLng]],
-          { color: "#FF6A00", weight: 3.5, opacity: 0.85, dashArray: "8,8" }
-        ).addTo(map);
-      }
     } else if (driverMarkerRef.current) {
       map.removeLayer(driverMarkerRef.current);
       driverMarkerRef.current = null;
@@ -330,6 +317,20 @@ export function OrderTrackingMap({
       hasFittedRef.current = true;
     }
   }, [order, driverPos, effectiveDeliveryCoords, animateDriverMarker]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (isDelivered || isCancelled || !roadPath || roadPath.length < 2) {
+      polylineRef.current?.remove();
+      polylineRef.current = null;
+      return;
+    }
+    if (polylineRef.current) polylineRef.current.setLatLngs(roadPath);
+    else polylineRef.current = L.polyline(roadPath, {
+      color: "#184fb6", weight: 5, opacity: 0.95, interactive: false, className: "tracking-road-route",
+    }).addTo(map);
+  }, [roadPath, order.id, isDelivered, isCancelled]);
 
   // Centrar en chofer si está activo
   useEffect(() => {
@@ -365,6 +366,11 @@ export function OrderTrackingMap({
           </button>
         )}
       </div>
+      {showRouteStatus && !isDelivered && !isCancelled && (roadPath ? (
+        <a href="https://www.geoapify.com/" className="block px-4 pt-2 text-xs text-zinc-500 underline">Ruta de Geoapify</a>
+      ) : (
+        <p className="px-4 pt-2 text-xs text-zinc-500">{routeLoading ? "Calculando ruta por calles…" : "Ruta por calles no disponible por ahora."}</p>
+      ))}
 
       {/* Franja de Información del Repartidor */}
       {order.driver && !isCancelled && (

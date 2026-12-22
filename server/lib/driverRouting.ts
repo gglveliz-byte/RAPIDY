@@ -44,12 +44,12 @@ async function calculate(stop: DriverStop, origin: Point, apiKey: string): Promi
 
 const MAX_CACHED_ROUTES = 1000;
 const recent = new Map<string, { expires: number; request: Promise<RoadRoute | null> }>();
-export function driverRoadRoute(orderId: number, driverId: number, stop: DriverStop, origin: Point) {
+export function driverRoadRoute(orderId: number, driverId: number, stop: DriverStop, origin: Point, viewerTracking = false) {
   const key = process.env.GEOAPIFY_API_KEY?.trim();
   if (!key) return null;
   const now = Date.now();
   for (const [id, entry] of recent) if (entry.expires <= now) recent.delete(id);
-  const id = JSON.stringify([orderId, driverId, stop.id, stop.point, stop.address, origin]);
+  const id = JSON.stringify([orderId, driverId, stop.id, stop.point, stop.address, viewerTracking ? "customer-tracking" : origin]);
   const previous = recent.get(id);
   if (previous) return previous.request;
   const request = calculate(stop, origin, key).catch(() => null);
