@@ -230,7 +230,10 @@ function appendTail(current, chunk, max = 16_000) {
 }
 
 async function runCustomDump(bin, args, partialPath, env, timeoutMs) {
-  const child = spawn(bin, [...args, `--file=${partialPath}`], {
+  // En Windows pg_dump deja de reconocer opciones después del nombre de la BD;
+  // por eso --file debe ir antes que db.cleanUrl (el último argumento).
+  const dumpArgs = [...args.slice(0, -1), `--file=${partialPath}`, args[args.length - 1]];
+  const child = spawn(bin, dumpArgs, {
     env,
     windowsHide: true,
     stdio: ["ignore", "ignore", "pipe"],

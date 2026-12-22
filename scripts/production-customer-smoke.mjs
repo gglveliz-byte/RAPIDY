@@ -490,9 +490,10 @@ async function main() {
 
     // Error inline sin llamada de red.
     await page.getByRole("button", { name: /Enviar código/i }).click();
-    await page.getByText("Por favor ingresa tu número de celular", { exact: true }).waitFor({
-      timeout: 5000,
-    });
+    await page
+      .getByText(/Selecciona el país correcto|Ingresa tu número de celular/i)
+      .first()
+      .waitFor({ timeout: 5000 });
     record("Login valida teléfono vacío", true);
 
     const localNumber = CUSTOMER_DIGITS.slice(3);
@@ -764,7 +765,7 @@ async function main() {
       timeout: 10000,
     });
     await summary
-      .getByText(`$${String(quote.total)}`, { exact: true })
+      .getByText(`$${money(quote.total)}`, { exact: true })
       .first()
       .waitFor({ timeout: 10000 });
     record("Totales del carrito coinciden con el quote", true);
@@ -902,7 +903,10 @@ async function main() {
     );
     record("order.create es idempotente", true, `pedido=${createdOrder.id}`);
 
-    await page.getByText("¡Pedido confirmado!", { exact: true }).waitFor({ timeout: 20000 });
+    await page
+      .getByText(/¡Pedido (recibido|confirmado)!|Pago pendiente de verificación/i)
+      .first()
+      .waitFor({ timeout: 20000 });
     await page.getByText(`Pedido #${createdOrder.id}`, { exact: false }).waitFor({
       timeout: 10000,
     });

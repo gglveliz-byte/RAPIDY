@@ -13,7 +13,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "node scripts/db-migrate.mjs",
     "db:push": "drizzle-kit push",
     "db:check": "node scripts/db-migrate-check.mjs",
     "db:backup": "node scripts/db-backup.mjs",

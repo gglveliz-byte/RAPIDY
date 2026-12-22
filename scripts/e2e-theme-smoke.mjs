@@ -86,14 +86,16 @@ async function checkRoute(page, route, label, options = {}) {
   let mapInfo = null;
   if (options.map) {
     mapInfo = await page.evaluate(() => {
-      const el = document.getElementById("driver-map");
+      const el =
+        document.getElementById("driver-map") ??
+        document.querySelector('[aria-label="Mapa de la entrega"]');
       if (!el) return { exists: false };
       return {
         exists: true,
         width: el.offsetWidth,
         height: el.offsetHeight,
         tiles: el.querySelectorAll("img.leaflet-tile").length,
-        markers: el.querySelectorAll(".leaflet-marker-icon").length,
+        markers: el.querySelectorAll(".leaflet-marker-icon, .leaflet-interactive").length,
       };
     });
   }

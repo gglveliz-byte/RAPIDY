@@ -144,7 +144,7 @@ export default function DriverEarnings() {
                 type="button"
                 onClick={() => setPeriod(p.key)}
                 aria-pressed={period === p.key}
-                className={`min-h-9 flex-1 rounded-xl text-[11.5px] font-bold transition-all ${
+                className={`min-h-11 flex-1 rounded-xl text-[11.5px] font-bold transition-all ${
                   period === p.key
                     ? "bg-brand text-zinc-950 shadow-[0_2px_8px_rgba(255,106,0,0.3)]"
                     : "bg-zinc-100 text-zinc-500 hover:text-zinc-700 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-zinc-200"

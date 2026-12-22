@@ -352,7 +352,7 @@ export default function DriverOrder() {
                   <a
                     href={`tel:${order.customerPhone}`}
                     aria-label={`Llamar al cliente ${order.customerPhone}`}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-sky-600 dark:text-sky-400"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold text-sky-600 dark:text-sky-400"
                   >
                     <Phone className="h-3 w-3" aria-hidden="true" />
                     Llamar

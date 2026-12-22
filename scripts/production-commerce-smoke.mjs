@@ -371,7 +371,7 @@ async function runBrowserFlow(page, context, merchant) {
   await page.waitForFunction(() => location.pathname === "/commerce", null, {
     timeout: 25000,
   });
-  await waitForText(page, "Accesos Rápidos");
+  await waitForText(page, "Catálogo");
   record(
     "Login merchant en navegador",
     page.url().endsWith("/commerce"),
@@ -394,12 +394,12 @@ async function runBrowserFlow(page, context, merchant) {
   const dashboardText = (await page.locator("body").innerText()).toLowerCase();
   record(
     "Dashboard merchant carga",
-    dashboardText.includes("accesos rápidos") &&
-      dashboardText.includes("pedidos recientes") &&
-      dashboardText.includes("comisión aplicada")
+    dashboardText.includes("ventas") &&
+      dashboardText.includes("catálogo") &&
+      (dashboardText.includes("pedidos en vivo") || dashboardText.includes("últimos pedidos"))
   );
   await page.reload({ waitUntil: "domcontentloaded" });
-  await waitForText(page, "Accesos Rápidos");
+  await waitForText(page, "Catálogo");
   record(
     "Sesión merchant sobrevive reload",
     page.url().endsWith("/commerce"),

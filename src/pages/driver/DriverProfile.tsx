@@ -1,4 +1,5 @@
 import { SupportLink } from "@/pages/Support";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -196,14 +197,20 @@ export default function DriverProfile() {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={handleStartEdit}
-              aria-label="Editar perfil"
-              className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white transition-colors hover:bg-white/25"
-            >
-              <Edit3 className="h-4.5 w-4.5" aria-hidden="true" />
-            </button>
+            <>
+              <ThemeToggle
+                size="lg"
+                className="!border-white/25 !bg-white/15 !text-white hover:!bg-white/25"
+              />
+              <button
+                type="button"
+                onClick={handleStartEdit}
+                aria-label="Editar perfil"
+                className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white transition-colors hover:bg-white/25"
+              >
+                <Edit3 className="h-4.5 w-4.5" aria-hidden="true" />
+              </button>
+            </>
           )}
         </div>
       }
@@ -268,15 +275,19 @@ export default function DriverProfile() {
             disabled={updateStatusMutation.isPending || driver.status === "busy"}
             aria-label={driver.status === "online" ? "Desconectarse" : "Conectarse"}
             aria-pressed={driver.status === "online"}
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-              driver.status === "online" ? "bg-emerald-500" : "bg-zinc-300 dark:bg-white/15"
-            }`}
+            className="inline-flex h-11 w-12 shrink-0 items-center justify-center disabled:opacity-50"
           >
             <span
-              className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-                driver.status === "online" ? "left-[1.375rem]" : "left-0.5"
+              className={`relative h-7 w-12 rounded-full transition-colors ${
+                driver.status === "online" ? "bg-emerald-500" : "bg-zinc-300 dark:bg-white/15"
               }`}
-            />
+            >
+              <span
+                className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                  driver.status === "online" ? "left-[1.375rem]" : "left-0.5"
+                }`}
+              />
+            </span>
           </button>
         </section>
 

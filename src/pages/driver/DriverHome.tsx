@@ -290,7 +290,7 @@ export default function DriverHome() {
           <button
             type="button"
             onClick={() => availableQuery.refetch()}
-            className="-mr-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-[11px] font-bold text-brand-strong transition-colors hover:bg-brand/10 dark:text-brand"
+            className="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[11px] font-bold text-brand-strong transition-colors hover:bg-brand/10 dark:text-brand"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${availableQuery.isFetching ? "animate-spin" : ""}`}

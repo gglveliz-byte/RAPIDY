@@ -172,32 +172,28 @@ HINT: New enum values must be committed before they can be used.
 ```
 
 Drizzle ORM 0.45.1 envuelve **todas las migraciones pendientes** en un solo
-`session.transaction` (no una transacción por archivo). Por lo tanto:
+`session.transaction`. En PostgreSQL **17 o menor**, si `0008` está pendiente,
+`drizzle-kit migrate` falla con `55P04` (`unsafe use of new value "received"`)
+y revierte todo el lote. Esto se reprodujo en un PostgreSQL 16.16 aislado
+durante la auditoría 2026-12-22 (0 tablas aplicadas).
 
-- En el target PostgreSQL 18.7 actual, `0008` pendiente se aplica completa.
-- En PostgreSQL **17 o menor**, si `0008` está pendiente, `db:migrate` fallará
-  con 55P04 y revertirá el lote.
-- Si el proveedor baja de versión, hay que partir el default a una migración
-  posterior y ensayar sobre un clon. Partir `0008` en dos archivos no alcanza
-  si ambos quedan pendientes en la misma ejecución.
+**Solución implementada (2026-12-22):** `npm run db:migrate` ahora ejecuta
+`node scripts/db-migrate.mjs`, un runner compatible con Drizzle que:
 
-El script emite un warning por esta condición. Antes del go-live, el responsable
-de migraciones debe elegir y **ensayar en un clon/restore de producción**:
+- escribe exactamente el mismo historial `drizzle.__drizzle_migrations`
+  (`hash` sha256 del SQL + `created_at` = `when` del journal);
+- valida que el historial existente sea prefijo exacto del journal (fail-closed
+  ante hashes/timestamps divergentes);
+- toma un advisory lock para evitar ejecuciones concurrentes;
+- aplica los `ALTER TYPE ... ADD VALUE` con autocommit e `IF NOT EXISTS` antes
+  de la transacción del resto de cada archivo (resuelve `0008` en PG 16/17);
+- aplica cada migración restante en su propia transacción y falla indicando el
+  archivo exacto si algo sale mal.
 
-1. **Bootstrap con frontera de transacción:** aplicar 0000–0007, commit; aplicar
-   solo los `ADD VALUE` de 0008, commit; aplicar el resto de 0008 y 0009–0011.
-   Requiere un runner controlado o carpetas/journal por etapas; no es un único
-   `drizzle-kit migrate` sobre una base fresca.
-2. **Refactor en repo (recomendado):** mover `SET DEFAULT 'received'` y cualquier
-   uso de los labels nuevos a una migración posterior. Liberar primero los
-   `ADD VALUE` (commit) y el default en un segundo release/ejecución. Mientras
-   tanto, la app debe setear el estado explícitamente.
-3. Recrear el enum con `DROP TYPE`/`CREATE TYPE` en una transacción es posible
-   pero riesgoso; solo con plan revisado y backup.
-
-No aplicar 0008 por primera vez directamente en producción sin este ensayo. Que
-0010/0011 estén aplicadas en local no garantiza el estado/hash de 0008 en
-producción: usar `--db`.
+Verificado en PostgreSQL 16.16 desde base vacía: **20/20 migraciones aplicadas**,
+segunda ejecución **0 pendientes**, `db-migrate-check --db --expect-current` en
+verde (3 warnings conocidos de snapshots/enum) y `ensure-release-schema` en
+verde (0 pendientes). No se modificaron migraciones históricas.
 
 Comando de aplicación (placeholders, nunca commitear credenciales):
 
@@ -209,8 +205,8 @@ npm run db:migrate
 node scripts/db-migrate-check.mjs --db --expect-current
 ```
 
-`npm run db:migrate` ejecuta `drizzle-kit migrate`. Guardar stdout/stderr como
-evidencia del release.
+Guardar stdout/stderr como evidencia del release. En instalaciones existentes
+con 0008 ya aplicada, el runner solo procesa pendientes y conserva el historial.
 
 ---
 
@@ -424,10 +420,12 @@ migración de datos revisada e idempotente, separada del seed demo.
 
 No hay migraciones down. Reglas:
 
-1. **Fallo durante `db:migrate`:** el migrador aplica las pendientes en una
-   transacción. Si una sentencia falla, se revierte el conjunto y la DB queda
-   como estaba. Verificar con `--db`; corregir el SQL en el repo y generar una
-   migración nueva, no editar la aplicada.
+1. **Fallo durante `db:migrate`:** `scripts/db-migrate.mjs` aplica cada
+   migración en su propia transacción y los `ADD VALUE` de enum de forma
+   idempotente (`IF NOT EXISTS`) antes del DDL restante. Si una sentencia falla
+   se revierte esa migración (no el lote completo); verificar con `--db`,
+   corregir la causa y reintentar. No editar migraciones ya aplicadas: generar
+   una nueva.
 2. **Migración aplicada pero app incompatible:** preferir rollback de la app
    (las columnas nuevas son aditivas y la app vieja las ignora) y un forward-fix
    para el schema. No borrar filas de `drizzle.__drizzle_migrations`.

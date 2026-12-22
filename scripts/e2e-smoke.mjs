@@ -84,6 +84,7 @@ async function main() {
     // 1b. Estando logueado, la landing y el login no deben mostrar el estado público.
     await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
     await page.waitForURL("**/home", { timeout: 10000 });
+    await page.getByText("Todos los Comercios").first().waitFor({ timeout: 10000 });
     const homeAfterLanding = await page.getByText("Todos los Comercios").first().isVisible().catch(() => false);
     assert(homeAfterLanding, "La landing no redirigió a /home con sesión activa");
     await page.goto(`${BASE_URL}/customer-login`, { waitUntil: "domcontentloaded" });

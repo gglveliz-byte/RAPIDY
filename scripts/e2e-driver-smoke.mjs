@@ -91,7 +91,7 @@ async function main() {
 
     const routes = [
       ["/driver/earnings", "ganancias"],
-      ["/driver/profile", "telefono"],
+      ["/driver/profile", "teléfono"],
       ["/driver/history", "historial"],
       [`/driver/chat/${chatOrder.id}`, `pedido #${chatOrder.id}`],
     ];

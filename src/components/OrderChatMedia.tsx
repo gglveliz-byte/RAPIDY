@@ -47,7 +47,7 @@ export function ChatAttach({ orderId, role }: { orderId: number; role: Role }) {
       }
       setFile(selected);
     }} />
-    <button type="button" disabled={sending} onClick={() => input.current?.click()} className="inline-flex items-center gap-1 min-h-8">
+    <button type="button" disabled={sending} onClick={() => input.current?.click()} className="inline-flex min-h-11 items-center gap-1">
       <Paperclip size={14} /> Adjuntar foto o audio
     </button>
     {!file && !sending && <ChatRecorder onRecord={setFile} />}

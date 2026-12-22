@@ -136,7 +136,9 @@ async function main() {
     const dashboardText = (await page.locator("body").innerText()).toLowerCase();
     record(
       "Dashboard carga",
-      dashboardText.includes("pedidos entregados") || dashboardText.includes("accesos rápidos"),
+      dashboardText.includes("pedidos en vivo") ||
+        dashboardText.includes("últimos pedidos") ||
+        dashboardText.includes("catálogo"),
     );
 
     await page.reload({ waitUntil: "domcontentloaded" });

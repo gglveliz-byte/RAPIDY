@@ -309,3 +309,51 @@ _(se completa conforme llegan los reportes de los subagentes)_
   - 3 baseline + 21 S3 + 24 S5 + 34 S2 + 28 S1 + 27 S4.
   - Tarjeta padre: #13 “Auditoría mega multi-agente RAPIDY — 2026-12-21”.
 - Cada hallazgo (incluidos los pendientes cross-domain) tiene tarjeta con ID, severidad, archivo:línea, causa y estado/fix.
+
+## Fase 3 — Verificación real aislada y correcciones descubiertas (2026-12-22)
+
+**Entorno aislado (sin tocar Neon):** clúster PostgreSQL 16.16 temporal en `127.0.0.1:55432` creado con `initdb` + bases descartables `rapidy_e2e`, `rapidy_finance_qa`, `rapidy_campaign_test`, `rapidy_support_test`, `rapidy_wallet_test_1`, `rapidy_pilot_test`; Vite dev server en `:3000` (env local) y `:3001` (finanzas), servidor de producción `dist/boot.js` en `:4219`, Chrome real vía Playwright. `DOTENV_CONFIG_PATH` apuntó a archivos de entorno temporales fuera del repo.
+
+### Bugs reales encontrados y corregidos en Fase 3
+1. **[P0] `npm run db:migrate` fallaba en una base vacía sobre PostgreSQL 16 (55P04):** `drizzle-kit migrate` envuelve todo el lote en una única transacción y la migración `0008` agrega valores de enum y los usa en la misma transacción. Se creó `scripts/db-migrate.mjs` (mismo historial `drizzle.__drizzle_migrations`, advisory lock, validación de prefijo, `ADD VALUE IF NOT EXISTS` autocommit antes del DDL transaccional) y `db:migrate` apunta a él. Verificado: base vacía → 20/20 migraciones; segunda ejecución → 0; `db-migrate-check --db --expect-current` → exit 0; `ensure-release-schema`/`ensure-partner-schema` → listos con 0 pendientes.
+2. **[P1] `scripts/db-backup.mjs` fallaba en Windows:** `pg_dump` recibía `--file=...` después del nombre de la base y lo interpretaba como argumento posicional extra (`demasiados argumentos`). Se movió `--file=...` antes de `db.cleanUrl`. Verificado: backup custom 0.09 MiB + SHA256 + metadatos; `db-restore-check --restore` restauró en base temporal (25 tablas obligatorias, conteos correctos) y la eliminó.
+3. **[P1] `/driver/profile` sin ThemeToggle:** `DriverProfile` pasaba `headerRight` y reemplazaba el toggle por defecto de `DriverLayout`. Se agregó `ThemeToggle` junto a editar perfil. `e2e-theme-smoke` 50/50 PASS.
+4. **[P1 accesibilidad] 5 controles con target <40×40 px en rutas de repartidor:** “Actualizar” (DriverHome), “Llamar al cliente” (DriverOrder), filtros Hoy/Semana/Mes (DriverEarnings), switch “Desconectarse” (DriverProfile) y “Adjuntar foto o audio” (OrderChatMedia). Corregidos a `min-h-11`/estructura envolvente sin cambiar el diseño; `a11y-smoke` 192/192 PASS en móvil y escritorio.
+5. **Scripts E2E desactualizados contra la UI actual (falsos negativos):** se corrigieron esperas/etiquetas en `e2e-smoke` (race tras redirect a `/home`), `e2e-commerce-smoke` (labels actuales del dashboard), `e2e-driver-smoke` (`teléfono` con acento), `e2e-theme-smoke` (contenedor y marcadores SVG del mapa actual), `production-commerce-smoke` (labels actuales del dashboard) y `production-customer-smoke` (mensaje de teléfono vacío, total `$X.XX`, confirmación “¡Pedido recibido!”). No se debilitaron aserciones funcionales.
+
+### Resultados de smokes con servidor + BD + Chrome real (todos en verde)
+| Script | Resultado |
+|---|---|
+| `production-health-smoke.mjs` | 13/13 PASS |
+| `production-auth-smoke.mjs` | 49/49 PASS |
+| `production-admin-smoke.mjs` | 70/70 PASS |
+| `production-commerce-smoke.mjs` | 60/60 PASS |
+| `production-customer-smoke.mjs` | 35/35 PASS |
+| `production-driver-smoke.mjs` | 50/50 PASS |
+| `production-finance-smoke.mjs` (BD `rapidy_finance_qa`) | 45/45 PASS |
+| `admin-api-smoke.mjs` | 29/29 PASS |
+| `driver-api-smoke.mjs` | 16/16 PASS |
+| `e2e-smoke.mjs` | 11/11 PASS |
+| `e2e-commerce-smoke.mjs` | 20/20 PASS |
+| `e2e-driver-smoke.mjs` | 8/8 PASS |
+| `e2e-admin-smoke.mjs` | 12/12 PASS |
+| `e2e-theme-smoke.mjs` | 50/50 PASS |
+| `a11y-smoke.mjs` | 192/192 PASS |
+| `e2e-admin-wallet`, `e2e-driver-wallet`, `e2e-campaigns`, `e2e-service-zones`, `e2e-chat-media`, `e2e-chat-recording`, `e2e-support`, `e2e-frontend-recovery`, `e2e-admin-wa-templates` | PASS |
+| `admin-smoke.mjs`, `redirect-smoke.ts`, `load-test.mjs` (quick) | PASS |
+| Tests antes skipped (`delivery-campaigns`, `support-router`, `wallet-router` con PostgreSQL loopback) | 2/2, 2/2, 1/1 PASS |
+| `qa-release-pilot.mjs` contra build de producción `dist/boot.js` en loopback | PASS |
+
+**Verificado adicional:** el build de producción sirve `dist/public/index.html` con scripts externos (`manifest-boot.js`, `register-sw.js`) y CSP `script-src 'self'`; el piloto creó el admin ficticio y respondió `/api/health`, `/`, `/login`, `/admin/settings` y `wallet.adminList` autenticado.
+
+**Android (verificado):** `npx cap sync android` copió el build web actual (index sin scripts inline + `manifest-boot.js`/`register-sw.js`); `gradlew :app:bundleRelease :app:assembleRelease --offline` con JDK 21 y el keystore/signing.properties existentes compiló y firmó OK: `app-release.aab` (8.4 MB) y `app-release.apk` (8.7 MB), `versionCode=3`, `versionName=1.0.2`.
+
+**Fixtures usados por los smokes:** `e2e-smoke`/`e2e-theme`/`a11y` asumen el pedido activo `#3` (cliente 1, `received`) y el pedido asignado `#5` (driver 1, `on_the_way`, coordenadas) además del seed base; se insertaron solo en la BD aislada para la prueba.
+
+### Pendientes que siguen bloqueados por decisión humana o credenciales externas
+- **Buzón legal institucional verificado** (`contracts/privacy-contacts.ts` sigue usando Gmail personal).
+- **Backend real de reclamos/arrepentimiento** con SLA, verificación de identidad y cola admin; **cola/verificación de eliminación de cuenta** y matriz de retención/anonimización en pedidos/chat/OTP/backups.
+- **Entidad legal/RUC/DPD**, revisión jurídica LODC/LOPDP final, canales de soporte monitoreados.
+- **Android Play:** `android/app/google-services.json` sigue siendo placeholder (`AIzaSy_RAPIDY_PLACEHOLDER_KEY`); reemplazar por el real de Firebase para que FCM funcione en el AAB. (El AAB/APK compilan y firman con el keystore local existente; subirlo a Play Console requiere credenciales de la cuenta.)
+- **Integraciones reales:** OTP NeuroChat, WhatsApp cobranza NeuroAPI, Google Routes, Firebase, Web Push VADID y `CRON_SECRET`/`METRICS_TOKEN` de producción no se probaron contra credenciales reales (solo flujos/unit/mocks y build local).
+- **Deuda no bloqueante:** 276 warnings ESLint (252 `no-explicit-any`, 17 `set-state-in-effect`, 6 `react-refresh`, 1 `unused-vars`), 3 warnings conocidos de snapshots de migración (`0005` sin snapshot, `0008` enum, 19/20 snapshots).
