@@ -66,6 +66,7 @@ interface CartAddressModalProps {
   total: string | null;
   needsPin: boolean;
   pin?: DeliveryLocation;
+  mapCenter?: DeliveryLocation;
   onSelectPin: (point: DeliveryLocation) => void;
   quoteError: string;
   onRetryQuote: () => void;
@@ -94,7 +95,7 @@ export function CartAddressModal({
   paymentMethod,
   onSelectPaymentMethod,
   total,
-  needsPin, pin, onSelectPin, quoteError, onRetryQuote,
+  needsPin, pin, mapCenter, onSelectPin, quoteError, onRetryQuote,
   subtotal,
   deliveryFee,
   bankTransferInfo,
@@ -207,7 +208,7 @@ export function CartAddressModal({
               1. Dirección de entrega
             </label>
             <div className="space-y-2">
-              {needsPin && <DeliveryPinMap selected={pin} onSelect={onSelectPin} />}
+              {needsPin && <DeliveryPinMap selected={pin} initialCenter={mapCenter} onSelect={onSelectPin} />}
               {!needsPin && <>
               {/* Opción A: Guardada */}
               <button

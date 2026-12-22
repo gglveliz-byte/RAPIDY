@@ -63,6 +63,11 @@ export default function Cart() {
 
   const settings = usePublicSettings();
   const { data: commerces, loading: loadingCommerces, error: commercesError } = useCommerces();
+  const firstCommerce = commerces?.find((commerce) => commerce.id === items[0]?.commerceId);
+  const lat = firstCommerce?.lat ? Number(firstCommerce.lat) : NaN;
+  const lng = firstCommerce?.lng ? Number(firstCommerce.lng) : NaN;
+  const mapCenter = Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180
+    ? { lat, lng } : undefined;
   const activePin = addressMode === "current" ? pin : undefined;
   const quote = useOrderQuote(items.map((item) => ({ productId: item.productId, quantity: item.quantity })), activePin);
   const needsPin = settings.delivery_pricing_mode === "road_km" || !!quote.data?.requiresDeliveryLocation;
@@ -516,6 +521,7 @@ export default function Cart() {
         total={total === null ? null : total.toFixed(2)}
         needsPin={needsPin}
         pin={activePin}
+        mapCenter={mapCenter}
         onSelectPin={(point) => { setCheckoutError(""); void selectPin(point); }}
         quoteError={quoteError}
         onRetryQuote={() => { void quote.refetch(); }}
