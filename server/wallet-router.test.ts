@@ -85,11 +85,12 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     };
     for (const [key,value] of Object.entries(vars)) vi.stubEnv(key,value);
     const listed = {name:"recordatorio_qa",language:"es",status:"APPROVED" as const,category:"UTILITY" as const, body:"Saldo {{1}} vence {{2}}.",variables:2,eligible:true};
+    let hasConnectedLine = false;
     const fakeCatalog = vi.fn(async (url: string | URL | Request, req?: RequestInit) => {
       const path = new URL(String(url)).pathname;
       expect(new Headers(req?.headers).get("x-api-key")).toBe("qa-otp-shared-key");
       if (path.endsWith("/connect/sessions")) return Response.json({success:true,data:{session_id:"QA",url:"https://neurochat.com.ec/connect/session?id=QA&token=fixture"}});
-      if (path.endsWith("/numbers")) return Response.json({success:true,data:[{id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"99999",display_phone_number:"+12025550123"}]});
+      if (path.endsWith("/numbers")) return Response.json({success:true,data:hasConnectedLine ? [{id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"99999",display_phone_number:"+12025550123"}] : []});
       if (path.endsWith("/limits")) return Response.json({success:true,data:{status:"CONNECTED"}});
       if (path.endsWith("/templates") && req?.method === "POST") {
         expect(new Headers(req.headers).get("x-phone-number-id")).toBe("99999");
@@ -108,7 +109,12 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
       await expect(anonSettings.connect({mode:"coexistence"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
       await expect(anonSettings.verifySender({sender:"99999"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
       await expect(anonSettings.create({name:"qa",language:"es",body:"Prueba de plantilla"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(adminSettings.get()).resolves.toMatchObject({configured:false,canConnect:true});
+      await expect(adminSettings.numbers()).resolves.toEqual({canCreateTemplates:false,numbers:[]});
+      await expect(adminSettings.list()).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+      expect(fakeCatalog.mock.calls.some(([url])=>String(url).includes("/messaging/templates"))).toBe(false);
       await expect(adminSettings.connect({mode:"coexistence"})).resolves.toMatchObject({url:expect.stringContaining("/connect/session")});
+      hasConnectedLine = true;
       await expect(adminSettings.numbers()).resolves.toEqual({canCreateTemplates:true,numbers:[{sender:"99999",display:"Línea terminada en 0123"}]});
       await expect(adminSettings.verifySender({sender:"99999"})).resolves.toMatchObject({sender:"99999"});
       await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});

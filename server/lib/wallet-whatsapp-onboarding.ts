@@ -10,7 +10,6 @@ export const waSendingSetting = "wallet_whatsapp_sending_enabled";
 export const waSenderId = z.string().regex(/^\d{5,32}$/);
 export const waMode = z.enum(["coexistence", "cloud_only", "selectable"]);
 export const waKey = (env = process.env) => env.RAPIDY_WALLET_WHATSAPP_API_KEY?.trim() || env.NEUROCHAT_API_KEY?.trim();
-export const usesSharedWaKey = (env = process.env) => !env.RAPIDY_WALLET_WHATSAPP_API_KEY?.trim() && !!env.NEUROCHAT_API_KEY?.trim();
 const knownShapeKeys = ["success","data","numbers","items","code","error","id","otp_phone_number_id",
   "phone_number_id","phone_number","display_phone_number","waba_id","status","connectionMode","canSendMessage",
   "hasPaymentIssue","isBanned","templates","message_id"];
@@ -63,14 +62,6 @@ async function requestBody(path: string, stage: WaStage, init: RequestInit, send
   try { body = await response.json(); }
   catch { throw new WaProviderError(stage,response.status,response.ok ? "json" : "http"); }
   return { response, body, code:providerCode(body) };
-}
-export async function checkSharedWhatsAppScope(apiKey: string, send = fetch) {
-  if (!usesSharedWaKey()) return;
-  const {response,body,code} = await requestBody("/messaging/templates?limit=1","scope",{
-    method:"GET", headers:{"x-api-key":apiKey}, redirect:"error", signal:AbortSignal.timeout(8000),
-  },send);
-  if ((response.ok && asObject(body).success === true) || ([400,404].includes(response.status) && code === "NEUROAPI_PHONE_NOT_FOUND")) return;
-  throw new WaProviderError("scope",response.status,response.ok ? "schema" : "http",code,shape(body));
 }
 export function onboardingConfig() {
   const apiKey = waKey();

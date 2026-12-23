@@ -7,13 +7,15 @@ import { getDb } from "../queries/connection";
 import { walletEnabled } from "../lib/driver-wallet";
 import { activeWalletWaConnection, listWalletWhatsAppTemplates, readWalletWhatsAppSelection,
   walletWhatsAppSetting, walletWhatsAppSelection, walletWhatsAppOptions, walletVariables } from "../lib/wallet-whatsapp";
-import { beginWaSignup, WaProviderError, canCreateForWaba, checkSharedWhatsAppScope, onboardingConfig, readWaSetting, verifiedWaSender, verifyWaSender, waKey,
+import { beginWaSignup, WaProviderError, canCreateForWaba, onboardingConfig, readWaSetting, verifiedWaSender, verifyWaSender, waKey,
   waMode, waNumbers, waRequest, waSenderId, waSenderSetting, waSendingSetting, waWebhookProofSetting } from "../lib/wallet-whatsapp-onboarding";
 
 export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => fetch(...args)) {
   async function list(catalog = false) {
-    const connection = await activeWalletWaConnection(getDb());
-    if (!connection) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conecta y verifica el remitente de WhatsApp." });
+    const db = getDb();
+    const connection = await activeWalletWaConnection(db);
+    const verified = await verifiedWaSender(db);
+    if (!connection || verified?.sender !== connection.sender) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conecta y verifica el remitente de WhatsApp." });
     return { sender: connection.sender, templates: await provider(() => listWalletWhatsAppTemplates(connection, send, catalog)) };
   }
   function providerKey() {
@@ -54,18 +56,22 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
       const sendingAllowed = walletEnabled() && process.env.RAPIDY_WALLET_WHATSAPP_ENABLED === "true";
       const sendingEnabled = rawEnabled === "true";
       const webhookVerified = !!connection && proof === connection.sender;
-      return { configured: !!connection, enabled: !!selected && optedIn && sendingAllowed && sendingEnabled && webhookVerified,
+      return { configured: !!connection && verified?.sender === connection.sender, enabled: !!selected && optedIn && sendingAllowed && sendingEnabled && webhookVerified,
         templateName: selected?.name ?? null, language: selected?.language ?? null, sender: connection?.sender ?? null,
         displayNumber: webhookVerified ? verified?.display ?? null : null, canConnect: !!onboardingConfig(), optedIn, sendingAllowed, sendingEnabled, webhookVerified };
     }),
     connect: adminQuery.input(z.object({ mode: waMode })).mutation(async ({input}) => {
       const config = onboardingConfig();
       if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Configura la URL pública, el secreto webhook y la clave de WhatsApp de RAPIDY." });
-      return provider(async () => { await checkSharedWhatsAppScope(config.apiKey, send); return beginWaSignup(config, input.mode, send); });
+      // Connect Sessions enforces whatsapp_cloud_api before provisioning a session.
+      // A template catalog requires an existing sender and cannot preflight first-time onboarding.
+      return provider(() => beginWaSignup(config, input.mode, send));
     }),
     numbers: adminQuery.query(async () => {
       const apiKey = providerKey();
-      const rows = await provider(async () => { await checkSharedWhatsAppScope(apiKey, send); return waNumbers(apiKey, send); });
+      // The documented numbers endpoint authenticates the API key. Mask all unrelated
+      // candidates; the scoped limits call verifies the selected line before any template query.
+      const rows = await provider(() => waNumbers(apiKey, send));
       const db = getDb();
       const connection = await activeWalletWaConnection(db);
       const proof = await readWaSetting(db,waWebhookProofSetting);

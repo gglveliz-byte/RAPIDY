@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { beginWaSignup, canCreateForWaba, checkSharedWhatsAppScope, parseWaNumbers, waNumbers, verifyWaSender } from "./wallet-whatsapp-onboarding";
+import { beginWaSignup, canCreateForWaba, parseWaNumbers, waNumbers, verifyWaSender } from "./wallet-whatsapp-onboarding";
 const config = { apiKey:"mock", secret:"not-a-real-secret-use-fixture-only", origin:"https://rapidy.example" };
 describe("NeuroAPI RAPIDY onboarding",()=>{
   it("uses documented payload and never returns a signup URL on a foreign host",async()=>{
@@ -14,17 +14,18 @@ describe("NeuroAPI RAPIDY onboarding",()=>{
     fake.mockResolvedValueOnce(Response.json({success:true,data:{session_id:"QA",url:"https://neurochat.com.ec.other.example/connect/session?id=QA&token=fixture"}}));
     await expect(beginWaSignup(config,"coexistence",fake)).rejects.toThrow("WA_URL");
   });
-  it("checks shared OTP key scope without creating an onboarding session",async()=>{
-    vi.stubEnv("RAPIDY_WALLET_WHATSAPP_API_KEY","");
-    vi.stubEnv("NEUROCHAT_API_KEY","otp-fixture-only");
-    const fake = vi.fn()
-      .mockResolvedValueOnce(Response.json({success:false,code:"NEUROAPI_SCOPE_DENIED"},{status:403}))
-      .mockResolvedValueOnce(Response.json({success:false,error:{code:"NEUROAPI_PHONE_NOT_FOUND"}},{status:404}));
-    try {
-      await expect(checkSharedWhatsAppScope("otp-fixture-only",fake)).rejects.toMatchObject({unauthorized:true,stage:"scope",status:403,code:"NEUROAPI_SCOPE_DENIED"});
-      await expect(checkSharedWhatsAppScope("otp-fixture-only",fake)).resolves.toBeUndefined();
-      expect(fake.mock.calls.every(([url,req])=>url.includes("/messaging/templates?limit=1") && req.method === "GET")).toBe(true);
-    } finally { vi.unstubAllEnvs(); }
+  it("lists an authenticated empty account without querying templates",async()=>{
+    const fake = vi.fn().mockResolvedValueOnce(Response.json({success:true,data:[]}));
+    await expect(waNumbers("otp-fixture-only",fake)).resolves.toEqual([]);
+    expect(fake).toHaveBeenCalledTimes(1);
+    expect(fake.mock.calls[0][0]).toContain("/messaging/numbers");
+    expect(fake.mock.calls[0][1].method).toBe("GET");
+  });
+  it("lets the scoped signup endpoint deny an OTP-only key before provisioning",async()=>{
+    const fake = vi.fn().mockResolvedValueOnce(Response.json({success:false,code:"NEUROAPI_SCOPE_DENIED"},{status:403}));
+    await expect(beginWaSignup(config,"coexistence",fake)).rejects.toMatchObject({unauthorized:true,stage:"signup",status:403,code:"NEUROAPI_SCOPE_DENIED"});
+    expect(fake).toHaveBeenCalledTimes(1);
+    expect(fake.mock.calls[0][0]).toContain("/connect/sessions");
   });
   it("does not create templates when provider selection could target another WABA",()=>{
     const first = {id:"a",sender:"123456",display:"+12025550123",waba:"999999"};
