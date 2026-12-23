@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { createWalletWhatsAppWebhook, recordWhatsAppAccepted } from "./lib/wallet-whatsapp-status";
 import { sql } from "drizzle-orm";
-import { adminWaTemplatesRouter } from "./admin/wa-templates-router";
+import { createAdminWaTemplatesRouter } from "./admin/wa-templates-router";
 import { startWalletReminders } from "./lib/wallet-reminders";
 import { sendWalletWhatsApp } from "./lib/wallet-whatsapp";
 import { walletRouter } from "./wallet-router";
@@ -75,27 +75,61 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     const adapter: typeof sendWalletWhatsApp = (options, phone) => sendWalletWhatsApp(options, phone, fakeProvider);
     const vars: Record<string, string> = {
       RAPIDY_WALLET_WHATSAPP_ENABLED: "true",
-      RAPIDY_WALLET_WHATSAPP_API_KEY: "qa-key",
-      RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID: "999",
+      RAPIDY_WALLET_WHATSAPP_API_KEY: "",
+      NEUROCHAT_API_KEY: "qa-otp-shared-key",
+      RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID: "99999",
+      RAPIDY_WALLET_WHATSAPP_PUBLIC_ORIGIN: "https://rapidy.example",
+      RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET: "rapidy-loopback-webhook-fixture-only",
       RAPIDY_WALLET_WHATSAPP_OPT_INS: "8:+12025550123,10:+12025550124",
       RAPIDY_WALLET_PUSH_ENABLED: "false",
     };
     for (const [key,value] of Object.entries(vars)) vi.stubEnv(key,value);
-    const adminSettings = adminWaTemplatesRouter.createCaller({ ...context, admin: { id: 9, role: "admin" } as TrpcContext["admin"] });
-    const anonSettings = adminWaTemplatesRouter.createCaller(context);
-    const listed = {name:"recordatorio_qa",language:"es",status:"APPROVED" as const,category:"UTILITY" as const};
-    const fakeCatalog = vi.fn(async () => Response.json({ success: true, data: {
-      templates: [{...listed, components: [{type:"BODY",text:"Revisa tu billetera."}]}],
-    } }));
-    vi.stubGlobal("fetch", fakeCatalog);
-    try {
+    const listed = {name:"recordatorio_qa",language:"es",status:"APPROVED" as const,category:"UTILITY" as const, body:"Saldo {{1}} vence {{2}}.",variables:2,eligible:true};
+    const fakeCatalog = vi.fn(async (url: string | URL | Request, req?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      expect(new Headers(req?.headers).get("x-api-key")).toBe("qa-otp-shared-key");
+      if (path.endsWith("/connect/sessions")) return Response.json({success:true,data:{session_id:"QA",url:"https://neurochat.com.ec/connect/session?id=QA&token=fixture"}});
+      if (path.endsWith("/numbers")) return Response.json({success:true,data:[{id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"99999",display_phone_number:"+12025550123"}]});
+      if (path.endsWith("/limits")) return Response.json({success:true,data:{status:"CONNECTED"}});
+      if (path.endsWith("/templates") && req?.method === "POST") {
+        expect(new Headers(req.headers).get("x-phone-number-id")).toBe("99999");
+        expect(new URL(String(url)).searchParams.get("from_phone_number_id")).toBe("99999");
+        return Response.json({success:true,data:{status:"PENDING"}});
+      }
+      if (path.endsWith("/templates")) return Response.json({success:true,data:{
+        templates: [{...listed, components: [{type:"BODY",text:listed.body}]}],
+      }});
+      throw new Error("Provider request not expected");
+    });
+    const router = createAdminWaTemplatesRouter(fakeCatalog);
+    const adminSettings = router.createCaller({ ...context, admin: { id: 9, role: "admin" } as TrpcContext["admin"] });
+    const anonSettings = router.createCaller(context);
+    {
+      await expect(anonSettings.connect({mode:"coexistence"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(anonSettings.verifySender({sender:"99999"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(anonSettings.create({name:"qa",language:"es",body:"Prueba de plantilla"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(adminSettings.connect({mode:"coexistence"})).resolves.toMatchObject({url:expect.stringContaining("/connect/session")});
+      await expect(adminSettings.numbers()).resolves.toEqual({canCreateTemplates:true,numbers:[{sender:"99999",display:"Línea terminada en 0123"}]});
+      await expect(adminSettings.verifySender({sender:"99999"})).resolves.toMatchObject({sender:"99999"});
+      await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+      await expect(adminSettings.setSending({enabled:true})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+      const body = JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:"99999"},messages:[]}}]}]});
+      const hmac = createHmac("sha256",vars.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET).update(body).digest("hex");
+      const hook = createWalletWhatsAppWebhook();
+      expect((await hook.request("/",{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+"0".repeat(64)}})).status).toBe(401);
+      expect((await hook.request("/",{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+hmac}})).status).toBe(204);
+      await expect(adminSettings.get()).resolves.toMatchObject({webhookVerified:true});
+      await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).resolves.toEqual({success:true});
       await expect(anonSettings.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       await expect(adminSettings.list()).resolves.toEqual({templates:[listed]});
       await expect(adminSettings.save({name:"otro_template",language:"es"})).rejects.toMatchObject({ code: "BAD_REQUEST" });
       await expect(adminSettings.save({name:listed.name,language:listed.language})).resolves.toEqual({success:true});
       await expect(adminSettings.get()).resolves.toMatchObject({templateName:listed.name,language:"es"});
       expect(fakeProvider).not.toHaveBeenCalled();
-    } finally { vi.unstubAllGlobals(); }
+      await expect(adminSettings.get()).resolves.toMatchObject({sendingEnabled:false});
+      await expect(anonSettings.setSending({enabled:true})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(adminSettings.setSending({enabled:true})).resolves.toEqual({success:true});
+    }
     const listTemplates: typeof import("./lib/wallet-whatsapp").listWalletWhatsAppTemplates = async () => [listed];
     const recordAccepted = vi.fn(recordWhatsAppAccepted);
     const stop1 = startWalletReminders({ sendWhatsApp: adapter, listTemplates, recordAccepted });
@@ -103,10 +137,13 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     try {
       await vi.waitFor(() => expect(fakeProvider).toHaveBeenCalledTimes(1));
       await vi.waitFor(() => expect(recordAccepted).toHaveBeenCalledTimes(1));
-      expect(fakeProvider).toHaveBeenCalledWith(expect.stringContaining("/neuroapi/messaging/send"), expect.objectContaining({
-        method: "POST", body: JSON.stringify({ from_phone_number_id: "999", to: "12025550123", type: "template",
-          template: { name: "recordatorio_qa", language: { code: "es" } } }),
-      }));
+      expect(fakeProvider).toHaveBeenCalledTimes(1);
+      const [url, req] = (fakeProvider.mock.calls as unknown as Array<[string,RequestInit]>)[0];
+      expect(url).toContain("/neuroapi/messaging/send");
+      expect(JSON.parse(String(req.body))).toMatchObject({ from_phone_number_id: "99999", to: "12025550123", type: "template",
+          template: { name: "recordatorio_qa", language: { code: "es" }, components: [{type:"body",parameters:[
+            {type:"text",text:"US$ 0,62"}, {type:"text",text:expect.stringContaining("(Ecuador)")},
+          ]}] } });
       await vi.waitFor(async () => {
         const accepted = await db.execute(sql`select provider_status, provider_accepted_at from wallet_debt_notices where provider_message_id = 'wamid.QA'`);
         expect(accepted.rows).toMatchObject([{ provider_status: null, provider_accepted_at: expect.anything() }]);
@@ -123,8 +160,8 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
         }});
       };
       expect((await callback("read","100",1797455000)).status).toBe(204);
-      expect((await callback("delivered","999",1797455000)).status).toBe(204);
-      expect((await callback("sent","999",1797455001)).status).toBe(204);
+      expect((await callback("delivered","99999",1797455000)).status).toBe(204);
+      expect((await callback("sent","99999",1797455001)).status).toBe(204);
       const delivered = await db.execute(sql`select provider_status from wallet_debt_notices where provider_message_id = 'wamid.QA'`);
       expect(delivered.rows).toEqual([{provider_status:"delivered"}]);
     } finally { stop1(); stop2(); vi.unstubAllEnvs(); }

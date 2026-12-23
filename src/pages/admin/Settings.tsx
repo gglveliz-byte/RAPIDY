@@ -215,7 +215,7 @@ export default function AdminSettings() {
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl px-4 pt-4"><Link to="/admin/soporte" className="inline-flex min-h-11 items-center underline">Solicitudes de soporte</Link></div>
-      <div className="flex flex-1 flex-col min-h-full bg-[#F7F7FA] dark:bg-[#0A0A0D]">
+      <div className="flex shrink-0 flex-col bg-[#F7F7FA] dark:bg-[#0A0A0D]">
         <header className="bg-white dark:bg-[#111115] border-b border-zinc-100 dark:border-white/10 px-3 lg:px-4 pt-safe-top pb-2 lg:py-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 lg:gap-3 min-w-0">
@@ -237,7 +237,7 @@ export default function AdminSettings() {
           </div>
         </header>
 
-        <div className="lg:flex-1 lg:overflow-y-auto p-3 sm:p-4 lg:p-6 max-w-2xl mx-auto space-y-4 lg:space-y-6 pb-20 sm:pb-24 lg:pb-8">
+        <div className="w-full p-3 sm:p-4 lg:p-6 max-w-2xl mx-auto space-y-4 lg:space-y-6 pb-20 sm:pb-24 lg:pb-8">
           {settingsQuery.isLoading ? (
             <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-20 text-zinc-500 dark:text-zinc-400">
               <div className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin mb-4" />
@@ -482,7 +482,7 @@ export default function AdminSettings() {
           )}
         </div>
       </div>
-      <div className="mx-auto mb-8 flex max-w-5xl flex-wrap gap-2 px-4">
+      <div className="mx-auto mb-8 flex shrink-0 max-w-5xl flex-wrap gap-2 px-4">
         <Link to="/admin/wallet" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Billetera de repartidores</Link>
         <Link to="/admin/campanas" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Campañas</Link>
         <Link to="/admin/service-zones" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Sectores y clima</Link>

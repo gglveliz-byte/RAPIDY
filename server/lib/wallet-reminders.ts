@@ -7,6 +7,8 @@ import { walletReminderStage } from "./wallet-reminder-stage";
 
 import { sendWalletWhatsApp, walletWhatsAppOptions, listWalletWhatsAppTemplates, readWalletWhatsAppSelection, type WalletWhatsAppOptions } from "./wallet-whatsapp";
 
+import { readWaSetting, verifiedWaSender, waSendingSetting, waWebhookProofSetting } from "./wallet-whatsapp-onboarding";
+
 type RecordAccepted = (db: ReturnType<typeof getDb>, result: { driverId: number; deadline: Date; messageId: string }) => Promise<unknown>;
 
 export interface WalletReminderDeps {
@@ -34,9 +36,13 @@ export async function runWalletRemindersOnce({
 }: WalletReminderDeps = {}): Promise<WalletReminderResult> {
   if (!walletEnabled()) return { ...EMPTY_RESULT };
   const pushEnabled = process.env.RAPIDY_WALLET_PUSH_ENABLED === "true";
+  const db = getDb();
   let whatsApp: WalletWhatsAppOptions | null = null;
   try {
-    whatsApp = walletWhatsAppOptions();
+    if (process.env.RAPIDY_WALLET_WHATSAPP_ENABLED === "true" && await readWaSetting(db, waSendingSetting) === "true") {
+      const candidate = walletWhatsAppOptions(process.env, (await verifiedWaSender(db))?.sender);
+      if (candidate && await readWaSetting(db, waWebhookProofSetting) === candidate.sender) whatsApp = candidate;
+    }
   } catch {
     console.warn("[wallet] Cobranza WhatsApp desactivada: configuración inválida");
   }
@@ -44,8 +50,7 @@ export async function runWalletRemindersOnce({
   if (!pushEnabled && !whatsappIds.length) return { ...EMPTY_RESULT, enabled: true };
 
   const result: WalletReminderResult = { enabled: true, debtorsChecked: 0, pushSent: 0, whatsappSent: 0 };
-  const db = getDb();
-  type SelectedTemplate = NonNullable<Awaited<ReturnType<typeof readWalletWhatsAppSelection>>>;
+  type SelectedTemplate = NonNullable<Awaited<ReturnType<typeof readWalletWhatsAppSelection>>> & { variables:number };
   const activeTemplate = whatsApp
     ? (() => {
         let templateCheck: Promise<SelectedTemplate | null> | null = null;
@@ -53,9 +58,9 @@ export async function runWalletRemindersOnce({
           templateCheck ??= (async () => {
             try {
               const selected = await readWalletWhatsAppSelection(db);
-              return selected && selected.sender === whatsApp.sender &&
-                (await listTemplates(whatsApp)).some(t => t.name === selected.name && t.language === selected.language)
-                ? selected : null;
+              if (!selected || selected.sender !== whatsApp.sender) return null;
+              const template = (await listTemplates(whatsApp)).find(t => t.name === selected.name && t.language === selected.language);
+              return template && (template.variables === 0 || template.variables === 2) ? {...selected,variables:template.variables} : null;
             } catch {
               console.warn("[wallet] No se pudo verificar la plantilla de WhatsApp");
               return null;
@@ -97,11 +102,16 @@ export async function runWalletRemindersOnce({
           const [current] = await db.select({ phone: drivers.phone }).from(drivers).where(eq(drivers.id, row.id));
           const latest = await walletDebtStatus(db, row.id, new Date());
           const currentTemplate = await readWalletWhatsAppSelection(db);
-          if (currentTemplate?.sender === whatsApp.sender && currentTemplate.name === selected.name && currentTemplate.language === selected.language &&
+          if (await readWaSetting(db, waSendingSetting) === "true" && await readWaSetting(db, waWebhookProofSetting) === whatsApp.sender &&
+            ((await verifiedWaSender(db))?.sender ?? process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID?.trim()) === whatsApp.sender &&
+            currentTemplate?.sender === whatsApp.sender && currentTemplate.name === selected.name && currentTemplate.language === selected.language &&
             current?.phone === row.phone && latest.debtDueAt === status.debtDueAt &&
             walletReminderStage(latest, new Date()) === "overdue") {
             try {
-              const messageId = await sendWhatsApp({ ...whatsApp, ...selected }, optedInPhone);
+              const formatDate = new Intl.DateTimeFormat("es-EC", { timeZone:"America/Guayaquil", dateStyle:"short", timeStyle:"short" });
+              const values: [string, string] | undefined = selected.variables === 2
+                ? ["US$ " + (latest.debtCents / 100).toFixed(2).replace(".", ","), formatDate.format(deadline) + " (Ecuador)"] : undefined;
+              const messageId = await sendWhatsApp({ ...whatsApp, ...selected, values }, optedInPhone);
               if (!messageId) {
                 console.warn("[wallet] NeuroAPI no aceptó un aviso WhatsApp");
               } else {

@@ -11,7 +11,7 @@ describe("NeuroAPI contract for wallet notices", () => {
         {...template,components:[{type:"BODY",text:"{{1}}"}]}, {...template,components:[...template.components,{type:"BUTTONS"}]},
         {...template,components:undefined}] }}));
     await expect(listWalletWhatsAppTemplates(options,send)).resolves.toEqual([
-      {name:"mora",language:"es",status:"APPROVED",category:"UTILITY"},
+      {name:"mora",language:"es",status:"APPROVED",category:"UTILITY",body:"Revisa tu billetera en RAPIDY.",variables:0,eligible:true},
     ]);
     const [url,req] = send.mock.calls[0];
     expect(new URL(String(url)).searchParams.get("from_phone_number_id")).toBe(options.sender);

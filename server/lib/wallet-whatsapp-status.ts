@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { appSettings } from "@db/schema";
+import { readWaSetting, verifiedWaSender, waWebhookProofSetting } from "./wallet-whatsapp-onboarding";
 import { getDb } from "../queries/connection";
 
 type Db = ReturnType<typeof getDb>;
@@ -35,12 +37,21 @@ function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function createWalletWhatsAppWebhook(write = async (item: Update) => updateKnownMessage(getDb(), item)) {
+async function observeSender(sender: string) {
+  if (!process.env.RAPIDY_WALLET_WHATSAPP_PUBLIC_ORIGIN) return;
+  const db = getDb();
+  if (await readWaSetting(db, waWebhookProofSetting) === sender) return;
+  const values = {key:waWebhookProofSetting,value:sender,updatedBy:null,updatedAt:new Date()};
+  await db.insert(appSettings).values(values).onConflictDoUpdate({target:appSettings.key,set:values,
+    setWhere:eq(appSettings.value,"")});
+}
+export function createWalletWhatsAppWebhook(write = async (item: Update) => updateKnownMessage(getDb(), item),
+    currentSender = async () => (process.env.RAPIDY_WALLET_WHATSAPP_PUBLIC_ORIGIN ? (await verifiedWaSender(getDb()))?.sender : undefined)
+      ?? process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID?.trim(), markSender = observeSender) {
   const webhook = new Hono();
   webhook.post("/", bodyLimit({ maxSize: maxBodyBytes }), async (c) => {
     const secret = process.env.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET;
-    const sender = process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID;
-    if (!secret || secret.length < 32 || !sender || !/^\d+$/.test(sender)) return c.body(null, 404);
+    if (!secret || secret.length < 32) return c.body(null, 404);
     const header = c.req.header("x-hub-signature-256");
     if (!header || !/^sha256=[a-f0-9]{64}$/i.test(header)) return c.body(null, 401);
     let raw: Buffer;
@@ -53,16 +64,22 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
     const signature = createHmac("sha256", secret).update(raw).digest();
     const provided = Buffer.from(header.slice(7), "hex");
     if (provided.length !== signature.length || !timingSafeEqual(signature, provided)) return c.body(null, 401);
+    let sender: string | undefined;
+    try { sender = await currentSender(); } catch { return c.body(null, 503); }
+    if (!sender || !/^\d+$/.test(sender)) return c.body(null, 404);
     let payload: Record<string, unknown>;
     try { payload = object(JSON.parse(raw.toString("utf8"))); } catch { return c.body(null, 400); }
     if (!Array.isArray(payload.entry)) return c.body(null, 204);
     const updates: Update[] = [];
+    let observed = false;
     for (const entry of payload.entry) {
       const changes = object(entry).changes;
       if (!Array.isArray(changes)) continue;
       for (const change of changes) {
         const value = object(object(change).value);
-        if (object(value.metadata).phone_number_id !== sender || !Array.isArray(value.statuses)) continue;
+        if (object(value.metadata).phone_number_id !== sender) continue;
+        observed = true;
+        if (!Array.isArray(value.statuses)) continue;
         for (const record of value.statuses) {
           const { id, status, timestamp } = object(record);
           if (typeof id !== "string" || !validId.test(id) || typeof status !== "string" ||
@@ -72,7 +89,7 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
         }
       }
     }
-    try { for (const item of updates) await write(item); }
+    try { if (observed) await markSender(sender); for (const item of updates) await write(item); }
     catch { console.warn("[wallet] No se pudo registrar el estado de WhatsApp"); return c.body(null, 503); }
     return c.body(null, 204);
   });

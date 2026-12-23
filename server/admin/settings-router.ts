@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
+import { eq, desc, and, gte, lte, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import {
   appSettings,
@@ -25,6 +25,8 @@ import {
 import { adminQuery } from "../middleware";
 import { emit } from "../events";
 import { guayaquilDateKey } from "../lib/dates";
+import { waSenderSetting, waWebhookProofSetting, waSendingSetting } from "../lib/wallet-whatsapp-onboarding";
+import { walletWhatsAppSetting } from "../lib/wallet-whatsapp";
 
 const SETTING_KEYS = [
   "app_name",
@@ -135,7 +137,8 @@ async function upsertSetting(
 export const adminSettingsProcedures = {
   settings: adminQuery.query(async () => {
     const db = getDb();
-    return db.select().from(appSettings);
+    return db.select().from(appSettings).where(notInArray(appSettings.key,
+      [waSenderSetting, waWebhookProofSetting, waSendingSetting, walletWhatsAppSetting]));
   }),
 
   updateSetting: adminQuery
