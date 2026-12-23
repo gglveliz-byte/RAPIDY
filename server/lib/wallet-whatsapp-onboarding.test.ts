@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { beginWaSignup, canCreateForWaba, checkSharedWhatsAppScope, verifyWaSender } from "./wallet-whatsapp-onboarding";
+import { beginWaSignup, canCreateForWaba, checkSharedWhatsAppScope, parseWaNumbers, waNumbers, verifyWaSender } from "./wallet-whatsapp-onboarding";
 const config = { apiKey:"mock", secret:"not-a-real-secret-use-fixture-only", origin:"https://rapidy.example" };
 describe("NeuroAPI RAPIDY onboarding",()=>{
   it("uses documented payload and never returns a signup URL on a foreign host",async()=>{
@@ -21,7 +21,7 @@ describe("NeuroAPI RAPIDY onboarding",()=>{
       .mockResolvedValueOnce(Response.json({success:false,code:"NEUROAPI_SCOPE_DENIED"},{status:403}))
       .mockResolvedValueOnce(Response.json({success:false,error:{code:"NEUROAPI_PHONE_NOT_FOUND"}},{status:404}));
     try {
-      await expect(checkSharedWhatsAppScope("otp-fixture-only",fake)).rejects.toThrow("WA_AUTH");
+      await expect(checkSharedWhatsAppScope("otp-fixture-only",fake)).rejects.toMatchObject({unauthorized:true,stage:"scope",status:403,code:"NEUROAPI_SCOPE_DENIED"});
       await expect(checkSharedWhatsAppScope("otp-fixture-only",fake)).resolves.toBeUndefined();
       expect(fake.mock.calls.every(([url,req])=>url.includes("/messaging/templates?limit=1") && req.method === "GET")).toBe(true);
     } finally { vi.unstubAllEnvs(); }
@@ -33,6 +33,22 @@ describe("NeuroAPI RAPIDY onboarding",()=>{
     expect(canCreateForWaba([first,second],"123456")).toBe(false);
     expect(canCreateForWaba([first,{...second,waba:null}],"123456")).toBe(false);
     expect(canCreateForWaba([first,{...second,waba:first.waba}],"123456")).toBe(true);
+  });
+  it("accepts only documented aliases and list wrappers, preserving all WABAs",async()=>{
+    const row = {otp_phone_number_id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number:"+12025550123",
+      phone_number_id:"123456",waba_id:"999999"};
+    const expected = [{id:row.otp_phone_number_id,sender:"123456",display:row.phone_number,waba:row.waba_id}];
+    expect(parseWaNumbers([row])).toEqual(expected);
+    expect(parseWaNumbers({numbers:[row]})).toEqual(expected);
+    expect(parseWaNumbers({items:[row]})).toEqual(expected);
+    expect(()=>parseWaNumbers([{...row,id:"3d219d91-d8ee-4360-977a-e4842368f338"}])).toThrow();
+    expect(()=>parseWaNumbers([row,{phone_number_id:"123456"}])).toThrow();
+    const failure = vi.fn().mockResolvedValueOnce(Response.json({success:true,data:{unexpected:"private-token-value"}}))
+      .mockResolvedValueOnce(Response.json({success:false,code:"META_ACCOUNT_RESTRICTED",error:"private-number"},{status:403}))
+      .mockResolvedValueOnce(new Response("<html>secret-page</html>",{status:200}));
+    await expect(waNumbers("mock",failure)).rejects.toMatchObject({diagnostic:"[numbers HTTP 200 schema obj(,otros)]"});
+    await expect(waNumbers("mock",failure)).rejects.toMatchObject({diagnostic:"[numbers HTTP 403 http META_ACCOUNT_RESTRICTED obj(code,error,success)]"});
+    await expect(waNumbers("mock",failure)).rejects.toMatchObject({diagnostic:"[numbers HTTP 200 json]"});
   });
   it("checks account membership and live status using scoped endpoint",async()=>{
     const fake = vi.fn().mockResolvedValueOnce(Response.json({success:true,data:[{id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"123456",display_phone_number:"+12025550123"}]}))

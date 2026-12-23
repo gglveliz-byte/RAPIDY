@@ -7,7 +7,7 @@ import { getDb } from "../queries/connection";
 import { walletEnabled } from "../lib/driver-wallet";
 import { activeWalletWaConnection, listWalletWhatsAppTemplates, readWalletWhatsAppSelection,
   walletWhatsAppSetting, walletWhatsAppSelection, walletWhatsAppOptions, walletVariables } from "../lib/wallet-whatsapp";
-import { beginWaSignup, canCreateForWaba, checkSharedWhatsAppScope, onboardingConfig, readWaSetting, verifiedWaSender, verifyWaSender, waKey,
+import { beginWaSignup, WaProviderError, canCreateForWaba, checkSharedWhatsAppScope, onboardingConfig, readWaSetting, verifiedWaSender, verifyWaSender, waKey,
   waMode, waNumbers, waRequest, waSenderId, waSenderSetting, waSendingSetting, waWebhookProofSetting } from "../lib/wallet-whatsapp-onboarding";
 
 export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => fetch(...args)) {
@@ -24,6 +24,11 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
   async function provider<T>(call: () => Promise<T>) {
     try { return await call(); }
     catch (error) {
+      if (error instanceof WaProviderError) {
+        if (error.unauthorized) throw new TRPCError({code:"PRECONDITION_FAILED",
+          message:"Revisa que la clave de NeuroAPI tenga el permiso whatsapp_cloud_api. " + error.diagnostic});
+        throw new TRPCError({code:"BAD_GATEWAY",message:"NeuroAPI no confirmó la operación. " + error.diagnostic});
+      }
       if (error instanceof Error && error.message === "WA_AUTH") throw new TRPCError({
         code: "PRECONDITION_FAILED", message: "Revisa que la clave de NeuroAPI tenga el permiso whatsapp_cloud_api.",
       });

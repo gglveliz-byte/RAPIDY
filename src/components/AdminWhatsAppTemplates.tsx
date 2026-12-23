@@ -34,7 +34,8 @@ function Feedback({ error, success }: { error?: boolean | { message: string } | 
     "Configura URL pública y secreto webhook para verificar un número nuevo.",
     "Verifica billetera, consentimiento, remitente y plantilla aprobada antes de activar.",
   ];
-  return error ? <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">{guidance.includes(message) ? message : "No se pudo completar. Revisa la configuración o inténtalo de nuevo."}</p>
+  const diagnostic = /^(?:NeuroAPI no confirmó la operación\.|Revisa que la clave de NeuroAPI tenga el permiso whatsapp_cloud_api\.) \[(?:scope|numbers|limits|signup|templates) (?:HTTP [1-5][0-9]{2}|red) (?:http|json|schema|network)(?: [A-Za-z0-9_(), ]{1,240})?\]$/.test(message);
+  return error ? <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">{guidance.includes(message) || diagnostic ? message : "No se pudo completar. Revisa la configuración o inténtalo de nuevo."}</p>
     : success ? <p role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{success}</p> : null;
 }
 
