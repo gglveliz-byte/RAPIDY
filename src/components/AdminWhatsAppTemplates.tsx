@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, CheckCircle2, MessageCircle, RefreshCw } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 
-const defaultBody = "Hola. Tu saldo vencido de Rapidy es de {{1}}. Fecha de vencimiento: {{2}}. Puedes revisar el detalle y cómo pagar desde tu billetera en Rapidy.";
+const defaultBody = "Rapidy informa que tienes un saldo pendiente de {{1}} con vencimiento el {{2}}. Revisa el detalle y registra tu pago en la sección Billetera de la app";
+const defaultName = "rapidy_deuda_vencida";
 const keyFor = ({ name, language }: { name: string; language: string }) => JSON.stringify([name, language]);
 const languages = [{ value: "es", label: "Español" }, { value: "es_MX", label: "Español (México)" }, { value: "es_ES", label: "Español (España)" }];
 const statuses: Record<string, string> = {
-  APPROVED: "Aprobada", PENDING: "En revisión", REJECTED: "Rechazada", PAUSED: "Pausada", DISABLED: "Deshabilitada",
+  APPROVED: "Aprobada", PENDING: "En revisión", IN_APPEAL: "En apelación", PENDING_DELETION: "Eliminación pendiente", REJECTED: "Rechazada", PAUSED: "Pausada", DISABLED: "Deshabilitada",
 };
 const noticeStatuses: Record<string, string> = {
   accepted: "Aceptado por proveedor", sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "Fallido",
@@ -26,6 +27,7 @@ function Feedback({ error, success }: { error?: boolean | { message: string } | 
   const message = typeof error === "object" && error ? error.message : "";
   // Only display explicit, static server guidance; never display provider bodies or URLs.
   const guidance = [
+    "Ya existe una plantilla con ese nombre e idioma. Actualiza el catálogo.",
     "Revisa que la clave de NeuroAPI tenga el permiso whatsapp_cloud_api.",
     "La clave incluye varias cuentas de WhatsApp. Usa una clave limitada a la WABA de RAPIDY para crear plantillas aquí.",
     "Verifica primero el webhook entrante firmado de este número de RAPIDY.",
@@ -42,15 +44,19 @@ function Feedback({ error, success }: { error?: boolean | { message: string } | 
 export default function AdminWhatsAppTemplates() {
   const [phone,setPhone]=useState("");
   const [selection, setSelection] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(defaultName);
+  const [changing,setChanging]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [submitted,setSubmitted]=useState("");
   const [language, setLanguage] = useState("es");
   const [body, setBody] = useState(defaultBody);
   const [returned, setReturned] = useState(false);
   const [connectUrlError, setConnectUrlError] = useState(false);
   const [confirmDispatch, setConfirmDispatch] = useState(false);
   const utils = trpc.useUtils();
-  const config = trpc.admin.waTemplates.get.useQuery();
-  const templates = trpc.admin.waTemplates.list.useQuery(undefined, { enabled: config.data?.webhookVerified === true });
+  const config = trpc.admin.waTemplates.get.useQuery(undefined,{refetchInterval:q=>q.state.data?.webhookVerified ? false : 15000});
+  const templates = trpc.admin.waTemplates.list.useQuery(undefined, { enabled: config.data?.webhookVerified === true,
+    refetchInterval:q=>q.state.data?.templates.some(t=>t.status==="PENDING" || t.status==="IN_APPEAL") || (submitted && !q.state.data?.templates.some(t=>keyFor(t)===submitted)) ? 60000 : false });
   const recent = trpc.admin.waTemplates.recent.useQuery();
   useEffect(() => {
     const current = new URL(window.location.href);
@@ -87,7 +93,7 @@ export default function AdminWhatsAppTemplates() {
     },
   });
   const create = trpc.admin.waTemplates.create.useMutation({
-    onSuccess: () => { setName(""); void utils.admin.waTemplates.list.invalidate(); },
+    onSuccess: (_,input) => { setSubmitted(keyFor(input)); setEditing(false); void utils.admin.waTemplates.list.invalidate(); },
   });
   const save = trpc.admin.waTemplates.save.useMutation({
     onSuccess: (_, selected) => {
@@ -111,7 +117,9 @@ export default function AdminWhatsAppTemplates() {
   const bodyValid = (placeholders.length === 0 && !/[{}]/.test(body)) ||
     (placeholders.length === 2 && placeholders[0] === "{{1}}" && placeholders[1] === "{{2}}" &&
       !/[{}]/.test(body.replace(/{{[12]}}/g, "")));
-  const canCreate = !!data?.webhookVerified && /^[a-z0-9_]{1,128}$/.test(name.trim()) && body.trim().length >= 5 && body.trim().length <= 1024 && bodyValid;
+  const reminder=options.find(item=>keyFor(item)===(submitted || current || keyFor({name:defaultName,language:"es"})));
+  const duplicate=options.some(t=>t.name===name.trim() && t.language===language) || submitted===keyFor({name:name.trim(),language});
+  const canCreate = templates.isSuccess && !duplicate && !!data?.webhookVerified && /^[a-z][a-z0-9_]{0,127}$/.test(name.trim()) && body.trim().length >= 5 && body.trim().length <= 1024 && bodyValid;
   const canActivate = data?.sendingAllowed && data.webhookVerified && data.optedIn && !!activeTemplate && !templates.isError && !!data.sender;
   const submitTemplate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -124,7 +132,7 @@ export default function AdminWhatsAppTemplates() {
         <h2 id="whatsapp-collection-title" className="flex items-center gap-2 text-base font-bold">
           <MessageCircle className="size-5 shrink-0 text-emerald-600" aria-hidden="true" /> WhatsApp: cobranza
         </h2>
-        <p className="text-xs text-zinc-600 dark:text-zinc-300">Conecta tu número, presenta plantillas de utilidad y elige la que se usará para avisar a repartidores con deuda vencida. Esto no modifica el OTP.</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-300">Los avisos de deuda se gestionan aquí. El acceso por código OTP sigue separado.</p>
       </header>
       {config.isPending ? <p role="status" className="text-sm">Cargando configuración de WhatsApp…</p> : config.isError || !data ? (
         <div><Feedback error /><button type="button" className={button} onClick={() => void config.refetch()}>Reintentar configuración</button></div>
@@ -134,19 +142,20 @@ export default function AdminWhatsAppTemplates() {
             <h3 className="text-sm font-bold">1. Número de WhatsApp</h3>
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${data.sender ? "bg-emerald-100 text-emerald-900" : "bg-zinc-100 text-zinc-700"}`}>
               {data.sender && <CheckCircle2 className="size-3" aria-hidden="true" />}
-              {data.sender ? "Número configurado" : "Sin número"}
+              {data.webhookVerified ? "Conectado" : data.sender ? "Pendiente de verificación" : "Sin número"}
             </span>
           </div>
-          {data.displayNumber && <p className="break-all text-sm">Número actual: <strong>{data.displayNumber}</strong></p>}
-          {data.sender && <div className={`space-y-2 rounded-xl p-3 text-xs ${data.webhookVerified ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"}`}>
-            <p className="font-bold">{data.webhookVerified ? "Webhook entrante verificado" : "Webhook pendiente de verificación"}</p>
-            {!data.webhookVerified && <>
-              <p>Envía un WhatsApp de prueba desde otro teléfono al número de RAPIDY. Después actualiza este estado para comprobar que recibimos el webhook firmado. Hasta entonces no podrás presentar plantillas ni activar los avisos.</p>
-              <button type="button" className={button} disabled={check.isPending} onClick={() => check.mutate()}>
-                <RefreshCw className="size-4" aria-hidden="true" /> {config.isFetching ? "Comprobando…" : "Comprobar webhook"}
-              </button>
-            </>}
+          {data.displayNumber && <p className="break-all text-lg font-bold">{data.displayNumber}</p>}
+          {data.webhookVerified && <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+            <p className="font-semibold">WhatsApp Business · Coexistencia</p>
+            <p>Webhook entrante verificado</p>
           </div>}
+          {data.sender && !data.webhookVerified && <div className="space-y-2 text-sm">
+            <p>Envía un mensaje desde otro teléfono a esta línea para verificar la recepción.</p>
+            <button type="button" className={button} disabled={check.isPending} onClick={()=>check.mutate()}>Comprobar webhook</button>
+          </div>}
+          {data.sender && <button className="min-h-11 text-sm underline" type="button" onClick={()=>setChanging(v=>!v)}>{changing?"Cancelar cambio":"Cambiar número"}</button>}
+          {(!data.sender || changing) && <>
           {data.canConnect ? (
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
               <label className="grid gap-1 text-sm font-semibold">WhatsApp Business de Rapidy
@@ -157,8 +166,9 @@ export default function AdminWhatsAppTemplates() {
                 {connect.isPending ? "Abriendo conexión…" : "Conectar WhatsApp"} <ArrowUpRight className="size-4" aria-hidden="true" />
               </button>
             </div>
-          ) : <p className="text-xs">La conexión de números no está disponible. Comprueba que RAPIDY tenga su propia clave de NeuroAPI con permisos de WhatsApp.</p>}
+          ) : <p>Falta configurar NeuroAPI en el servidor.</p>}
           <Feedback error={connect.error || connectUrlError} />
+          </>}
           {!data.webhookVerified && check.data && <p role="status" className="text-sm">{statusText[check.data.status]}</p>}
           <Feedback error={check.error}/>
           {!data.sender && <div className="space-y-2 text-sm">
@@ -169,8 +179,19 @@ export default function AdminWhatsAppTemplates() {
 
         <div className={card}>
           <h3 className="text-sm font-bold">2. Plantillas de utilidad</h3>
-          {!data.configured ? <p className="text-xs">Conecta y verifica un número para gestionar sus plantillas.</p> : <>
-            <form onSubmit={submitTemplate} className="space-y-3">
+          {!data.webhookVerified ? <p className="text-xs">Conecta y verifica un número para gestionar sus plantillas.</p> : <>
+            <div className="space-y-2 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800" aria-live="polite">
+              <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">Revisión de Meta</p>
+              {reminder ? <>
+                <p className="break-all text-sm font-semibold">{reminder.name} · {reminder.language}</p>
+                <p className="font-bold">{statuses[reminder.status]??reminder.status}</p>
+                <p className="text-sm">{reminder.body}</p>
+                <p className="text-xs">{reminder.eligible?"Disponible para asignar a los avisos de deuda.":reminder.status==="PENDING"?"Meta está revisando la plantilla. Esta pantalla se actualiza cada minuto.":reminder.status==="REJECTED"?"Revisa el contenido y presenta otra versión con un nombre distinto.":"No disponible para avisos de deuda."}</p>
+              </> : <p className="text-sm">{submitted?"Solicitud enviada. Esperando que aparezca en el catálogo.":templates.isFetching?"Consultando a Meta…":templates.isError?"Estado sin confirmar. Actualiza el catálogo.":"Recordatorio preparado para enviar a revisión."}</p>}
+              {templates.dataUpdatedAt>0 && <p className="text-xs">Última consulta · {formatNoticeDate(new Date(templates.dataUpdatedAt).toISOString())}</p>}
+            </div>
+            {(reminder || submitted) && <button type="button" className={button} onClick={()=>{setName("");setEditing(v=>!v);create.reset()}}>{editing?"Cancelar":"Crear otra plantilla"}</button>}
+            {(editing || (!reminder && !submitted && templates.isSuccess)) && <form onSubmit={submitTemplate} className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold">Nombre de la plantilla
                   <input className={input} value={name} maxLength={128} required placeholder="recordatorio_de_mora" onChange={(event) => setName(event.target.value)} />
@@ -193,10 +214,11 @@ export default function AdminWhatsAppTemplates() {
                 {create.isPending ? "Presentando…" : "Enviar plantilla a revisión"}
               </button>
               <Feedback error={create.error} success={create.isSuccess ? "Plantilla presentada. Espera su aprobación antes de asignarla." : undefined} />
-            </form>
+              {duplicate && <p className="text-sm">Ya se presentó este nombre e idioma. Usa otro nombre para una nueva versión.</p>}
+            </form>}
             <div className="space-y-2 border-t border-zinc-200 pt-3 dark:border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-bold">Catálogo del número</h4>
+                <h4 className="text-xs font-bold">Catálogo de Meta</h4>
                 <button type="button" className={button} disabled={templates.isFetching} onClick={() => void templates.refetch()}>
                   <RefreshCw className="size-4" aria-hidden="true" />{templates.isFetching ? "Consultando…" : "Actualizar plantillas"}
                 </button>

@@ -122,7 +122,7 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
       expect(fakeCatalog.mock.calls.some(([url])=>String(url).includes("/messaging/templates"))).toBe(false);
       await expect(adminSettings.connect({phone:"+12025550123"})).resolves.toMatchObject({url:expect.stringContaining("/connect/session")});
       expect(fakeCatalog.mock.calls.some(([url])=>String(url).includes("/messaging/numbers"))).toBe(false);
-      await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+      await expect(adminSettings.create({name:"nuevo_aviso",language:listed.language,body:listed.body})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
       await expect(adminSettings.setSending({enabled:true})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
       const body = JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:"99999",display_phone_number:"12025550123"},messages:[{id:"test"}]}}]}]});
       const hmac = createHmac("sha256",hookSecret).update(body).digest("hex");
@@ -130,7 +130,7 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
       expect((await hook.request(hookUrl,{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+"0".repeat(64)}})).status).toBe(401);
       expect((await hook.request(hookUrl,{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+hmac}})).status).toBe(204);
       await expect(adminSettings.get()).resolves.toMatchObject({webhookVerified:true});
-      await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).resolves.toEqual({success:true});
+      await expect(adminSettings.create({name:"nuevo_aviso",language:listed.language,body:listed.body})).resolves.toEqual({success:true});
       await expect(anonSettings.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       await expect(adminSettings.list()).resolves.toEqual({templates:[listed]});
       await expect(adminSettings.save({name:"otro_template",language:"es"})).rejects.toMatchObject({ code: "BAD_REQUEST" });

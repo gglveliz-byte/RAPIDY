@@ -25,6 +25,8 @@ try {
     const proc = url.pathname.split("/api/trpc/")[1];
     if (!proc) return route.fulfill({ contentType: "text/event-stream", body: "" });
     let json = [];
+    if (proc === "admin.webPushConfig") json = {publicKey:"mock"};
+
     if(proc==="admin.waTemplates.numbers")errors.push("Unexpected global numbers request");
     if(proc==="admin.waTemplates.recent")json={notices:[],rows:[]};
     if (proc === "login.checkAuth") json = { authenticated: true, role: "admin", user: { id: 2, role: "admin" } };
@@ -42,11 +44,24 @@ try {
     return route.fulfill({ json: { result: { data: { json } } } });
   });
   const page = await context.newPage();
+  await page.addInitScript(()=>{Notification.requestPermission=async()=>"denied"});
+
   page.setDefaultTimeout(7000);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(new URL("/admin/whatsapp", origin).href);
   await page.getByRole("heading", { name: "WhatsApp: cobranza" }).waitFor();
   await page.getByText("Despacho automático: desactivado").waitFor();
+  assert.equal(await page.locator('input[type="tel"]').count(),0);
+  await page.getByText("Conectado",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Activar avisos web"}).click();
+  const notice=page.locator("[data-sonner-toast]").first();
+  await notice.waitFor();
+  await page.waitForTimeout(550);
+  const box=await notice.boundingBox();
+  assert(box && box.y>=0 && box.y<60 && box.x>=0 && box.x+box.width<=361,JSON.stringify(box));
+  assert.equal(await notice.evaluate(node=>getComputedStyle(node).backgroundColor),"rgb(255, 255, 255)");
+  console.log("PASS aviso móvil",box);
+  await notice.locator("[data-close-button]").click();
   const save = page.getByRole("button", { name: "Guardar plantilla" });
   await save.waitFor();
   assert(await save.isDisabled());

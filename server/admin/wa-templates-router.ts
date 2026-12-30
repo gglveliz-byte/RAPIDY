@@ -54,7 +54,7 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
       const webhookVerified = !!connection && proof === connection.sender;
       return { configured: !!connection && verified?.sender === connection.sender, enabled: !!selected && optedIn && sendingAllowed && sendingEnabled && webhookVerified,
         templateName: selected?.name ?? null, language: selected?.language ?? null, sender: connection?.sender ?? null,
-        displayNumber: webhookVerified ? verified?.display ?? null : null, canConnect: !!onboardingConfig(), optedIn, sendingAllowed, sendingEnabled, webhookVerified };
+        displayNumber: verified?.display ?? null, canConnect: !!onboardingConfig(), optedIn, sendingAllowed, sendingEnabled, webhookVerified };
     }),
     connect: adminQuery.input(z.object({ phone: z.string().regex(/^\+[1-9]\d{7,14}$/) })).mutation(async ({input,ctx}) => {
       const config = onboardingConfig();
@@ -106,10 +106,13 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
         if (await readWaSetting(getDb(),waWebhookProofSetting)!==connection.sender) throw new TRPCError({
           code:"PRECONDITION_FAILED",message:"Verifica primero el webhook entrante firmado de este número de RAPIDY.",
         });
+        const existing=await provider(()=>listWalletWhatsAppTemplates(connection,send,true));
+        if(existing.some(t=>t.name===input.name && t.language===input.language))
+          throw new TRPCError({code:"CONFLICT",message:"Ya existe una plantilla con ese nombre e idioma. Actualiza el catálogo."});
         const query = new URLSearchParams({from_phone_number_id:connection.sender});
         const example = walletVariables(input.body)===2 ? { example:{body_text:[["US$ 12,50","23/12/2026 16:00"]]} } : {};
         await provider(()=>waRequest("/messaging/templates?"+query.toString(),connection.apiKey,{
-          name:input.name,language:input.language,category:"UTILITY",components:[{type:"BODY",text:input.body,...example}],
+          from_phone_number_id:connection.sender,name:input.name,language:input.language,category:"UTILITY",components:[{type:"BODY",text:input.body,...example}],
         },send,connection.sender));
         return {success:true as const};
       }),

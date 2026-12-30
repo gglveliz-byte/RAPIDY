@@ -312,3 +312,33 @@ input, textarea {
   }
 }
 
+
+/* Shared notices stay legible over maps and dashboards. */
+[data-sonner-toaster] [data-sonner-toast].rapidy-toast {
+  background: #fff;
+  color: #18181b;
+  border: 1px solid #e4e4e7;
+  border-radius: 16px;
+  padding: 16px 46px 16px 18px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 30px rgb(0 0 0 / .16);
+}
+.dark [data-sonner-toaster] [data-sonner-toast].rapidy-toast {
+  background: #202024;
+  color: #fafafa;
+  border-color: #414149;
+}
+[data-sonner-toaster] .rapidy-toast [data-close-button] {
+  inset: 50% 8px auto auto;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  color: inherit;
+  border: none;
+}
+.rapidy-toast[data-type="error"] [data-icon] {color: #e5484d}
+.rapidy-toast[data-type="success"] [data-icon] {color: #059669}
+.rapidy-toast[data-type="warning"] [data-icon] {color: #d97706}

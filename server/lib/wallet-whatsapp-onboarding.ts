@@ -29,7 +29,9 @@ function shape(value: unknown, depth = 0): string {
 function providerCode(body: unknown): string | undefined {
   const data = asObject(body);
   const code = data.code ?? asObject(data.error).code ?? data.error;
-  // Only provider-declared error namespaces, never error free text or arbitrary tokens.
+  if(typeof code==="number" && Number.isSafeInteger(code)) return "META_"+code;
+  if(typeof data.code==="string" && /^[A-Z][A-Z_0-9]{2,60}$/.test(data.code)) return data.code;
+  // Restrict free-form error strings to documented namespaces.
   return typeof code === "string" && /^(?:NEUROAPI_|OTP_API_KEY_|META_)[A-Z0-9_]{1,64}$/.test(code) ? code : undefined;
 }
 type WaStage = "scope" | "numbers" | "limits" | "signup" | "templates";
