@@ -14,8 +14,8 @@ try {
   let rejected = true;
   let current = null;
   const catalog = [
-    { name: "aviso_mora", language: "es", status: "APPROVED", category: "UTILITY" },
-    { name: "aviso_mora", language: "es_MX", status: "APPROVED", category: "UTILITY" },
+    { name: "aviso_mora", language: "es", status: "APPROVED", category: "UTILITY", eligible:true, body:"Saldo pendiente", variables:0 },
+    { name: "aviso_mora", language: "es_MX", status: "APPROVED", category: "UTILITY", eligible:true, body:"Saldo pendiente", variables:0 },
   ];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -25,8 +25,10 @@ try {
     const proc = url.pathname.split("/api/trpc/")[1];
     if (!proc) return route.fulfill({ contentType: "text/event-stream", body: "" });
     let json = [];
+    if(proc==="admin.waTemplates.numbers")errors.push("Unexpected global numbers request");
+    if(proc==="admin.waTemplates.recent")json={notices:[],rows:[]};
     if (proc === "login.checkAuth") json = { authenticated: true, role: "admin", user: { id: 2, role: "admin" } };
-    if (proc === "admin.waTemplates.get") json = { configured, enabled: false, templateName: current?.name ?? null, language: current?.language ?? null };
+    if (proc === "admin.waTemplates.get") json = { configured, canConnect:true, webhookVerified:configured, sender:configured?"99999":null, enabled: false, templateName: current?.name ?? null, language: current?.language ?? null };
     if (proc === "admin.waTemplates.list") {
       catalogReads++;
       json = { templates: catalog };
@@ -40,16 +42,17 @@ try {
     return route.fulfill({ json: { result: { data: { json } } } });
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(7000);
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(new URL("/admin/settings", origin).href);
-  await page.getByRole("heading", { name: "WhatsApp: cobranza por mora" }).waitFor();
+  await page.goto(new URL("/admin/whatsapp", origin).href);
+  await page.getByRole("heading", { name: "WhatsApp: cobranza" }).waitFor();
   await page.getByText("Despacho automático: desactivado").waitFor();
   const save = page.getByRole("button", { name: "Guardar plantilla" });
   await save.waitFor();
   assert(await save.isDisabled());
   await page.getByLabel("Plantilla aprobada").selectOption({ label: "aviso_mora (es_MX)" });
   await save.click();
-  await page.getByText("No se pudo guardar la plantilla.", { exact: false }).waitFor();
+  await page.getByText("No se pudo completar.", { exact: false }).waitFor();
   rejected = false;
   await save.click();
   await page.getByText("Plantilla guardada. No se envió ningún mensaje.").waitFor();
@@ -57,11 +60,16 @@ try {
   assert(await save.isDisabled());
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.reload();
-  await page.getByText("Plantilla guardada: aviso_mora (es_MX)").waitFor();
+  await page.locator("strong").filter({hasText:"aviso_mora (es_MX)"}).first().waitFor();
   const before = catalogReads;
   configured = false;
   await page.reload();
-  await page.getByText("NeuroAPI para mensajería no está configurado en el servidor.").waitFor();
+  await page.getByText("Sin número",{exact:true}).waitFor();
+  assert.equal(await page.getByText("Número disponible").count(),0);
+  const connect=page.getByRole("button",{name:"Conectar WhatsApp"});
+  assert(await connect.isDisabled());
+  await page.getByRole("textbox",{name:/WhatsApp Business de Rapidy/}).fill("+12025550123");
+  assert(await connect.isEnabled());
   assert.equal(catalogReads, before);
   assert.deepEqual(errors, []);
   console.log("PASS mobile Settings: approved language selection, save failure and retry, reload, and unconfigured state");

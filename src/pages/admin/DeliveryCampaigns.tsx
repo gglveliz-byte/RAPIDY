@@ -28,7 +28,7 @@ export default function DeliveryCampaigns() {
   }, []);
 
   return <AdminLayout><section className="mx-auto w-full max-w-3xl space-y-4 p-4">
-    <header><h1 className="text-2xl font-bold">Campañas para repartidores</h1>
+    <header><h1 className="text-2xl font-bold">Incentivos y clima</h1>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">Bonos por entrega completada. Si coinciden campañas, se aplica solo la de mayor valor.</p>
     </header>
     {list.isError && <p role="alert">No se pudieron cargar las campañas. <button onClick={() => void list.refetch()} className="underline">Reintentar</button></p>}
@@ -44,7 +44,14 @@ export default function DeliveryCampaigns() {
         zoneId: form.zoneId || undefined,
       });
     }}>
-      <h2 className="font-semibold">Programar una campaña</h2>
+      <h2 className="font-semibold">Programar un incentivo</h2>
+      <p className="text-sm">Elige un motivo, ajusta el bono y confirma el horario y el sector. La activación por clima es manual.</p>
+      <div className="flex flex-wrap gap-2">{["Lluvia","Tormenta","Calor intenso"].map(reason=>
+        <button key={reason} type="button" className={button} onClick={()=>{
+          const local=(ms:number)=>new Date(ms-5*3600000).toISOString().slice(0,16);
+          const now=Date.now();
+          setForm({...form,name:"Clima · "+reason,starts:local(now),ends:local(now+7200000)});
+        }}>{reason} · 2 h</button>)}</div>
       <label className="block">Nombre<input value={form.name} required minLength={2} maxLength={80} className={field} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">Bono por entrega (USD)<input value={form.amount} type="number" inputMode="decimal" required min="0.01" max="1000" step="0.01" className={field} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>

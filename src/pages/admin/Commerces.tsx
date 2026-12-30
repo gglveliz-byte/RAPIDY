@@ -1,3 +1,4 @@
+import { dailyHours } from "@contracts/serviceZones";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -960,13 +961,28 @@ export default function AdminCommerces() {
                 </div>
                 <div>
                   <label htmlFor="commerce-open-hours" className="text-[10px] uppercase font-bold text-zinc-500 dark:text-zinc-400 mb-1 block">Horarios de atención</label>
-                  <input
+                  <label className="flex items-center gap-2 py-2 text-xs"><input type="checkbox" checked={!!dailyHours(editForm.openHours)}
+                    onChange={e=>setEditForm({...editForm,openHours:e.target.checked?"Diario 08:00–20:00":""})}/>Aplicar horario diario (Ecuador continental)</label>
+                  {dailyHours(editForm.openHours) ? <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                    {(["start","end"] as const).map(key=>{
+                      const hours=dailyHours(editForm.openHours)!;
+                      return <label key={key} className="text-xs">{key==="start"?"Abre":"Cierra"}
+                        <input className="block rounded-lg border bg-transparent p-2" type="time" value={hours[key]} onChange={e=>{
+                          if(!e.target.value)return;
+                          const next={...hours,[key]:e.target.value};
+                          setEditForm({...editForm,openHours:"Diario "+next.start+"–"+next.end});
+                        }}/></label>
+                    })}
+                    </div>
+                    <p className="text-xs">Horas iguales permiten 24 h. El cierre manual tiene prioridad.</p>
+                  </div> : <input
                     id="commerce-open-hours"
-                    placeholder="Ej: Lun-Vie 9-21"
+                    placeholder="Informativo, sin cierre automático"
                     value={editForm.openHours}
                     onChange={(e) => setEditForm({...editForm, openHours: e.target.value})}
                     className="w-full h-11 px-4 bg-white dark:bg-[#1A1A1E] border border-zinc-200 dark:border-white/10 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                  />
+                  />}
                 </div>
               </div>
 

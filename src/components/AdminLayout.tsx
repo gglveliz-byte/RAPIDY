@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router";
 import {
-  LayoutDashboard, ShoppingBag, Store, Truck, Package, Settings, LogOut, ClipboardList, Scale,
+  Headphones, Wallet, MessageCircle, CloudRain, MapPin, LayoutDashboard, ShoppingBag, Store, Truck, Package, Settings, LogOut, ClipboardList, Scale,
 } from "lucide-react";
 import { trpcMutate } from "@/hooks/useDeliveryData";
 import { queryClient, trpc } from "@/providers/trpc";
@@ -19,6 +19,11 @@ const navItems = [
   { icon: ShoppingBag, label: "Pedidos", path: "/admin/orders" },
   { icon: Package, label: "Productos", path: "/admin/products" },
   { icon: ClipboardList, label: "Solicitudes", path: "/admin/solicitudes" },
+  { icon: Wallet, label: "Finanzas", path: "/admin/wallet" },
+  { icon: MessageCircle, label: "WhatsApp", path: "/admin/whatsapp" },
+  { icon: MapPin, label: "Sectores", path: "/admin/service-zones" },
+  { icon: CloudRain, label: "Incentivos", path: "/admin/campanas" },
+  { icon: Headphones, label: "Soporte", path: "/admin/soporte" },
   { icon: Scale, label: "Legal", path: "/admin/legal" },
   { icon: Settings, label: "Config", path: "/admin/settings" },
 ];
@@ -168,7 +173,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
-        <div className="flex items-center justify-around">
+        <div className="flex items-center overflow-x-auto gap-1">
           {navItems.map((item) => {
             const isActive = location.pathname === item.path;
             const isOrders = item.path === "/admin/orders";
@@ -178,7 +183,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => navigate(item.path)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex-1 min-h-[44px] max-w-[56px] flex flex-col items-center justify-center gap-0.5 px-0.5 py-1 rounded-xl transition-all active:scale-95 ${
+                className={`shrink-0 min-h-[48px] w-[76px] flex flex-col items-center justify-center gap-0.5 px-0.5 py-1 rounded-xl transition-all active:scale-95 ${
                   isActive
                     ? "text-brand-strong bg-brand/10 font-bold dark:text-brand"
                     : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 font-medium"

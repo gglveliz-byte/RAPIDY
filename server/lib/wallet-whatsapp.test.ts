@@ -15,7 +15,7 @@ describe("NeuroAPI contract for wallet notices", () => {
     ]);
     const [url,req] = send.mock.calls[0];
     expect(new URL(String(url)).searchParams.get("from_phone_number_id")).toBe(options.sender);
-    expect(req?.headers).toEqual({"x-api-key":"qa"});
+    expect(req?.headers).toEqual({"x-api-key":"qa","x-phone-number-id":options.sender});
   });
 
   it("requires the documented acceptance ID and never mistakes arbitrary success for delivery", async () => {

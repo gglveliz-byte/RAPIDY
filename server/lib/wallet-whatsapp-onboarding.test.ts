@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { beginWaSignup, canCreateForWaba, parseWaNumbers, waNumbers, verifyWaSender } from "./wallet-whatsapp-onboarding";
+import { matchInbound, beginWaSignup } from "./wallet-whatsapp-onboarding";
 const config = { apiKey:"mock", secret:"not-a-real-secret-use-fixture-only", origin:"https://rapidy.example" };
 describe("NeuroAPI RAPIDY onboarding",()=>{
   it("uses documented payload and never returns a signup URL on a foreign host",async()=>{
@@ -8,18 +8,18 @@ describe("NeuroAPI RAPIDY onboarding",()=>{
     await expect(beginWaSignup(config,"coexistence",fake)).resolves.toEqual({url:"https://neurochat.com.ec/connect/session?id=QA&token=fixture"});
     expect(JSON.parse(String(fake.mock.calls[0][1]?.body))).toEqual({
       service_type:"whatsapp_cloud_api",connection_mode:"coexistence",
-      return_url:config.origin+"/admin/settings?whatsapp=return",webhook_url:config.origin+"/api/webhooks/neuroapi/whatsapp",
+      return_url:config.origin+"/admin/whatsapp?whatsapp=return",webhook_url:config.origin+"/api/webhooks/neuroapi/whatsapp",
       webhook_secret:config.secret,
     });
     fake.mockResolvedValueOnce(Response.json({success:true,data:{session_id:"QA",url:"https://neurochat.com.ec.other.example/connect/session?id=QA&token=fixture"}}));
     await expect(beginWaSignup(config,"coexistence",fake)).rejects.toThrow("WA_URL");
   });
-  it("lists an authenticated empty account without querying templates",async()=>{
-    const fake = vi.fn().mockResolvedValueOnce(Response.json({success:true,data:[]}));
-    await expect(waNumbers("otp-fixture-only",fake)).resolves.toEqual([]);
+  it("passes only the session binding to the callback without querying other accounts",async()=>{
+    const fake=vi.fn().mockResolvedValueOnce(Response.json({success:true,data:{
+      url:"https://neurochat.com.ec/connect/session?id=QA&token=test",session_id:"QA"}}));
+    await beginWaSignup(config,"coexistence",fake,"binding-id");
     expect(fake).toHaveBeenCalledTimes(1);
-    expect(fake.mock.calls[0][0]).toContain("/messaging/numbers");
-    expect(fake.mock.calls[0][1].method).toBe("GET");
+    expect(JSON.parse(fake.mock.calls[0][1].body).webhook_url).toBe(config.origin+"/api/webhooks/neuroapi/whatsapp?binding=binding-id");
   });
   it("lets the scoped signup endpoint deny an OTP-only key before provisioning",async()=>{
     const fake = vi.fn().mockResolvedValueOnce(Response.json({success:false,code:"NEUROAPI_SCOPE_DENIED"},{status:403}));
@@ -27,34 +27,19 @@ describe("NeuroAPI RAPIDY onboarding",()=>{
     expect(fake).toHaveBeenCalledTimes(1);
     expect(fake.mock.calls[0][0]).toContain("/connect/sessions");
   });
-  it("does not create templates when provider selection could target another WABA",()=>{
-    const first = {id:"a",sender:"123456",display:"+12025550123",waba:"999999"};
-    const second = {id:"b",sender:"234567",display:"+12025550124",waba:"111111"};
-    expect(canCreateForWaba([first],"123456")).toBe(true);
-    expect(canCreateForWaba([first,second],"123456")).toBe(false);
-    expect(canCreateForWaba([first,{...second,waba:null}],"123456")).toBe(false);
-    expect(canCreateForWaba([first,{...second,waba:first.waba}],"123456")).toBe(true);
+  it("separates the key and redacts provider errors",async()=>{
+    const fake=vi.fn().mockResolvedValueOnce(Response.json({code:"META_ACCOUNT_RESTRICTED",error:"private-number"},{status:403}));
+    await expect(beginWaSignup(config,"coexistence",fake)).rejects.toMatchObject({diagnostic:expect.not.stringContaining("private-number")});
   });
-  it("accepts only documented aliases and list wrappers, preserving all WABAs",async()=>{
-    const row = {otp_phone_number_id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number:"+12025550123",
-      phone_number_id:"123456",waba_id:"999999"};
-    const expected = [{id:row.otp_phone_number_id,sender:"123456",display:row.phone_number,waba:row.waba_id}];
-    expect(parseWaNumbers([row])).toEqual(expected);
-    expect(parseWaNumbers({numbers:[row]})).toEqual(expected);
-    expect(parseWaNumbers({items:[row]})).toEqual(expected);
-    expect(()=>parseWaNumbers([{...row,id:"3d219d91-d8ee-4360-977a-e4842368f338"}])).toThrow();
-    expect(()=>parseWaNumbers([row,{phone_number_id:"123456"}])).toThrow();
-    const failure = vi.fn().mockResolvedValueOnce(Response.json({success:true,data:{unexpected:"private-token-value"}}))
-      .mockResolvedValueOnce(Response.json({success:false,code:"META_ACCOUNT_RESTRICTED",error:"private-number"},{status:403}))
-      .mockResolvedValueOnce(new Response("<html>secret-page</html>",{status:200}));
-    await expect(waNumbers("mock",failure)).rejects.toMatchObject({diagnostic:"[numbers HTTP 200 schema obj(,otros)]"});
-    await expect(waNumbers("mock",failure)).rejects.toMatchObject({diagnostic:"[numbers HTTP 403 http META_ACCOUNT_RESTRICTED obj(code,error,success)]"});
-    await expect(waNumbers("mock",failure)).rejects.toMatchObject({diagnostic:"[numbers HTTP 200 json]"});
-  });
-  it("checks account membership and live status using scoped endpoint",async()=>{
-    const fake = vi.fn().mockResolvedValueOnce(Response.json({success:true,data:[{id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"123456",display_phone_number:"+12025550123"}]}))
-      .mockResolvedValueOnce(Response.json({success:true,data:{status:"CONNECTED",hasPaymentIssue:false}}));
-    await expect(verifyWaSender("mock","123456",fake)).resolves.toEqual({sender:"123456",display:"+12025550123"});
-    expect(fake.mock.calls[1][0]).toContain("/messaging/numbers/2d219d91-d8ee-4360-977a-e4842368f336/limits");
-  });
+});
+
+it("aísla la línea y rechaza sesiones vencidas y estados sin mensaje",()=>{
+  const raw=JSON.stringify({display:"+593991234567",nonce:"abc",expires:100});
+  const event={entry:[{changes:[{value:{metadata:{display_phone_number:"+593 99 123 4567",phone_number_id:"12345"},messages:[{id:"ok"}]}}]}]};
+  expect(matchInbound(raw,"abc",event,99)?.sender).toBe("12345");
+  expect(matchInbound(raw,"abc",event,100)).toBeNull();
+  expect(matchInbound(raw,"xyz",event,99)).toBeNull();
+  expect(matchInbound(raw.replace("4567","0000"),"abc",event,99)).toBeNull();
+  event.entry[0].changes[0].value.messages=[];
+  expect(matchInbound(raw,"abc",event,99)).toBeNull();
 });

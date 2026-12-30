@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
@@ -7,8 +8,8 @@ import { getDb } from "../queries/connection";
 import { walletEnabled } from "../lib/driver-wallet";
 import { activeWalletWaConnection, listWalletWhatsAppTemplates, readWalletWhatsAppSelection,
   walletWhatsAppSetting, walletWhatsAppSelection, walletWhatsAppOptions, walletVariables } from "../lib/wallet-whatsapp";
-import { beginWaSignup, WaProviderError, canCreateForWaba, onboardingConfig, readWaSetting, verifiedWaSender, verifyWaSender, waKey,
-  waMode, waNumbers, waRequest, waSenderId, waSenderSetting, waSendingSetting, waWebhookProofSetting } from "../lib/wallet-whatsapp-onboarding";
+import { beginWaSignup, WaProviderError, sessionSecret, onboardingConfig, readWaSetting, verifiedWaSender,
+  waRequest, waSenderSetting, waSendingSetting, waWebhookProofSetting } from "../lib/wallet-whatsapp-onboarding";
 
 export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => fetch(...args)) {
   async function list(catalog = false) {
@@ -17,11 +18,6 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
     const verified = await verifiedWaSender(db);
     if (!connection || verified?.sender !== connection.sender) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conecta y verifica el remitente de WhatsApp." });
     return { sender: connection.sender, templates: await provider(() => listWalletWhatsAppTemplates(connection, send, catalog)) };
-  }
-  function providerKey() {
-    const apiKey = waKey();
-    if (!apiKey) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Configura la clave de mensajería de RAPIDY en el servidor." });
-    return apiKey;
   }
   async function provider<T>(call: () => Promise<T>) {
     try { return await call(); }
@@ -60,43 +56,21 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
         templateName: selected?.name ?? null, language: selected?.language ?? null, sender: connection?.sender ?? null,
         displayNumber: webhookVerified ? verified?.display ?? null : null, canConnect: !!onboardingConfig(), optedIn, sendingAllowed, sendingEnabled, webhookVerified };
     }),
-    connect: adminQuery.input(z.object({ mode: waMode })).mutation(async ({input}) => {
+    connect: adminQuery.input(z.object({ phone: z.string().regex(/^\+[1-9]\d{7,14}$/) })).mutation(async ({input,ctx}) => {
       const config = onboardingConfig();
-      if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Configura la URL pública, el secreto webhook y la clave de WhatsApp de RAPIDY." });
-      // Connect Sessions enforces whatsapp_cloud_api before provisioning a session.
-      // A template catalog requires an existing sender and cannot preflight first-time onboarding.
-      return provider(() => beginWaSignup(config, input.mode, send));
-    }),
-    numbers: adminQuery.query(async () => {
-      const apiKey = providerKey();
-      // The documented numbers endpoint authenticates the API key. Mask all unrelated
-      // candidates; the scoped limits call verifies the selected line before any template query.
-      const rows = await provider(() => waNumbers(apiKey, send));
-      const db = getDb();
-      const connection = await activeWalletWaConnection(db);
-      const proof = await readWaSetting(db,waWebhookProofSetting);
-      return {
-        canCreateTemplates: !!connection && canCreateForWaba(rows,connection.sender),
-        numbers: rows.map(({sender,display}) => ({
-          sender, display: sender === connection?.sender && sender === proof ? display :
-            "Línea terminada en " + (display.replace(/\D/g,"").slice(-4) || "••••"),
-        })),
-      };
-    }),
-    verifySender: adminQuery.input(z.object({ sender: waSenderId })).mutation(async ({ctx,input}) => {
-      const apiKey = providerKey();
-      if (!onboardingConfig()) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Configura URL pública y secreto webhook para verificar un número nuevo."});
-      const number = await provider(() => verifyWaSender(apiKey,input.sender,send));
-      if (!number) throw new TRPCError({ code: "BAD_REQUEST", message: "NeuroAPI no confirmó ese remitente como conectado y operativo." });
+      if (!config) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Revisa la configuración de WhatsApp de RAPIDY."});
+      const nonce = randomUUID();
+      const session = await provider(() => beginWaSignup({...config,secret:sessionSecret(config.secret,nonce)}, "coexistence",send,nonce));
       await getDb().transaction(async tx => {
-        const values = record(waSenderSetting,JSON.stringify(number),ctx.admin.id);
-        await tx.insert(appSettings).values(values).onConflictDoUpdate({target:appSettings.key,set:values});
-        const cleared = record(waWebhookProofSetting,"",ctx.admin.id);
-        await tx.insert(appSettings).values(cleared).onConflictDoUpdate({target:appSettings.key,set:cleared});
-        const disabled = record(waSendingSetting,"false",ctx.admin.id);
-        await tx.insert(appSettings).values(disabled).onConflictDoUpdate({target:appSettings.key,set:disabled});
+        for (const [key,value] of [
+          [waSenderSetting,JSON.stringify({nonce,display:input.phone,expires:Date.now()+15*60_000})],
+          [waWebhookProofSetting,""],[waSendingSetting,"false"],[walletWhatsAppSetting,""]
+        ]) {
+          const values=record(key,value,ctx.admin.id);
+          await tx.insert(appSettings).values(values).onConflictDoUpdate({target:appSettings.key,set:values});
+        }
       });
-      return { success:true as const, sender:number.sender };
+      return session;
     }),
     recent: adminQuery.query(async () => {
       const rows = await getDb().select({
@@ -115,13 +89,6 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
         if (!connection) throw new TRPCError({code:"PRECONDITION_FAILED",message:"Verifica el remitente antes de crear plantillas."});
         if (await readWaSetting(getDb(),waWebhookProofSetting)!==connection.sender) throw new TRPCError({
           code:"PRECONDITION_FAILED",message:"Verifica primero el webhook entrante firmado de este número de RAPIDY.",
-        });
-        const numbers = await provider(()=>waNumbers(connection.apiKey,send));
-        if (!canCreateForWaba(numbers,connection.sender)) throw new TRPCError({
-          code:"PRECONDITION_FAILED",message:"La clave incluye varias cuentas de WhatsApp. Usa una clave limitada a la WABA de RAPIDY para crear plantillas aquí.",
-        });
-        await provider(()=>verifyWaSender(connection.apiKey,connection.sender,send)).then(number=>{
-          if (!number) throw new TRPCError({code:"PRECONDITION_FAILED",message:"NeuroAPI no confirmó el remitente de RAPIDY."});
         });
         const query = new URLSearchParams({from_phone_number_id:connection.sender});
         const example = walletVariables(input.body)===2 ? { example:{body_text:[["US$ 12,50","23/12/2026 16:00"]]} } : {};

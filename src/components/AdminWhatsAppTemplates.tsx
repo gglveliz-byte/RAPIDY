@@ -40,8 +40,7 @@ function Feedback({ error, success }: { error?: boolean | { message: string } | 
 }
 
 export default function AdminWhatsAppTemplates() {
-  const [mode, setMode] = useState<"coexistence" | "cloud_only" | "selectable">("selectable");
-  const [sender, setSender] = useState("");
+  const [phone,setPhone]=useState("");
   const [selection, setSelection] = useState("");
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("es");
@@ -53,9 +52,6 @@ export default function AdminWhatsAppTemplates() {
   const config = trpc.admin.waTemplates.get.useQuery();
   const templates = trpc.admin.waTemplates.list.useQuery(undefined, { enabled: config.data?.configured === true });
   const recent = trpc.admin.waTemplates.recent.useQuery();
-  const numbers = trpc.admin.waTemplates.numbers.useQuery(undefined, {
-    enabled: !!(config.data?.canConnect || config.data?.configured),
-  });
   useEffect(() => {
     const current = new URL(window.location.href);
     if (current.searchParams.get("whatsapp") !== "return") return;
@@ -66,7 +62,6 @@ export default function AdminWhatsAppTemplates() {
   }, []);
   const refresh = () => {
     void utils.admin.waTemplates.get.invalidate();
-    void utils.admin.waTemplates.numbers.invalidate();
     void utils.admin.waTemplates.list.invalidate();
   };
   const connect = trpc.admin.waTemplates.connect.useMutation({
@@ -82,9 +77,6 @@ export default function AdminWhatsAppTemplates() {
         setConnectUrlError(true);
       }
     },
-  });
-  const verifySender = trpc.admin.waTemplates.verifySender.useMutation({
-    onSuccess: () => { setConfirmDispatch(false); refresh(); },
   });
   const create = trpc.admin.waTemplates.create.useMutation({
     onSuccess: () => { setName(""); void utils.admin.waTemplates.list.invalidate(); },
@@ -107,12 +99,11 @@ export default function AdminWhatsAppTemplates() {
   const eligible = options.filter((item) => item.eligible);
   const selected = eligible.find((item) => keyFor(item) === (selection || current));
   const activeTemplate = eligible.find((item) => keyFor(item) === current);
-  const chosenNumber = (numbers.data?.numbers ?? []).find((item) => item.sender === sender);
   const placeholders = body.match(/{{[^}]*}}/g) ?? [];
   const bodyValid = (placeholders.length === 0 && !/[{}]/.test(body)) ||
     (placeholders.length === 2 && placeholders[0] === "{{1}}" && placeholders[1] === "{{2}}" &&
       !/[{}]/.test(body.replace(/{{[12]}}/g, "")));
-  const canCreate = !!data?.webhookVerified && numbers.data?.canCreateTemplates !== false && !numbers.isError && /^[a-z0-9_]{1,128}$/.test(name.trim()) && body.trim().length >= 5 && body.trim().length <= 1024 && bodyValid;
+  const canCreate = !!data?.webhookVerified && /^[a-z0-9_]{1,128}$/.test(name.trim()) && body.trim().length >= 5 && body.trim().length <= 1024 && bodyValid;
   const canActivate = data?.sendingAllowed && data.webhookVerified && data.optedIn && !!activeTemplate && !templates.isError && !!data.sender;
   const submitTemplate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -148,40 +139,21 @@ export default function AdminWhatsAppTemplates() {
               </button>
             </>}
           </div>}
-          {returned && <p role="status" className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Volviste de la conexión. Actualiza la lista y verifica tu número antes de usarlo.</p>}
           {data.canConnect ? (
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-              <label className="space-y-1 text-xs font-semibold">Modo de conexión
-                <select className={input} value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}>
-                  <option value="selectable">Elegir durante la conexión</option>
-                  <option value="coexistence">Conservar WhatsApp Business en el móvil</option>
-                  <option value="cloud_only">Solo API de WhatsApp</option>
-                </select>
+              <label className="grid gap-1 text-sm font-semibold">WhatsApp Business de Rapidy
+                <input type="tel" autoComplete="off" className={input} placeholder="+593…" value={phone} onChange={e=>setPhone(e.target.value.replace(/[^+0-9]/g,""))}/>
+                <span className="text-xs font-normal">Coexistencia · Conserva la app en el móvil. Reconectar pausa los avisos y requiere volver a elegir plantilla.</span>
               </label>
-              <button type="button" className={primary} disabled={connect.isPending} onClick={() => { setConnectUrlError(false); connect.mutate({ mode }); }}>
+              <button type="button" className={primary} disabled={connect.isPending || !/^\+[1-9]\d{7,14}$/.test(phone)} onClick={() => { setConnectUrlError(false); connect.mutate({ phone }); }}>
                 {connect.isPending ? "Abriendo conexión…" : "Conectar WhatsApp"} <ArrowUpRight className="size-4" aria-hidden="true" />
               </button>
             </div>
           ) : <p className="text-xs">La conexión de números no está disponible. Comprueba que RAPIDY tenga su propia clave de NeuroAPI con permisos de WhatsApp.</p>}
           <Feedback error={connect.error || connectUrlError} />
-          {(data.canConnect || data.configured) && <div className="space-y-2 border-t border-zinc-200 pt-3 dark:border-white/10">
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-              <label className="space-y-1 text-xs font-semibold">Número disponible
-                <select className={input} value={sender} onChange={(event) => { setSender(event.target.value); verifySender.reset(); }}>
-                  <option value="">Selecciona un número</option>
-                  {(numbers.data?.numbers ?? []).map((number) => <option key={number.sender} value={number.sender}>{number.display}</option>)}
-                </select>
-              </label>
-              <button type="button" className={button} disabled={!chosenNumber || verifySender.isPending}
-                onClick={() => chosenNumber && verifySender.mutate({ sender: chosenNumber.sender })}>
-                {verifySender.isPending ? "Verificando…" : "Verificar y usar"}
-              </button>
-            </div>
-            <button type="button" className={button} disabled={numbers.isFetching} onClick={() => void numbers.refetch()}>
-              <RefreshCw className="size-4" aria-hidden="true" />{numbers.isFetching ? "Consultando…" : "Actualizar números"}
-            </button>
-            {numbers.isSuccess && !numbers.data.numbers.length && <p className="text-xs">No hay números disponibles todavía.</p>}
-            <Feedback error={numbers.error || verifySender.error} success={verifySender.isSuccess ? "Número verificado y guardado." : undefined} />
+          {!data.webhookVerified && <div className="space-y-2 text-sm">
+            <p>{returned ? "Conexión iniciada. " : ""}Tras vincular con Meta, envía un mensaje desde otro teléfono al número de Rapidy en los siguientes 15 minutos.</p>
+            <button type="button" className={button} onClick={refresh}><RefreshCw className="size-4"/>Comprobar conexión</button>
           </div>}
         </div>
 
@@ -207,7 +179,6 @@ export default function AdminWhatsAppTemplates() {
                 <p className="pb-1 text-xs font-semibold">Vista previa · datos de ejemplo</p>
                 {body.replaceAll("{{1}}", "$12,50").replaceAll("{{2}}", "30/12/2026")}
               </div>
-              {numbers.data?.canCreateTemplates === false && <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">No se puede presentar desde esta clave. Usa una clave limitada a la WABA de RAPIDY.</p>}
               <button type="submit" className={primary} disabled={!canCreate || create.isPending}>
                 {create.isPending ? "Presentando…" : "Enviar plantilla a revisión"}
               </button>

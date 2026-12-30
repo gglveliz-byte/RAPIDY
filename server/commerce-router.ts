@@ -1,3 +1,4 @@
+import { dailyHours } from "@contracts/serviceZones";
 import { storePushToken } from "../contracts/pushChannel";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -207,7 +208,7 @@ export const commerceRouter = createRouter({
       }
       if (data.deliveryTime !== undefined) updateData.deliveryTime = data.deliveryTime;
       if (data.isOpen !== undefined) updateData.isOpen = data.isOpen;
-      if (data.openHours !== undefined) updateData.openHours = data.openHours;
+      if (data.openHours !== undefined && !dailyHours(existing[0].openHours)) updateData.openHours = data.openHours;
       if (data.lat !== undefined && data.lat !== "") updateData.lat = data.lat;
       if (data.lng !== undefined && data.lng !== "") updateData.lng = data.lng;
       if (Object.keys(updateData).length > 0) {

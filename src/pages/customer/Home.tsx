@@ -1,3 +1,4 @@
+import { storeOpen } from "@contracts/serviceZones";
 /**
  * @archivo src/pages/customer/Home.tsx
  * @modulo 02-customer-home (Panel Principal de Cliente)
@@ -261,7 +262,7 @@ export default function CustomerHome() {
 function ProductCard({ product }: { product: any }) {
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const available = product.isAvailable === "yes" && product.commerceIsOpen === "open";
+  const available = product.isAvailable === "yes" && storeOpen({ isOpen:product.commerceIsOpen, openHours:product.commerceOpenHours });
 
   return (
     <div className="min-w-[165px] bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.35)] overflow-hidden flex flex-col justify-between group transition-colors">
@@ -314,7 +315,7 @@ function CommerceCard({ commerce, featuredProducts = [] }: { commerce: any; feat
   const featured = featuredProducts
     .filter((product) => product.isFeatured === "yes")
     .slice(0, 3);
-  const commerceOpen = commerce.isOpen === "open";
+  const commerceOpen = storeOpen(commerce);
 
   return (
     <div className="bg-white dark:bg-[#1A1A1E] rounded-3xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)] overflow-hidden transition-colors">
@@ -327,13 +328,13 @@ function CommerceCard({ commerce, featuredProducts = [] }: { commerce: any; feat
         <div className="flex justify-between items-start p-3 relative z-10">
           <span
             className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full shadow-xs backdrop-blur-md ${
-              commerce.isOpen === "open"
+              storeOpen(commerce)
                 ? "bg-black/70 text-[#FF6A00] border border-[#FF6A00]/40"
                 : "bg-black/70 text-zinc-400 border border-white/10"
             }`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${commerce.isOpen === "open" ? "bg-[#FF6A00] animate-pulse" : "bg-zinc-500"}`} />
-            {commerce.isOpen === "open" ? "Abierto" : "Cerrado"}
+            <span className={`w-1.5 h-1.5 rounded-full ${storeOpen(commerce) ? "bg-[#FF6A00] animate-pulse" : "bg-zinc-500"}`} />
+            {storeOpen(commerce) ? "Abierto" : "Cerrado"}
           </span>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import {
   ArrowLeft,
   Settings,
@@ -9,19 +9,14 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
-  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useGetAdminReports, trpcMutate } from "@/hooks/useDeliveryData";
-import { queryClient, trpc } from "@/providers/trpc";
-import { settleNonFatal } from "@/lib/errors";
-import { clearRoleUser, clearSession, dispatchLogout } from "@/hooks/useSessionSync";
+import { trpc } from "@/providers/trpc";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import AdminLayout from "@/components/AdminLayout";
-import AdminWhatsAppTemplates from "@/components/AdminWhatsAppTemplates";
-import { removeLocalAdminPush } from "@/components/AdminWebPush";
 
 function guayaquilDateKey(value: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -40,7 +35,7 @@ export default function AdminSettings() {
   const [dateTo, setDateTo] = useState("");
   const [settings, setSettings] = useState({
     deliveryFee: "2.50",
-    deliveryPricingMode: "fixed",
+    deliveryPricingMode: "road_km",
     deliveryRatePerKm: "1.00",
     minOrderAmount: "5.00",
     appName: "RAPIDY",
@@ -65,7 +60,7 @@ export default function AdminSettings() {
     settingsQuery.data.forEach((row: any) => { map[row.key] = row.value ?? ""; });
     setSettings({
       deliveryFee: map.delivery_fee || "2.50",
-      deliveryPricingMode: map.delivery_pricing_mode === "road_km" ? "road_km" : "fixed",
+      deliveryPricingMode: map.delivery_pricing_mode === "fixed" ? "fixed" : "road_km",
       deliveryRatePerKm: map.delivery_rate_per_km || "1.00",
       minOrderAmount: map.min_order_amount || "5.00",
       appName: map.app_name || "RAPIDY",
@@ -202,19 +197,9 @@ export default function AdminSettings() {
     }
   };
 
-  const handleLogout = async () => {
-    await settleNonFatal(trpcMutate("login.logout", { scope: "admin" }), "admin logout");
-    await settleNonFatal(removeLocalAdminPush(), "remove admin push");
-    clearRoleUser("admin");
-    clearSession("admin");
-    dispatchLogout("admin");
-    queryClient.clear();
-    navigate("/login");
-  };
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl px-4 pt-4"><Link to="/admin/soporte" className="inline-flex min-h-11 items-center underline">Solicitudes de soporte</Link></div>
       <div className="flex shrink-0 flex-col bg-[#F7F7FA] dark:bg-[#0A0A0D]">
         <header className="bg-white dark:bg-[#111115] border-b border-zinc-100 dark:border-white/10 px-3 lg:px-4 pt-safe-top pb-2 lg:py-4">
           <div className="flex items-center justify-between gap-2">
@@ -224,16 +209,6 @@ export default function AdminSettings() {
               </button>
               <h1 className="text-base lg:text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate">Configuración</h1>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Cerrar sesión"
-              className="min-h-11 min-w-11 flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-xl transition-colors border border-red-200 dark:border-red-900/40 shrink-0 shadow-2xs active:scale-95"
-              title="Cerrar sesión"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline sm:inline">Cerrar sesión</span>
-            </button>
           </div>
         </header>
 
@@ -266,7 +241,6 @@ export default function AdminSettings() {
                 </div>
               )}
 
-              <AdminWhatsAppTemplates />
 
               {/* App Settings */}
               <div className="bg-white dark:bg-[#1A1A1E] rounded-2xl card-shadow dark:shadow-none border border-zinc-100 dark:border-white/10 p-4 sm:p-5">
@@ -464,28 +438,9 @@ export default function AdminSettings() {
                 </div>
               </div>
 
-              {/* Logout Card */}
-              <div className="bg-red-50/70 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/40 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 shadow-xs dark:shadow-none">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-bold text-red-900 dark:text-red-300">Sesión de Administrador</h3>
-                  <p className="text-[11px] text-red-600 dark:text-red-400 font-medium">Cierra tu sesión en este dispositivo</p>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="min-h-11 flex items-center gap-1.5 px-3.5 py-2 bg-red-600 text-white text-xs font-bold rounded-xl shadow-xs hover:bg-red-700 active:scale-95 transition-all shrink-0"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Cerrar sesión</span>
-                </button>
-              </div>
             </>
           )}
         </div>
-      </div>
-      <div className="mx-auto mb-8 flex shrink-0 max-w-5xl flex-wrap gap-2 px-4">
-        <Link to="/admin/wallet" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Billetera de repartidores</Link>
-        <Link to="/admin/campanas" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Campañas</Link>
-        <Link to="/admin/service-zones" className="inline-flex rounded-lg border px-4 py-2 font-semibold">Sectores y clima</Link>
       </div>
     </AdminLayout>
   );

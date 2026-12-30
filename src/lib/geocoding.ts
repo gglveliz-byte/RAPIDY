@@ -56,6 +56,7 @@ let lastRequestStartedAt = 0;
 
 function getBaseUrl(): string {
   const configured = import.meta.env.VITE_NOMINATIM_BASE_URL as string | undefined;
+  if (configured?.trim().toLowerCase().includes("opensatreetmap.org")) return NOMINATIM_DEFAULT_BASE_URL;
   return (configured?.trim() || NOMINATIM_DEFAULT_BASE_URL).replace(/\/+$/, "");
 }
 

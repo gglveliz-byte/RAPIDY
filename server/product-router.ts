@@ -68,6 +68,7 @@ const catalogProductColumns = {
   commerceLogo: commerces.logo,
   commerceCategoryId: commerces.categoryId,
   commerceIsOpen: commerces.isOpen,
+  commerceOpenHours: commerces.openHours,
   commerceStatus: commerces.status,
 };
 

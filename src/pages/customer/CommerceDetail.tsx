@@ -1,3 +1,4 @@
+import { storeOpen } from "@contracts/serviceZones";
 /**
  * @archivo src/pages/customer/CommerceDetail.tsx
  * @modulo 02-customer-commerces (Detalle del Comercio y Catálogo de Productos)
@@ -93,7 +94,7 @@ export default function CommerceDetail() {
   useProductEvents(commerceUtils);
 
   const products = (allProducts || []).filter((p: any) => p.isAvailable === "yes");
-  const isStoreOpen = commerce?.isOpen === "open";
+  const isStoreOpen = !!commerce && storeOpen(commerce);
 
   const groupedProducts = products.reduce((acc: Record<string, any[]>, p: any) => {
     const cat = p.category || "General";
@@ -217,13 +218,13 @@ export default function CommerceDetail() {
             <span>•</span>
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider backdrop-blur-md ${
-                commerce.isOpen === "open"
+                storeOpen(commerce)
                   ? "bg-black/60 text-[#FF6A00] border border-[#FF6A00]/40 shadow-xs"
                   : "bg-black/60 text-zinc-400 border border-white/10"
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${commerce.isOpen === "open" ? "bg-[#FF6A00] animate-pulse" : "bg-zinc-500"}`} />
-              {commerce.isOpen === "open" ? "Abierto" : "Cerrado"}
+              <span className={`w-1.5 h-1.5 rounded-full ${storeOpen(commerce) ? "bg-[#FF6A00] animate-pulse" : "bg-zinc-500"}`} />
+              {storeOpen(commerce) ? "Abierto" : "Cerrado"}
             </span>
           </div>
         </div>

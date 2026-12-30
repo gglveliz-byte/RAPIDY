@@ -66,6 +66,11 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     await expect(admin.getProof({id:request.id, as:"admin"})).resolves.toEqual({proof});
     await expect(other.getProof({id:request.id})).resolves.toEqual({proof:null});
     await expect(rider.getProof({id:request.id})).resolves.toEqual({proof});
+    const reserve=await rider.requestWithdrawal({amountCents:25,idempotencyKey:"withdrawal-rejected"});
+    await expect(rider.getMine()).resolves.toMatchObject({availableCents:12,reservedCents:25});
+    await admin.resolve({id:reserve.id,action:"reject",reason:"Cuenta incorrecta"});
+    await expect(rider.getMine()).resolves.toMatchObject({availableCents:37,reservedCents:0});
+    await expect(admin.resolve({id:reserve.id,action:"confirm",reference:"QA-0030",proof})).rejects.toMatchObject({code:"CONFLICT"});
     await db.transaction(tx => accrueDeliveryWallet(tx, {id:22, paymentMethod:"cash", deliveryFee:"2.50"} as typeof orders.$inferSelect, 8, new Date()));
     await expect(rider.getMine()).resolves.toMatchObject({ debtCents:62, availableCents:37, ordersBlocked:true, withdrawalFrozen:true });
     await expect(db.transaction(tx => assertWalletCanAccept(tx, 8))).rejects.toMatchObject({ code:"PRECONDITION_FAILED" });
@@ -85,13 +90,17 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     };
     for (const [key,value] of Object.entries(vars)) vi.stubEnv(key,value);
     const listed = {name:"recordatorio_qa",language:"es",status:"APPROVED" as const,category:"UTILITY" as const, body:"Saldo {{1}} vence {{2}}.",variables:2,eligible:true};
-    let hasConnectedLine = false;
+    let hookUrl="", hookSecret="";
     const fakeCatalog = vi.fn(async (url: string | URL | Request, req?: RequestInit) => {
       const path = new URL(String(url)).pathname;
       expect(new Headers(req?.headers).get("x-api-key")).toBe("qa-otp-shared-key");
-      if (path.endsWith("/connect/sessions")) return Response.json({success:true,data:{session_id:"QA",url:"https://neurochat.com.ec/connect/session?id=QA&token=fixture"}});
-      if (path.endsWith("/numbers")) return Response.json({success:true,data:hasConnectedLine ? [{id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"99999",display_phone_number:"+12025550123"}] : []});
-      if (path.endsWith("/limits")) return Response.json({success:true,data:{status:"CONNECTED"}});
+      if(path.endsWith("/connect/sessions")){
+        const data=JSON.parse(String(req?.body));
+        hookUrl="/"+new URL(data.webhook_url).search;
+        hookSecret=data.webhook_secret;
+        expect(data.connection_mode).toBe("coexistence");
+        return Response.json({success:true,data:{session_id:"QA",url:"https://neurochat.com.ec/connect/session?id=QA&token=fixture"}});
+      }
       if (path.endsWith("/templates") && req?.method === "POST") {
         expect(new Headers(req.headers).get("x-phone-number-id")).toBe("99999");
         expect(new URL(String(url)).searchParams.get("from_phone_number_id")).toBe("99999");
@@ -106,24 +115,20 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
     const adminSettings = router.createCaller({ ...context, admin: { id: 9, role: "admin" } as TrpcContext["admin"] });
     const anonSettings = router.createCaller(context);
     {
-      await expect(anonSettings.connect({mode:"coexistence"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
-      await expect(anonSettings.verifySender({sender:"99999"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(anonSettings.connect({phone:"+12025550123"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
       await expect(anonSettings.create({name:"qa",language:"es",body:"Prueba de plantilla"})).rejects.toMatchObject({code:"UNAUTHORIZED"});
       await expect(adminSettings.get()).resolves.toMatchObject({configured:false,canConnect:true});
-      await expect(adminSettings.numbers()).resolves.toEqual({canCreateTemplates:false,numbers:[]});
       await expect(adminSettings.list()).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
       expect(fakeCatalog.mock.calls.some(([url])=>String(url).includes("/messaging/templates"))).toBe(false);
-      await expect(adminSettings.connect({mode:"coexistence"})).resolves.toMatchObject({url:expect.stringContaining("/connect/session")});
-      hasConnectedLine = true;
-      await expect(adminSettings.numbers()).resolves.toEqual({canCreateTemplates:true,numbers:[{sender:"99999",display:"Línea terminada en 0123"}]});
-      await expect(adminSettings.verifySender({sender:"99999"})).resolves.toMatchObject({sender:"99999"});
+      await expect(adminSettings.connect({phone:"+12025550123"})).resolves.toMatchObject({url:expect.stringContaining("/connect/session")});
+      expect(fakeCatalog.mock.calls.some(([url])=>String(url).includes("/messaging/numbers"))).toBe(false);
       await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
       await expect(adminSettings.setSending({enabled:true})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
-      const body = JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:"99999"},messages:[]}}]}]});
-      const hmac = createHmac("sha256",vars.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET).update(body).digest("hex");
+      const body = JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:"99999",display_phone_number:"12025550123"},messages:[{id:"test"}]}}]}]});
+      const hmac = createHmac("sha256",hookSecret).update(body).digest("hex");
       const hook = createWalletWhatsAppWebhook();
-      expect((await hook.request("/",{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+"0".repeat(64)}})).status).toBe(401);
-      expect((await hook.request("/",{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+hmac}})).status).toBe(204);
+      expect((await hook.request(hookUrl,{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+"0".repeat(64)}})).status).toBe(401);
+      expect((await hook.request(hookUrl,{method:"POST",body,headers:{"x-hub-signature-256":"sha256="+hmac}})).status).toBe(204);
       await expect(adminSettings.get()).resolves.toMatchObject({webhookVerified:true});
       await expect(adminSettings.create({name:listed.name,language:listed.language,body:listed.body})).resolves.toEqual({success:true});
       await expect(anonSettings.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
@@ -154,15 +159,15 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
         const accepted = await db.execute(sql`select provider_status, provider_accepted_at from wallet_debt_notices where provider_message_id = 'wamid.QA'`);
         expect(accepted.rows).toMatchObject([{ provider_status: null, provider_accepted_at: expect.anything() }]);
       });
-      const secret = "rapidy-loopback-webhook-fixture-only";
+      const secret = vars.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET;
       vi.stubEnv("RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET", secret);
       const app = createWalletWhatsAppWebhook();
       const callback = async (status: string, phone: string, ts: number) => {
         const body = JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:phone},
           statuses:[{id:"wamid.QA",status,timestamp:String(ts)}]}}]}]});
-        return app.request("/", { method: "POST", body, headers: {
+        return app.request(hookUrl, { method: "POST", body, headers: {
           "content-type":"application/json",
-          "x-hub-signature-256":"sha256="+createHmac("sha256",secret).update(body).digest("hex"),
+          "x-hub-signature-256":"sha256="+createHmac("sha256",hookSecret).update(body).digest("hex"),
         }});
       };
       expect((await callback("read","100",1797455000)).status).toBe(204);
@@ -171,16 +176,20 @@ describe.skipIf(process.env.RAPIDY_WALLET_LOCAL_TEST !== "1")("loopback RAPIDY w
       const delivered = await db.execute(sql`select provider_status from wallet_debt_notices where provider_message_id = 'wamid.QA'`);
       expect(delivered.rows).toEqual([{provider_status:"delivered"}]);
     } finally { stop1(); stop2(); vi.unstubAllEnvs(); }
-    const payment = await rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof });
-    await expect(rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof }))
+    const payment = await rider.reportDebtPayment({ amountCents:32, idempotencyKey:"debt-test-1", reference:"QA-0002", proof });
+    await expect(rider.reportDebtPayment({ amountCents:32, idempotencyKey:"debt-test-1", reference:"QA-0002", proof }))
       .resolves.toMatchObject({ id: payment.id });
     const otherProofBytes = Buffer.from(proof.split(",")[1], "base64");
     otherProofBytes[otherProofBytes.length - 1] ^= 1;
     const otherProof = "data:image/png;base64," + otherProofBytes.toString("base64");
-    await expect(rider.reportDebtPayment({ amountCents:62, idempotencyKey:"debt-test-1", reference:"QA-0002", proof: otherProof }))
+    await expect(rider.reportDebtPayment({ amountCents:32, idempotencyKey:"debt-test-1", reference:"QA-0002", proof: otherProof }))
       .rejects.toMatchObject({ code: "CONFLICT" });
-    await expect(rider.getMine()).resolves.toMatchObject({ debtCents:62, pendingDebtCents:62 });
-    await admin.resolve({ id:payment.id, action:"confirm" });
+    await expect(rider.getMine()).resolves.toMatchObject({ debtCents:62, pendingDebtCents:32 });
+    await Promise.all([admin,anotherAdmin].map(actor=>actor.resolve({id:payment.id,action:"confirm"})));
+    await expect(rider.getMine()).resolves.toMatchObject({debtCents:30,pendingDebtCents:0,withdrawalFrozen:true});
+    await expect(rider.requestWithdrawal({amountCents:20,idempotencyKey:"withdrawal-frozen"})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+    const rest=await rider.reportDebtPayment({amountCents:30,idempotencyKey:"debt-test-2",reference:"QA-0003",proof:otherProof});
+    await admin.resolve({id:rest.id,action:"confirm"});
     await expect(rider.getMine()).resolves.toMatchObject({ debtCents:0, availableCents:37, ordersBlocked:false });
     await expect(db.transaction(tx => assertWalletCanAccept(tx, 8))).resolves.toBeUndefined();
   });

@@ -32,6 +32,8 @@ export const deliveryCampaignRouter = createRouter({
       throw new TRPCError({ code: "BAD_REQUEST", message: "El sector elegido ya no existe." });
     }
     const [campaign] = await getDb().insert(deliveryCampaigns).values({
+      // Match the millisecond precision of deliveredAt, including same-tick deliveries.
+      createdAt: new Date(),
       name: input.name, amountCents: input.amountCents, startsAt, endsAt, createdBy: ctx.admin.id,
       zone: eligibleZone ? {
         id: eligibleZone.id, name: eligibleZone.name,

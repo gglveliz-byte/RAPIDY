@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { appSettings } from "@db/schema";
 import { eq } from "drizzle-orm";
@@ -89,11 +90,11 @@ export async function waRequest(path: string, apiKey: string, payload?: unknown,
   return result.data.data;
 }
 
-export async function beginWaSignup(config: NonNullable<ReturnType<typeof onboardingConfig>>, mode: z.infer<typeof waMode>, send = fetch) {
+export async function beginWaSignup(config: NonNullable<ReturnType<typeof onboardingConfig>>, mode: z.infer<typeof waMode>, send = fetch, nonce?: string) {
   const data = await waRequest("/connect/sessions", config.apiKey, {
     service_type: "whatsapp_cloud_api", connection_mode: mode,
-    return_url: config.origin + "/admin/settings?whatsapp=return",
-    webhook_url: config.origin + "/api/webhooks/neuroapi/whatsapp",
+    return_url: config.origin + "/admin/whatsapp?whatsapp=return",
+    webhook_url: config.origin + "/api/webhooks/neuroapi/whatsapp" + (nonce ? "?binding="+nonce : ""),
     webhook_secret: config.secret,
   }, send);
   const { url, session_id } = z.object({ url: z.string().url(), session_id: z.string().min(1).max(128) }).parse(data);
@@ -104,40 +105,6 @@ export async function beginWaSignup(config: NonNullable<ReturnType<typeof onboar
   return { url };
 }
 
-const waProviderNumber = z.object({
-  id: z.string().uuid().optional(), otp_phone_number_id: z.string().uuid().optional(), phone_number_id: waSenderId,
-  display_phone_number: z.string().max(60).nullable().optional(), phone_number: z.string().max(60).nullable().optional(),
-  waba_id: z.string().regex(/^\d{5,32}$/).nullable().optional(),
-}).refine(row=>Boolean(row.id || row.otp_phone_number_id) && Boolean(row.display_phone_number || row.phone_number) &&
-  (!row.id || !row.otp_phone_number_id || row.id === row.otp_phone_number_id));
-export function parseWaNumbers(data: unknown) {
-  const object = asObject(data);
-  const raw = Array.isArray(data) ? data : object.numbers ?? object.items;
-  // Do not drop malformed rows: the WABA gate must see every returned identity.
-  const parsed = z.array(waProviderNumber).max(1000).safeParse(raw);
-  if (!parsed.success) throw new WaProviderError("numbers",200,"schema",undefined,shape(raw ?? data));
-  return parsed.data.map(row=>({id:(row.id ?? row.otp_phone_number_id)!,sender:row.phone_number_id,
-    display:(row.display_phone_number || row.phone_number)!,waba:row.waba_id ?? null}));
-}
-export async function waNumbers(apiKey: string, send = fetch) {
-  return parseWaNumbers(await waRequest("/messaging/numbers", apiKey, undefined, send));
-}
-export function canCreateForWaba(numbers: Awaited<ReturnType<typeof waNumbers>>, sender: string) {
-  const number = numbers.find(row => row.sender === sender);
-  return !!number && (numbers.length === 1 || (!!number.waba && numbers.every(row => row.waba === number.waba)));
-}
-
-export async function verifyWaSender(apiKey: string, sender: string, send = fetch) {
-  const number = (await waNumbers(apiKey, send)).find(row => row.sender === sender);
-  if (!number) return null;
-  const limits = z.object({ status: z.string().optional(), isBanned: z.boolean().optional(),
-    hasPaymentIssue: z.boolean().optional(), canSendMessage: z.string().optional() }).parse(
-    await waRequest("/messaging/numbers/" + number.id + "/limits", apiKey, undefined, send));
-  if (limits.status !== "CONNECTED" && limits.canSendMessage !== "AVAILABLE") return null;
-  if (limits.isBanned || limits.hasPaymentIssue || limits.canSendMessage === "BLOCKED") return null;
-  return { sender, display: number.display };
-}
-
 export async function readWaSetting(db: ReturnType<typeof getDb>, key: string) {
   const [row] = await db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, key)).limit(1);
   return row?.value ?? null;
@@ -146,6 +113,28 @@ export async function readWaSetting(db: ReturnType<typeof getDb>, key: string) {
 export async function verifiedWaSender(db: ReturnType<typeof getDb>) {
   const raw = await readWaSetting(db, waSenderSetting);
   if (!raw) return null;
-  try { return z.object({ sender: waSenderId, display: z.string().max(60) }).parse(JSON.parse(raw)); }
+  try { return z.object({ nonce:z.string().uuid(), sender: waSenderId, display: z.string().max(60) }).parse(JSON.parse(raw)); }
   catch { return null; }
+}
+
+export function sessionSecret(secret:string,nonce:string) {
+  return createHmac("sha256",secret).update("rapidy:coexistence:"+nonce).digest("hex");
+}
+
+export function matchInbound(raw:string,nonce:string,payload:Record<string,unknown>,now=Date.now()) {
+  const state=z.object({nonce:z.literal(nonce),display:z.string(),expires:z.number()}).safeParse(JSON.parse(raw));
+  if (!state.success || state.data.expires<=now || !Array.isArray(payload.entry)) return null;
+  for(const entry of payload.entry) {
+    const changes=asObject(entry).changes;
+    if(!Array.isArray(changes)) continue;
+    for(const change of changes) {
+      const value=asObject(asObject(change).value);
+      const meta=asObject(value.metadata);
+      const id=waSenderId.safeParse(meta.phone_number_id);
+      if(id.success && Array.isArray(value.messages) && value.messages.length &&
+        typeof meta.display_phone_number==="string" && "+"+meta.display_phone_number.replace(/\D/g,"")===state.data.display)
+        return {nonce,sender:id.data,display:state.data.display};
+    }
+  }
+  return null;
 }

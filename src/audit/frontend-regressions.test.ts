@@ -105,7 +105,10 @@ describe("frontend regressions — contratos y seguridad", () => {
   });
 
   it("todos los cierres de sesión admin limpian la suscripción web push local", () => {
-    for (const file of ["src/components/AdminLayout.tsx", "src/pages/admin/Dashboard.tsx", "src/pages/admin/Settings.tsx"]) {
+    const settings = read("src/pages/admin/Settings.tsx");
+    expect(settings).toContain("<AdminLayout>");
+    expect(settings).not.toContain("login.logout");
+    for (const file of ["src/components/AdminLayout.tsx", "src/pages/admin/Dashboard.tsx"]) {
       expect(read(file)).toContain("removeLocalAdminPush()");
     }
   });

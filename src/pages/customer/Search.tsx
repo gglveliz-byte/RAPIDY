@@ -1,3 +1,4 @@
+import { storeOpen } from "@contracts/serviceZones";
 /**
  * @archivo src/pages/customer/Search.tsx
  * @modulo 02-customer-search (Búsqueda y Exploración de Catálogo)
@@ -260,7 +261,7 @@ export default function CustomerSearch() {
 function ProductSearchCard({ product }: { product: any }) {
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const available = product.isAvailable === "yes" && product.commerceIsOpen === "open";
+  const available = product.isAvailable === "yes" && storeOpen({ isOpen:product.commerceIsOpen, openHours:product.commerceOpenHours });
 
   return (
     <div className="bg-white dark:bg-[#1A1A1E] rounded-2xl border border-zinc-100 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:shadow-xs overflow-hidden flex flex-col justify-between group hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:hover:border-white/20 transition-all">
@@ -352,13 +353,13 @@ function CommerceSearchCard({ commerce }: { commerce: any }) {
         </div>
         <span
           className={`inline-flex items-center gap-1 mt-1.5 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-            commerce.isOpen === "open"
+            storeOpen(commerce)
               ? "bg-[#FF6A00]/10 text-[#FF6A00] border border-[#FF6A00]/30"
               : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border border-zinc-200 dark:border-white/10"
           }`}
         >
-          <span className={`w-1.5 h-1.5 rounded-full ${commerce.isOpen === "open" ? "bg-[#FF6A00] animate-pulse" : "bg-zinc-400"}`} />
-          {commerce.isOpen === "open" ? "Abierto" : "Cerrado"}
+          <span className={`w-1.5 h-1.5 rounded-full ${storeOpen(commerce) ? "bg-[#FF6A00] animate-pulse" : "bg-zinc-400"}`} />
+          {storeOpen(commerce) ? "Abierto" : "Cerrado"}
         </span>
       </div>
     </button>

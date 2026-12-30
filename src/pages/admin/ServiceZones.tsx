@@ -115,7 +115,7 @@ export default function ServiceZones() {
         {(query.data ?? []).map(zone => <button key={zone.id} type="button" onClick={() => edit(zone)} className="rounded-xl border p-3 text-left">
           <strong>{zone.name}</strong>
           <span className="block text-sm text-muted-foreground">
-            {zone.enabled ? "Activo" : "Desactivado"} · {zone.opensAt === zone.closesAt ? "24 horas" : `${zone.opensAt}–${zone.closesAt}`}
+            {zone.exclusive && "Exclusivo · "}{zone.enabled ? "Activo" : "Desactivado"} · {zone.opensAt === zone.closesAt ? "24 horas" : `${zone.opensAt}–${zone.closesAt}`}
             {zone.enabled && zone.weatherUntil && Date.parse(zone.weatherUntil) > now ? " · Cierre temporal" : ""}
           </span>
         </button>)}
@@ -130,6 +130,7 @@ export default function ServiceZones() {
           <label className="text-sm">Abre<input required type="time" className={field} value={draft.opensAt} onChange={e => update({opensAt: e.target.value})} /></label>
           <label className="text-sm">Cierra<input required type="time" className={field} value={draft.closesAt} onChange={e => update({closesAt: e.target.value})} /></label>
         </div>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={!!draft.exclusive} onChange={e=>update({exclusive:e.target.checked})} />Limitar la cobertura a este sector y los demás marcados como exclusivos. Fuera de ellos se rechazarán nuevos pedidos mientras haya algún sector exclusivo activo.</label>
         <p className="text-xs text-muted-foreground">Horario diario de Ecuador continental. Si ambas horas coinciden, atiende todo el día.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Cierre temporal hasta (opcional)<input type="datetime-local" className={field} value={toEcuadorInput(draft.weatherUntil)}

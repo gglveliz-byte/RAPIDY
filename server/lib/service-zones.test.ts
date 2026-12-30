@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { serviceZoneInput, zoneClosure, type ServiceZone } from "@contracts/serviceZones";
+import { storeOpen, serviceZoneInput, zoneClosure, type ServiceZone } from "@contracts/serviceZones";
 
 const z: ServiceZone = { id: "test", name: "Centro", southWest: { lat: -3, lng: -80 }, northEast: { lat: -2, lng: -79 },
   opensAt: "07:00", closesAt: "17:00", enabled: true, weatherUntil: null, weatherReason: "" };
@@ -34,4 +34,18 @@ describe("cobertura de pedidos", () => {
     expect(serviceZoneInput.safeParse({ ...z, northEast: z.southWest }).success).toBe(false);
     expect(serviceZoneInput.safeParse({ ...z, weatherUntil: "2026-12-16T18:00:00Z" }).success).toBe(false);
   });
+});
+
+it("limita sectores sin afectar cobertura al desactivar el último",()=>{
+  const point={lat:0,lng:0};
+  expect(zoneClosure([{...z,exclusive:true}],point)?.name).toBe("Fuera de cobertura");
+  expect(zoneClosure([{...z,exclusive:true,enabled:false}],point)).toBeNull();
+  expect(zoneClosure([{...z,exclusive:true}],location,at("2026-12-16T13:00:00Z"))).toBeNull();
+});
+it("turno nocturno, cierre exacto y pausa manual del comercio",()=>{
+  const store={isOpen:"open",openHours:"Diario 18:00–02:00"};
+  expect(storeOpen(store,at("2026-12-16T23:00:00Z"))).toBe(true);
+  expect(storeOpen(store,at("2026-12-17T06:59:00Z"))).toBe(true);
+  expect(storeOpen(store,at("2026-12-17T07:00:00Z"))).toBe(false);
+  expect(storeOpen({...store,isOpen:"closed"},at("2026-12-17T06:59:00Z"))).toBe(false);
 });

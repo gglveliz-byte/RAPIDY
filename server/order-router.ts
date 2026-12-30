@@ -1,3 +1,4 @@
+import { storeOpen } from "@contracts/serviceZones";
 import { nextStop, point } from "@contracts/driverRoute";
 import { driverRoadRoute } from "./lib/driverRouting";
 import { awardDeliveryCampaignBonus } from "./lib/delivery-campaigns";
@@ -134,8 +135,8 @@ async function readPricing() {
         "La configuración de envío o pedido mínimo es inválida. Contacta al administrador.",
     });
   }
-  const roadPricing = map.get("delivery_pricing_mode") === "road_km";
-  const ratePerKm = Number(map.get("delivery_rate_per_km") ?? "0");
+  const roadPricing = (map.get("delivery_pricing_mode") ?? "road_km") === "road_km";
+  const ratePerKm = Number(map.get("delivery_rate_per_km") ?? "1.00");
   if (roadPricing && (!Number.isFinite(ratePerKm) || ratePerKm <= 0 || ratePerKm > 1000)) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La tarifa por kilómetro no es válida." });
   }
@@ -182,7 +183,7 @@ async function buildQuote(items: Array<z.infer<typeof quoteItemSchema>>, custome
       issues.push(`"${product.name}" no está disponible porque el comercio no está activo.`);
       continue;
     }
-    if (commerce.isOpen !== "open") {
+    if (!storeOpen(commerce)) {
       issues.push(`"${product.name}" no está disponible porque el comercio está cerrado.`);
       continue;
     }

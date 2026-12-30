@@ -21,7 +21,8 @@ export function walletWhatsAppConnection(env = process.env, verifiedSender?: str
 
 export async function activeWalletWaConnection(db: ReturnType<typeof getDb>) {
   if (!waKey()) return null;
-  return walletWhatsAppConnection(process.env, (await verifiedWaSender(db))?.sender);
+  const verified=await verifiedWaSender(db);
+  return verified ? walletWhatsAppConnection(process.env, verified.sender) : null;
 }
 export function walletWhatsAppOptions(env = process.env, verifiedSender?: string) {
   if (env.RAPIDY_WALLET_WHATSAPP_ENABLED !== "true") return null;
@@ -74,7 +75,7 @@ export async function listWalletWhatsAppTemplates(options: Connection, send = fe
   url.search = new URLSearchParams({ ...(catalog ? {} : { category: "UTILITY", status: "APPROVED" }), limit: "100",
     from_phone_number_id: options.sender }).toString();
   const response = await send(url.href, {
-    method: "GET", headers: { "x-api-key": options.apiKey },
+    method: "GET", headers: { "x-api-key": options.apiKey, "x-phone-number-id": options.sender },
     redirect: "error", signal: AbortSignal.timeout(8000),
   });
   const body = listResponse.safeParse(await response.json().catch(() => null));

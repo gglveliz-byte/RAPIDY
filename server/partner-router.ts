@@ -127,7 +127,7 @@ export const partnerRouter = createRouter({
     catch { throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo abrir la foto." }); }
   }),
 
-  list: adminQuery.input(z.object({ state, page: z.number().int().min(0).max(100).default(0) })).query(async ({ ctx, input }) => {
+  list: adminQuery.input(z.object({ state, kind:z.enum(["merchant","driver"]).optional(), page: z.number().int().min(0).max(100).default(0) })).query(async ({ ctx, input }) => {
     noStore(ctx.resHeaders);
     const rows = await getDb().select({
       id: applications.id, name: applications.name, kind: applications.kind, state: applications.state,
@@ -137,7 +137,7 @@ export const partnerRouter = createRouter({
       latitude: applications.latitude, longitude: applications.longitude, licenseType: applications.licenseType,
       hasPhoto: sql<boolean>`exists (select 1 from ${partnerDocuments} where ${partnerDocuments.applicationId} = ${applications.id})`,
     }).from(applications).leftJoin(categories, eq(applications.categoryId, categories.id))
-      .where(eq(applications.state, input.state)).orderBy(desc(applications.createdAt), desc(applications.id))
+      .where(and(eq(applications.state,input.state),input.kind ? eq(applications.kind,input.kind) : undefined)).orderBy(desc(applications.createdAt), desc(applications.id))
       .limit(26).offset(input.page * 25);
     return { rows: rows.slice(0, 25), more: rows.length > 25 };
   }),

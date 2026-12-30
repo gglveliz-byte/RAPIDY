@@ -40,7 +40,8 @@ export async function runWalletRemindersOnce({
   let whatsApp: WalletWhatsAppOptions | null = null;
   try {
     if (process.env.RAPIDY_WALLET_WHATSAPP_ENABLED === "true" && await readWaSetting(db, waSendingSetting) === "true") {
-      const candidate = walletWhatsAppOptions(process.env, (await verifiedWaSender(db))?.sender);
+      const verified = await verifiedWaSender(db);
+      const candidate = verified && walletWhatsAppOptions(process.env, verified.sender);
       if (candidate && await readWaSetting(db, waWebhookProofSetting) === candidate.sender) whatsApp = candidate;
     }
   } catch {
@@ -103,7 +104,7 @@ export async function runWalletRemindersOnce({
           const latest = await walletDebtStatus(db, row.id, new Date());
           const currentTemplate = await readWalletWhatsAppSelection(db);
           if (await readWaSetting(db, waSendingSetting) === "true" && await readWaSetting(db, waWebhookProofSetting) === whatsApp.sender &&
-            ((await verifiedWaSender(db))?.sender ?? process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID?.trim()) === whatsApp.sender &&
+            (await verifiedWaSender(db))?.sender === whatsApp.sender &&
             currentTemplate?.sender === whatsApp.sender && currentTemplate.name === selected.name && currentTemplate.language === selected.language &&
             current?.phone === row.phone && latest.debtDueAt === status.debtDueAt &&
             walletReminderStage(latest, new Date()) === "overdue") {

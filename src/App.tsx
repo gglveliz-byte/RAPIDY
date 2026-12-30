@@ -49,6 +49,7 @@ const AdminCommerces = lazy(() => import('./pages/admin/Commerces'))
 const AdminDrivers = lazy(() => import('./pages/admin/Drivers'))
 const AdminOrders = lazy(() => import('./pages/admin/Orders'))
 const AdminProducts = lazy(() => import('./pages/admin/Products'))
+const AdminWhatsApp = lazy(() => import("./pages/admin/WhatsApp"));
 const AdminSettings = lazy(() => import('./pages/admin/Settings'))
 const AdminServiceZones = lazy(() => import('./pages/admin/ServiceZones'))
 const AdminWallet = lazy(() => import('./pages/admin/Wallet'))
@@ -158,6 +159,7 @@ function AnimatedRoutes() {
         <Route path="/admin/orders" element={<SessionGuard role="admin"><AdminOrders /></SessionGuard>} />
         <Route path="/admin/products" element={<SessionGuard role="admin"><AdminProducts /></SessionGuard>} />
         <Route path="/admin/solicitudes" element={<SessionGuard role="admin"><AdminPartnerApplications /></SessionGuard>} />
+        <Route path="/admin/whatsapp" element={<SessionGuard role="admin"><AdminWhatsApp /></SessionGuard>} />
         <Route path="/admin/settings" element={<SessionGuard role="admin"><AdminSettings /></SessionGuard>} />
         <Route path="/admin/wallet" element={<SessionGuard role="admin"><AdminWallet /></SessionGuard>} />
         <Route path="/admin/campanas" element={<SessionGuard role="admin"><AdminCampaigns /></SessionGuard>} />

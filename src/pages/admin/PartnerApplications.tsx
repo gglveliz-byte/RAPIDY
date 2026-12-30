@@ -9,6 +9,7 @@ const button = "inline-flex min-h-11 items-center justify-center rounded-lg bord
 
 export default function PartnerApplications() {
   const [state, setState] = useState<(typeof filters)[number][0]>("pending");
+  const [kind,setKind]=useState<"merchant"|"driver"|undefined>();
   const [page, setPage] = useState(0);
   const [target, setTarget] = useState<{ id: string; decision: "approve" | "reject" | "withdraw" } | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -17,7 +18,7 @@ export default function PartnerApplications() {
   const picture = trpc.partner.document.useQuery({ id: photoId ?? "" }, {
     enabled: Boolean(photoId), gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false, retry: false,
   });
-  const query = trpc.partner.list.useQuery({ state, page });
+  const query = trpc.partner.list.useQuery({ state, page, kind });
   const review = trpc.partner.review.useMutation();
 
   async function commit() {
@@ -44,16 +45,24 @@ export default function PartnerApplications() {
         <h1 className="mt-1 text-2xl font-black sm:text-3xl">Solicitudes</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">Confirma que la persona controla el contacto antes de aprobar. En repartidores, verifica además los requisitos de conducción aplicables.</p>
       </header>
+      <div className="space-y-3 rounded-2xl border bg-white p-4 dark:border-white/10 dark:bg-zinc-900">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de socio">
+          {([undefined,"merchant","driver"] as const).map(value=><button key={value??"all"} type="button" aria-pressed={kind===value}
+            className={button+(kind===value?" bg-zinc-900 text-white dark:bg-white dark:text-black":"")}
+            onClick={()=>{setTarget(null);setPhotoId(null);setNotice("");setPage(0);setKind(value)}}>
+            {value==="merchant"?"Comercios":value==="driver"?"Repartidores":"Todos los socios"}</button>)}
+        </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar solicitudes">
         {filters.map(([value, label]) => <button type="button" key={value} aria-pressed={state === value}
           className={button + (state === value ? " border-brand bg-brand/10 text-brand-strong dark:text-brand" : "")}
           onClick={() => { setTarget(null); setPhotoId(null); setNotice(""); setPage(0); setState(value); }}>{label}</button>)}
       </div>
+      </div>
       {notice && <p role="status" className="rounded-lg border bg-white p-3 text-sm dark:border-white/15 dark:bg-zinc-900">{notice}</p>}
       {query.isPending && <p role="status" className="text-sm">Cargando solicitudes…</p>}
       {query.isError && <button className={button} onClick={() => void query.refetch()}>No se pudieron cargar. Reintentar</button>}
       {query.data?.rows.length === 0 && <p className="rounded-xl border p-4 text-sm dark:border-white/20">No hay solicitudes en esta categoría.</p>}
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         {query.data?.rows.map(row => {
           const merchant = row.kind === "merchant";
           const Icon = merchant ? Store : Bike;

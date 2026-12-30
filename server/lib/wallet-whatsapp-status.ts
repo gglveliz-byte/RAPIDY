@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { appSettings } from "@db/schema";
-import { readWaSetting, verifiedWaSender, waWebhookProofSetting } from "./wallet-whatsapp-onboarding";
+import { waSenderSetting, matchInbound, sessionSecret, readWaSetting, verifiedWaSender, waWebhookProofSetting } from "./wallet-whatsapp-onboarding";
 import { getDb } from "../queries/connection";
 
 type Db = ReturnType<typeof getDb>;
@@ -50,7 +50,10 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
       ?? process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID?.trim(), markSender = observeSender) {
   const webhook = new Hono();
   webhook.post("/", bodyLimit({ maxSize: maxBodyBytes }), async (c) => {
-    const secret = process.env.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET;
+    const binding=c.req.query("binding");
+    if (binding && !/^[a-f0-9-]{36}$/.test(binding)) return c.body(null,404);
+    if (!binding && process.env.RAPIDY_WALLET_WHATSAPP_PUBLIC_ORIGIN) return c.body(null,404);
+    let secret = process.env.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET;
     if (!secret || secret.length < 32) return c.body(null, 404);
     const header = c.req.header("x-hub-signature-256");
     if (!header || !/^sha256=[a-f0-9]{64}$/i.test(header)) return c.body(null, 401);
@@ -61,15 +64,36 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
       return c.body(null, 400);
     }
     if (raw.length > maxBodyBytes) return c.body(null, 413);
+    if(binding) secret=sessionSecret(secret,binding);
     const signature = createHmac("sha256", secret).update(raw).digest();
     const provided = Buffer.from(header.slice(7), "hex");
     if (provided.length !== signature.length || !timingSafeEqual(signature, provided)) return c.body(null, 401);
     let sender: string | undefined;
-    try { sender = await currentSender(); } catch { return c.body(null, 503); }
-    if (!sender || !/^\d+$/.test(sender)) return c.body(null, 404);
+
     let payload: Record<string, unknown>;
     try { payload = object(JSON.parse(raw.toString("utf8"))); } catch { return c.body(null, 400); }
     if (!Array.isArray(payload.entry)) return c.body(null, 204);
+    try {
+      if (binding) {
+        const db=getDb();
+        const rawState=await readWaSetting(db,waSenderSetting);
+        if (!rawState || JSON.parse(rawState).nonce!==binding) return c.body(null,404);
+        const active=await verifiedWaSender(db);
+        if (active?.nonce===binding) sender=active.sender;
+        else {
+          const matched=matchInbound(rawState,binding,payload);
+          if (!matched) return c.body(null,204);
+          await db.transaction(async tx=>{
+            const rows=await tx.update(appSettings).set({value:JSON.stringify(matched),updatedAt:new Date()})
+              .where(and(eq(appSettings.key,waSenderSetting),eq(appSettings.value,rawState))).returning({key:appSettings.key});
+            if(rows.length) await tx.update(appSettings).set({value:matched.sender,updatedAt:new Date()})
+              .where(eq(appSettings.key,waWebhookProofSetting));
+          });
+          return c.body(null,204);
+        }
+      } else sender=await currentSender();
+    } catch {return c.body(null,503);}
+    if (!sender || !/^\d+$/.test(sender)) return c.body(null,404);
     const updates: Update[] = [];
     let observed = false;
     for (const entry of payload.entry) {
@@ -89,7 +113,7 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
         }
       }
     }
-    try { if (observed) await markSender(sender); for (const item of updates) await write(item); }
+    try { if (observed && !binding) await markSender(sender); for (const item of updates) await write(item); }
     catch { console.warn("[wallet] No se pudo registrar el estado de WhatsApp"); return c.body(null, 503); }
     return c.body(null, 204);
   });
