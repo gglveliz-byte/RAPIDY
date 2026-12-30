@@ -50,7 +50,12 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
       ?? process.env.RAPIDY_WALLET_WHATSAPP_PHONE_NUMBER_ID?.trim(), markSender = observeSender) {
   const webhook = new Hono();
   webhook.post("/", bodyLimit({ maxSize: maxBodyBytes }), async (c) => {
-    const binding=c.req.query("binding");
+    let binding=c.req.query("binding");
+    // Some relays drop query parameters. Still require the unique session signature.
+    if (!binding && process.env.RAPIDY_WALLET_WHATSAPP_PUBLIC_ORIGIN) {
+      try {binding=JSON.parse(await readWaSetting(getDb(),waSenderSetting)??"{}").nonce;}
+      catch {return c.body(null,503);}
+    }
     if (binding && !/^[a-f0-9-]{36}$/.test(binding)) return c.body(null,404);
     if (!binding && process.env.RAPIDY_WALLET_WHATSAPP_PUBLIC_ORIGIN) return c.body(null,404);
     let secret = process.env.RAPIDY_WALLET_WHATSAPP_WEBHOOK_SECRET;
@@ -102,7 +107,7 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
       for (const change of changes) {
         const value = object(object(change).value);
         if (object(value.metadata).phone_number_id !== sender) continue;
-        observed = true;
+        if (!binding || (Array.isArray(value.messages) && value.messages.length>0)) observed = true;
         if (!Array.isArray(value.statuses)) continue;
         for (const record of value.statuses) {
           const { id, status, timestamp } = object(record);
@@ -113,7 +118,15 @@ export function createWalletWhatsAppWebhook(write = async (item: Update) => upda
         }
       }
     }
-    try { if (observed && !binding) await markSender(sender); for (const item of updates) await write(item); }
+    try { if (observed && binding) {
+        const db=getDb();
+        await db.transaction(async tx=>{
+          const [current]=await tx.select({value:appSettings.value}).from(appSettings).where(eq(appSettings.key,waSenderSetting)).for("update");
+          const line=JSON.parse(current?.value??"{}");
+          if(line.nonce===binding && line.sender===sender) await tx.update(appSettings)
+            .set({value:line.sender,updatedAt:new Date()}).where(and(eq(appSettings.key,waWebhookProofSetting),eq(appSettings.value,"")));
+        });
+      } else if(observed) await markSender(sender); for (const item of updates) await write(item); }
     catch { console.warn("[wallet] No se pudo registrar el estado de WhatsApp"); return c.body(null, 503); }
     return c.body(null, 204);
   });

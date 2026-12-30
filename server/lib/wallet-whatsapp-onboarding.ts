@@ -138,3 +138,38 @@ export function matchInbound(raw:string,nonce:string,payload:Record<string,unkno
   }
   return null;
 }
+
+// Explicit admin check only. Never expose other lines, even masked, to the browser.
+export async function checkRapidyLine(config: NonNullable<ReturnType<typeof onboardingConfig>>,
+    pending: {display:string; nonce:string}, send=fetch) {
+  const result=await waRequest("/messaging/numbers",config.apiKey,undefined,send);
+  const data=asObject(result);
+  const rows=Array.isArray(result)?result:data.numbers??data.items;
+  if(!Array.isArray(rows)) return {status:"format"} as const;
+  const matches=rows.map(asObject).filter(row=>{
+    const phone=row.display_phone_number||row.phone_number;
+    return typeof phone==="string" && "+"+phone.replace(/\D/g,"")===pending.display;
+  });
+  if(matches.length!==1) return {status:matches.length?"ambiguous":"missing"} as const;
+  const row=matches[0];
+  const id=z.string().uuid().safeParse(row.otp_phone_number_id??row.id);
+  const sender=waSenderId.safeParse(row.phone_number_id);
+  if(!id.success||!sender.success) return {status:"format"} as const;
+  const target=config.origin+"/api/webhooks/neuroapi/whatsapp";
+  const url=target+"?binding="+pending.nonce;
+  if(row.webhook_url && row.webhook_url!==url && row.webhook_url!==target)
+    return {status:"otherWebhook"} as const;
+  const limits=asObject(await waRequest("/messaging/numbers/"+id.data+"/limits",config.apiKey,undefined,send));
+  if(limits.status!=="CONNECTED"||limits.isBanned===true||limits.canSendMessage==="BLOCKED")
+    return {status:"offline"} as const;
+  if((limits.connectionMode??row.connection_mode)!=="coexistence"||limits.isOnBizApp===false)
+    return {status:"mode"} as const;
+  if(row.webhook_url!==url || row.webhook_is_active===false){
+    // Only repair an existing callback owned by this installation.
+    if(!row.webhook_url) return {status:"noWebhook"} as const;
+    await waRequest("/messaging/webhooks/api",config.apiKey,{
+      otp_phone_number_id:id.data,url,secret:sessionSecret(config.secret,pending.nonce),is_active:true
+    },send,sender.data);
+  }
+  return {status:"linked",sender:sender.data} as const;
+}

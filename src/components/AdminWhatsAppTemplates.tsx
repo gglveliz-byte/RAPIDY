@@ -50,7 +50,7 @@ export default function AdminWhatsAppTemplates() {
   const [confirmDispatch, setConfirmDispatch] = useState(false);
   const utils = trpc.useUtils();
   const config = trpc.admin.waTemplates.get.useQuery();
-  const templates = trpc.admin.waTemplates.list.useQuery(undefined, { enabled: config.data?.configured === true });
+  const templates = trpc.admin.waTemplates.list.useQuery(undefined, { enabled: config.data?.webhookVerified === true });
   const recent = trpc.admin.waTemplates.recent.useQuery();
   useEffect(() => {
     const current = new URL(window.location.href);
@@ -63,6 +63,14 @@ export default function AdminWhatsAppTemplates() {
   const refresh = () => {
     void utils.admin.waTemplates.get.invalidate();
     void utils.admin.waTemplates.list.invalidate();
+  };
+  const check=trpc.admin.waTemplates.checkConnection.useMutation({onSuccess:refresh});
+  const statusText={
+    start:"Inicia la conexión de Rapidy.",expired:"Sesión vencida. Vuelve a conectar la línea.",
+    missing:"NeuroAPI no encuentra el número indicado.",ambiguous:"Hay más de una coincidencia. Revisa la línea en NeuroAPI.",
+    format:"Respuesta de línea incompleta.",offline:"Meta no confirma que la línea esté operativa.",
+    mode:"Comprueba el modo de coexistencia en Meta.",otherWebhook:"La línea tiene otro webhook. No se modificó.",
+    noWebhook:"La línea no tiene webhook asociado a la sesión.",linked:"Línea identificada. Esperando mensaje entrante firmado.",verified:"Conexión verificada."
   };
   const connect = trpc.admin.waTemplates.connect.useMutation({
     onSuccess: ({ url }) => {
@@ -134,7 +142,7 @@ export default function AdminWhatsAppTemplates() {
             <p className="font-bold">{data.webhookVerified ? "Webhook entrante verificado" : "Webhook pendiente de verificación"}</p>
             {!data.webhookVerified && <>
               <p>Envía un WhatsApp de prueba desde otro teléfono al número de RAPIDY. Después actualiza este estado para comprobar que recibimos el webhook firmado. Hasta entonces no podrás presentar plantillas ni activar los avisos.</p>
-              <button type="button" className={button} disabled={config.isFetching} onClick={() => void config.refetch()}>
+              <button type="button" className={button} disabled={check.isPending} onClick={() => check.mutate()}>
                 <RefreshCw className="size-4" aria-hidden="true" /> {config.isFetching ? "Comprobando…" : "Comprobar webhook"}
               </button>
             </>}
@@ -151,9 +159,11 @@ export default function AdminWhatsAppTemplates() {
             </div>
           ) : <p className="text-xs">La conexión de números no está disponible. Comprueba que RAPIDY tenga su propia clave de NeuroAPI con permisos de WhatsApp.</p>}
           <Feedback error={connect.error || connectUrlError} />
-          {!data.webhookVerified && <div className="space-y-2 text-sm">
+          {!data.webhookVerified && check.data && <p role="status" className="text-sm">{statusText[check.data.status]}</p>}
+          <Feedback error={check.error}/>
+          {!data.sender && <div className="space-y-2 text-sm">
             <p>{returned ? "Conexión iniciada. " : ""}Tras vincular con Meta, envía un mensaje desde otro teléfono al número de Rapidy en los siguientes 15 minutos.</p>
-            <button type="button" className={button} onClick={refresh}><RefreshCw className="size-4"/>Comprobar conexión</button>
+            <button type="button" className={button} disabled={check.isPending} onClick={()=>check.mutate()}><RefreshCw className="size-4"/>Comprobar conexión</button>
           </div>}
         </div>
 

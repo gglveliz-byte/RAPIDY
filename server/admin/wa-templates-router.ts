@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { appSettings, walletDebtNotices } from "@db/schema";
 import { adminQuery, createRouter } from "../middleware";
 import { getDb } from "../queries/connection";
 import { walletEnabled } from "../lib/driver-wallet";
 import { activeWalletWaConnection, listWalletWhatsAppTemplates, readWalletWhatsAppSelection,
   walletWhatsAppSetting, walletWhatsAppSelection, walletWhatsAppOptions, walletVariables } from "../lib/wallet-whatsapp";
-import { beginWaSignup, WaProviderError, sessionSecret, onboardingConfig, readWaSetting, verifiedWaSender,
+import { checkRapidyLine, beginWaSignup, WaProviderError, sessionSecret, onboardingConfig, readWaSetting, verifiedWaSender,
   waRequest, waSenderSetting, waSendingSetting, waWebhookProofSetting } from "../lib/wallet-whatsapp-onboarding";
 
 export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => fetch(...args)) {
@@ -16,7 +16,7 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
     const db = getDb();
     const connection = await activeWalletWaConnection(db);
     const verified = await verifiedWaSender(db);
-    if (!connection || verified?.sender !== connection.sender) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conecta y verifica el remitente de WhatsApp." });
+    if (!connection || verified?.sender !== connection.sender || await readWaSetting(db,waWebhookProofSetting)!==connection.sender) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conecta y verifica el remitente de WhatsApp." });
     return { sender: connection.sender, templates: await provider(() => listWalletWhatsAppTemplates(connection, send, catalog)) };
   }
   async function provider<T>(call: () => Promise<T>) {
@@ -71,6 +71,22 @@ export function createAdminWaTemplatesRouter(send: typeof fetch = (...args) => f
         }
       });
       return session;
+    }),
+    checkConnection: adminQuery.mutation(async () => {
+      const db=getDb();
+      const config=onboardingConfig();
+      const raw=await readWaSetting(db,waSenderSetting);
+      if(!config || !raw) return {status:"start"} as const;
+      const pending=z.object({nonce:z.string().uuid(),display:z.string().regex(/^\+[1-9]\d{7,14}$/),expires:z.number().optional(),sender:z.string().optional()}).safeParse(JSON.parse(raw));
+      if(!pending.success) return {status:"start"} as const;
+      if(pending.data.sender) return {status:await readWaSetting(db,waWebhookProofSetting)===pending.data.sender?"verified":"linked"} as const;
+      if(!pending.data.expires || pending.data.expires<Date.now())return {status:"expired"} as const;
+      const result=await provider(()=>checkRapidyLine(config,pending.data,send));
+      if(result.status!=="linked")return {status:result.status};
+      const {nonce,display}=pending.data;
+      await db.update(appSettings).set({value:JSON.stringify({nonce,display,sender:result.sender}),updatedAt:new Date()})
+        .where(and(eq(appSettings.key,waSenderSetting),eq(appSettings.value,raw)));
+      return {status:"linked"} as const;
     }),
     recent: adminQuery.query(async () => {
       const rows = await getDb().select({

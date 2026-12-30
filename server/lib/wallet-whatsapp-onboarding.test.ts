@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { matchInbound, beginWaSignup } from "./wallet-whatsapp-onboarding";
+import { checkRapidyLine, matchInbound, beginWaSignup } from "./wallet-whatsapp-onboarding";
 const config = { apiKey:"mock", secret:"not-a-real-secret-use-fixture-only", origin:"https://rapidy.example" };
 describe("NeuroAPI RAPIDY onboarding",()=>{
   it("uses documented payload and never returns a signup URL on a foreign host",async()=>{
@@ -42,4 +42,21 @@ it("aísla la línea y rechaza sesiones vencidas y estados sin mensaje",()=>{
   expect(matchInbound(raw.replace("4567","0000"),"abc",event,99)).toBeNull();
   event.entry[0].changes[0].value.messages=[];
   expect(matchInbound(raw,"abc",event,99)).toBeNull();
+});
+
+it("comprueba únicamente la línea de la sesión sin exponer el resto",async()=>{
+  const line={otp_phone_number_id:"2d219d91-d8ee-4360-977a-e4842368f336",phone_number_id:"123456",phone_number:"+12025550123",
+    webhook_url:config.origin+"/api/webhooks/neuroapi/whatsapp?binding=abc",webhook_is_active:true};
+  const pending={display:line.phone_number,nonce:"abc"};
+  const provider=(rows:unknown[])=>vi.fn().mockResolvedValueOnce(Response.json({success:true,data:rows}))
+    .mockResolvedValueOnce(Response.json({success:true,data:{status:"CONNECTED",connectionMode:"coexistence"}}));
+  const other={...line,phone_number:"+12025550999",phone_number_id:"666666"};
+  const ok=provider([other,line]);
+  expect(await checkRapidyLine(config,pending,ok)).toEqual({status:"linked",sender:"123456"});
+  expect(ok).toHaveBeenCalledTimes(2);
+  expect(await checkRapidyLine(config,pending,provider([other]))).toEqual({status:"missing"});
+  expect(await checkRapidyLine(config,pending,provider([line,line]))).toEqual({status:"ambiguous"});
+  const foreign=provider([{...line,webhook_url:"https://other.example/callback"}]);
+  expect(await checkRapidyLine(config,pending,foreign)).toEqual({status:"otherWebhook"});
+  expect(foreign).toHaveBeenCalledTimes(1);
 });
