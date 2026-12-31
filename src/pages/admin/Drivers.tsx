@@ -11,6 +11,36 @@ import { parsePhone } from "@contracts/phone";
 import PhoneInput from "@/components/PhoneInput";
 import AdminLayout from "@/components/AdminLayout";
 
+function OrderAccess({id,name}:{id:number;name:string}) {
+  const [open,setOpen]=useState(false);
+  const status=trpc.wallet.adminAccess.useQuery({driverId:id},{enabled:open,staleTime:0,refetchInterval:open?30000:false});
+  const pause=trpc.wallet.setOrderPause.useMutation();
+  const change=async()=>{
+    if(!status.data || pause.isPending) return;
+    const paused=!status.data.manual;
+    if(!window.confirm((paused?"Pausar pedidos nuevos para ":"Quitar la pausa manual de ")+name+"? Las deudas vencidas mantienen el bloqueo."))return;
+    try {
+      const next=await pause.mutateAsync({driverId:id,paused});
+      await status.refetch();
+      toast.success(next.manual?"Pedidos nuevos pausados.":next.overdue?"Pausa retirada. Sigue bloqueado por deuda.":"Pedidos nuevos habilitados.");
+    } catch {toast.error("No se pudo cambiar el acceso. Actualiza el estado.");}
+  };
+  return <div className="border-t pt-1 text-sm dark:border-white/10">
+    <button type="button" className="min-h-11 font-semibold underline" aria-expanded={open}
+      onClick={()=>setOpen(!open)}>Acceso a pedidos {open?"−":"+"}</button>
+    {open && <div className="space-y-2 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800">
+      {status.isError?<button type="button" onClick={()=>void status.refetch()}>Reintentar consulta</button>:status.data?<>
+        <p>Por deuda · {status.data.overdue?"Bloqueado":"Sin bloqueo"}</p>
+        <p>Administración · {status.data.manual?"En pausa":"Sin pausa"}</p>
+        <p className="text-xs">Conserva las entregas en curso y el acceso a pagos.</p>
+        <button type="button" className="min-h-11 rounded-xl border px-3 font-semibold" disabled={pause.isPending || status.isFetching} onClick={change}>
+          {status.data.manual?"Quitar pausa manual":"Pausar pedidos nuevos"}
+        </button>
+      </>:"Consultando…"}
+    </div>}
+  </div>;
+}
+
 export default function AdminDrivers() {
   const navigate = useNavigate();
   const utils = trpc.useUtils();
@@ -206,6 +236,7 @@ export default function AdminDrivers() {
                               <div>
                                 <p className="font-medium text-zinc-900 dark:text-zinc-100 leading-tight">{d.name}</p>
                                 <p className="text-xs text-zinc-500 dark:text-zinc-400">{d.phone}</p>
+                                <OrderAccess id={d.id} name={d.name}/>
                               </div>
                             </div>
                           </td>
@@ -286,6 +317,7 @@ export default function AdminDrivers() {
                           </div>
                         </div>
 
+                        <OrderAccess id={d.id} name={d.name}/>
                         <div className="pt-2 border-t border-zinc-100 dark:border-white/10 flex items-center justify-end gap-2">
                           <button
                             type="button"

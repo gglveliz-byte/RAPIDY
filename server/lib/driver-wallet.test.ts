@@ -2,6 +2,18 @@ import { expect, it } from "vitest";
 import { cents, debtRules } from "./driver-wallet";
 const at = (value: string) => new Date(value);
 const entry = (value: string, amountCents: number) => ({ createdAt: at(value), amountCents });
+it("starts eight hours at $10, ignores further accrual for the deadline and frees new orders below $10", () => {
+  const policy = { daily:false, thresholdCents:1000, graceHours:8 };
+  const debts = [entry("2026-12-31T15:00:00Z",999)];
+  const check=(now:string,paid=0)=>debtRules(debts,paid,policy,at(now));
+  expect(check("2026-12-31T16:00:00Z").debtDueAt).toBeNull();
+  debts.push(entry("2026-12-31T17:00:00Z",1));
+  expect(check("2026-12-31T17:00:00Z").debtDueAt).toBe("2027-01-01T01:00:00.000Z");
+  debts.push(entry("2026-12-31T18:00:00Z",100));
+  expect(check("2027-01-01T00:59:59.999Z").ordersBlocked).toBe(false);
+  expect(check("2027-01-01T01:00:00Z").ordersBlocked).toBe(true);
+  expect(check("2027-01-01T01:00:01Z",101)).toMatchObject({ordersBlocked:false,withdrawalFrozen:true});
+});
 it("converts decimal USD amounts deterministically", () => {
   expect(cents("0.10") + cents("0.20")).toBe(30);
   expect(cents("1.8")).toBe(180);

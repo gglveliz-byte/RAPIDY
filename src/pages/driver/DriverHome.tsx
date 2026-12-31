@@ -72,6 +72,7 @@ export default function DriverHome() {
     { id: driverId! },
     { enabled: !!driverId },
   );
+  const access=trpc.wallet.myAccess.useQuery(undefined,{enabled:!!driverId,refetchInterval:30000});
   const availableQuery = trpc.order.getAvailableForDriver.useQuery(undefined, {
     enabled: !!driverId,
     refetchInterval: 30_000,
@@ -208,6 +209,19 @@ export default function DriverHome() {
       }
       headerExtra={
         <>
+          {access.data?.debtDueAt && !access.data.overdue && (
+            <button type="button" onClick={()=>navigate("/driver/wallet")}
+              className="mt-3 w-full rounded-xl bg-amber-50 p-3 text-left text-sm text-amber-950">
+              <strong>Pago pendiente · ${(access.data.debtCents/100).toFixed(2)} USD</strong>
+              <span className="block">Paga antes del {new Date(access.data.debtDueAt).toLocaleString("es-EC", {timeZone:"America/Guayaquil",dateStyle:"short",timeStyle:"short"})} (Ecuador continental) para seguir recibiendo pedidos.</span>
+              <span className="underline">Ir a Billetera</span>
+            </button>
+          )}
+          {(access.data?.manual || access.data?.overdue) && <div role="status" className="mt-3 rounded-xl bg-white p-3 text-sm text-zinc-900">
+            {access.data.manual && <p>Administración pausó tus pedidos nuevos. Contacta a soporte.</p>}
+            {access.data.overdue && <a className="block underline" href="/driver/wallet">Saldo vencido. Ir a Billetera para reportar el pago.</a>}
+            Puedes completar las entregas en curso.
+          </div>}
           <button
             type="button"
             onClick={handleToggleOnline}
@@ -304,7 +318,7 @@ export default function DriverHome() {
           </h2>
           <button
             type="button"
-            onClick={() => availableQuery.refetch()}
+            onClick={() => { void access.refetch(); void availableQuery.refetch(); }}
             className="-mr-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[11px] font-bold text-brand-strong transition-colors hover:bg-brand/10 dark:text-brand"
           >
             <RefreshCw
@@ -315,7 +329,9 @@ export default function DriverHome() {
           </button>
         </div>
 
-        {availableQuery.isLoading ? (
+        {access.data?.manual || access.data?.overdue ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">La recepción de pedidos está en pausa.</p>
+        ) : availableQuery.isLoading ? (
           <div role="status" aria-live="polite" className="flex justify-center py-10">
             <Loader2 className="h-6 w-6 animate-spin text-brand" aria-hidden="true" />
             <span className="sr-only">Cargando pedidos…</span>

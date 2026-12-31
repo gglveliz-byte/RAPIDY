@@ -18,7 +18,7 @@ type WalletRequest = inferRouterOutputs<AppRouter>["wallet"]["adminList"]["reque
 function CollectionRules({ initial }: { initial: Record<string, string | null> }) {
   const [daily, setDaily] = useState(initial.wallet_debt_daily === "true");
   const [threshold, setThreshold] = useState((Number(initial.wallet_debt_threshold_cents ?? 0) / 100).toFixed(2));
-  const [grace, setGrace] = useState(initial.wallet_debt_grace_hours ?? "24");
+  const [grace, setGrace] = useState(initial.wallet_debt_grace_hours ?? "8");
   const [bank, setBank] = useState(initial.wallet_debt_bank_details ?? "");
   const save = trpc.admin.updateSettingsBulk.useMutation();
   const utils = trpc.useUtils();

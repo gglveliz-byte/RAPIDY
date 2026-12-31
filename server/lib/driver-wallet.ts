@@ -54,7 +54,7 @@ export async function walletPolicy(db: Db) {
   return {
     thresholdCents: boundedInt(settings.get(keys[0]), 10_000_000, 0),
     daily: settings.get(keys[1]) === "true",
-    graceHours: boundedInt(settings.get(keys[2]), 168, 24),
+    graceHours: boundedInt(settings.get(keys[2]), 168, 8),
     platformBankDetails: settings.get(keys[3]) ?? "",
   };
 }
@@ -97,10 +97,25 @@ export async function walletBalance(db: Db, driverId: number, now = new Date()) 
     pendingDebtCents: amount("debt_payment", "pending"), platformBankDetails: policy.platformBankDetails,
   };
 }
+export const pauseKey = (id:number) => "driver-orders-paused:"+id;
+export async function newOrderAccess(db:Db, driverId:number) {
+  const [pause]=await db.select({value:appSettings.value}).from(appSettings)
+    .where(eq(appSettings.key,pauseKey(driverId))).limit(1);
+  const balance = walletEnabled() ? await walletBalance(db, driverId) : null;
+  return {
+    manual: pause?.value === "true",
+    overdue: balance?.ordersBlocked ?? false,
+    debtDueAt: balance?.debtDueAt ?? null,
+    debtCents: balance?.debtCents ?? 0,
+  };
+}
 export async function assertWalletCanAccept(tx: Tx, driverId: number) {
-  if (!walletEnabled()) return;
   await lockWallet(tx, driverId);
-  if ((await walletBalance(tx, driverId)).ordersBlocked) throw new TRPCError({
+  const access=await newOrderAccess(tx,driverId);
+  if(access.manual) throw new TRPCError({
+    code:"PRECONDITION_FAILED",message:"Administración pausó tus pedidos nuevos. Contacta a soporte.",
+  });
+  if (access.overdue) throw new TRPCError({
     code: "PRECONDITION_FAILED", message: "Tienes un saldo vencido con RAPIDY. Ve a Billetera para reportar el pago.",
   });
 }

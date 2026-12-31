@@ -2,7 +2,7 @@ import { storeOpen } from "@contracts/serviceZones";
 import { nextStop, point } from "@contracts/driverRoute";
 import { driverRoadRoute } from "./lib/driverRouting";
 import { awardDeliveryCampaignBonus } from "./lib/delivery-campaigns";
-import { accrueDeliveryWallet, assertWalletCanAccept } from "./lib/driver-wallet";
+import { accrueDeliveryWallet, assertWalletCanAccept, newOrderAccess } from "./lib/driver-wallet";
 import { parseServiceZones, ZONE_PREFIX } from "./lib/service-zones";
 import { zoneClosure } from "@contracts/serviceZones";
 import { z } from "zod";
@@ -874,6 +874,8 @@ export const orderRouter = createRouter({
 
   getAvailableForDriver: driverQuery.query(async ({ ctx }) => {
     const db = getDb();
+    const access=await newOrderAccess(db,ctx.driver.id);
+    if (access.manual || access.overdue) return [];
     const rate = Number(ctx.driver!.commissionRate ?? "75");
     const orderRows = await db
       .select({

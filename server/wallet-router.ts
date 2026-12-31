@@ -2,10 +2,10 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } f
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { drivers, walletBankAccounts, walletRequests } from "@db/schema";
+import { appSettings, drivers, walletBankAccounts, walletRequests } from "@db/schema";
 import { adminQuery, createRouter, driverQuery, participantQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { lockWallet, requireWallet, walletBalance, walletEnabled } from "./lib/driver-wallet";
+import { pauseKey, newOrderAccess, lockWallet, requireWallet, walletBalance, walletEnabled } from "./lib/driver-wallet";
 import { env } from "./lib/env";
 
 const bankSchema = z.object({
@@ -105,6 +105,18 @@ async function request(driverId: number, kind: "withdrawal" | "debt_payment",
 }
 
 export const walletRouter = createRouter({
+  myAccess: driverQuery.query(({ctx})=>newOrderAccess(getDb(),ctx.driver.id)),
+  adminAccess: adminQuery.input(z.object({driverId:z.number().int().positive()}))
+    .query(({input})=>newOrderAccess(getDb(),input.driverId)),
+  setOrderPause: adminQuery.input(z.object({driverId:z.number().int().positive(),paused:z.boolean()}))
+    .mutation(({input,ctx})=>getDb().transaction(async tx=>{
+      const [driver]=await tx.select({id:drivers.id}).from(drivers).where(eq(drivers.id,input.driverId)).for("update");
+      if(!driver) throw new TRPCError({code:"NOT_FOUND",message:"Repartidor no encontrado."});
+      await lockWallet(tx,driver.id);
+      const record={key:pauseKey(driver.id),value:String(input.paused),updatedBy:ctx.admin.id,updatedAt:new Date()};
+      await tx.insert(appSettings).values(record).onConflictDoUpdate({target:appSettings.key,set:record});
+      return newOrderAccess(tx,driver.id);
+    })),
   getMine: driverQuery.query(async ({ ctx }) => {
     if (!walletEnabled()) return { enabled: false, availableCents: 0, reservedCents: 0, paidCents: 0, debtCents: 0,
       pendingDebtCents: 0, debtDueAt: null, withdrawalFrozen: false, ordersBlocked: false, platformBankDetails: "", bankAccount: null, requests: [] };
