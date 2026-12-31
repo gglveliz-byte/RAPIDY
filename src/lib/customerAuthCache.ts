@@ -51,7 +51,9 @@ export async function checkCustomerAuth(force = false): Promise<CachedCustomer |
       const deserialized = payload
         ? superjson.deserialize<{ customer: CachedCustomer | null } | undefined>(payload)
         : undefined;
-      const customer = deserialized?.customer ?? null;
+      const customer = deserialized?.customer;
+      if (customer !== null && !Number.isInteger(customer?.id)) throw new Error("Respuesta de sesión inválida");
+      if (customer === undefined) throw new Error("Falta el estado de sesión");
       cached = { customer, at: Date.now() };
       return customer;
     })

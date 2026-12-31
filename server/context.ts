@@ -200,6 +200,7 @@ export async function createContext(
     ctx.merchant = await getMerchantFromCookie(opts.req.headers, opts.resHeaders) ?? undefined;
   } catch (err) {
     console.warn("[context] No se pudo resolver la sesión:", (err as Error)?.name ?? "unknown");
+    throw new Error("No se pudo comprobar la sesión");
   }
   return ctx;
 }

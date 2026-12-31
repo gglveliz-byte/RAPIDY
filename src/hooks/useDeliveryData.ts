@@ -1,19 +1,11 @@
-import { reportNonFatal } from "@/lib/errors";
+import { handleAuthError } from "@/lib/sessionRecovery";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import superjson, { type SuperJSONResult } from "superjson";
 import { useState, useEffect } from "react";
 import { useLocation } from "react-router";
 import { useDebouncedValue } from "./useDebouncedValue";
-import { invalidateCustomerAuthCache } from "@/lib/customerAuthCache";
-import { fetchTextWithTimeout, fetchWithTimeout } from "@/lib/fetchTimeout";
-import {
-  getRoleUser,
-  setRoleUser,
-  roleForPath,
-  clearRoleUser,
-  clearSession,
-  dispatchLogout,
-} from "@/hooks/useSessionSync";
+import { fetchTextWithTimeout } from "@/lib/fetchTimeout";
+import { getRoleUser, setRoleUser } from "@/hooks/useSessionSync";
 
 const API_URL = "/api/trpc";
 
@@ -58,32 +50,6 @@ function isAuthError(data: unknown): boolean {
   return getTrpcErrorCode(data) === "UNAUTHORIZED"
 }
 
-function handleAuthError() {
-  invalidateCustomerAuthCache()
-  const path = window.location.pathname
-  const role = roleForPath(path)
-  if (!role) return
-
-  // Logout role-scoped: un 401 del negocio no debe cerrar la sesión del
-  // cliente ni vaciar su carrito.
-  void fetchWithTimeout("/api/trpc/login.logout", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ json: { scope: role } }),
-    credentials: "include",
-  }, 8_000).catch(() => undefined)
-
-  clearRoleUser(role)
-  clearSession(role)
-  if (role === "customer") {
-    try {
-      localStorage.removeItem("cart")
-    } catch (error) { reportNonFatal("logout cart cleanup", error); }
-  }
-  dispatchLogout(role)
-  window.location.href = role === "customer" ? "/customer-login" : "/login"
-}
-
 function extractTrpcError(data: unknown, status: number): Error {
   const envelope = getErrorEnvelope(data);
   const errorJson = envelope?.json;
@@ -111,7 +77,7 @@ export async function trpcCall<T>(path: string, input?: Record<string, unknown>)
   try { data = JSON.parse(text) } catch { data = null }
   if (isAuthError(data)) {
     handleAuthError()
-    throw new Error("Sesión expirada")
+    throw extractTrpcError(data, res.status)
   }
   if (!res.ok) {
     throw extractTrpcError(data, res.status);
@@ -132,7 +98,7 @@ export async function trpcMutate<T>(path: string, input: Record<string, unknown>
   try { data = JSON.parse(text) } catch { data = null }
   if (isAuthError(data)) {
     handleAuthError()
-    throw new Error("Sesión expirada")
+    throw extractTrpcError(data, res.status)
   }
   if (!res.ok) {
     throw extractTrpcError(data, res.status);

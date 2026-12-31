@@ -77,6 +77,7 @@ export default function SessionGuard({ role, children }: { role: GuardRole; chil
           if (cancelled) return
           if (customer) {
             login(customer)
+            setSession("customer", customer.id)
             setVerifyError(null)
             setChecking(false)
           } else {
@@ -107,8 +108,10 @@ export default function SessionGuard({ role, children }: { role: GuardRole; chil
           setSession(role, result.user.id)
           setVerifyError(null)
           setChecking(false)
-        } else {
+        } else if (result.authenticated === false || (result.authenticated && result.role && result.role !== role)) {
           redirectOut()
+        } else {
+          throw new Error("Respuesta de sesión inválida")
         }
       } catch (error) {
         if (cancelled) return

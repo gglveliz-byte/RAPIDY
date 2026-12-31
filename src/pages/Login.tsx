@@ -26,7 +26,8 @@
  */
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { lastPanel } from "@/lib/sessionRecovery";
+import { Link, Navigate, useNavigate } from "react-router";
 import { Mail, Lock, ArrowLeft, Shield, Briefcase, Eye, EyeOff } from "lucide-react";
 import PhoneInput from "@/components/PhoneInput";
 import RapidyCanvas from "@/components/RapidyCanvas";
@@ -113,6 +114,9 @@ export default function Login() {
       setLoading(false);
     }
   };
+
+  const panel = lastPanel();
+  if (panel) return <Navigate to={panel} replace />;
 
   return (
     <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#0A0A0D] overflow-hidden flex items-center justify-center p-3 sm:p-6 select-none">

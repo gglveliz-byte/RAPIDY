@@ -1,3 +1,4 @@
+import { lastPanel } from "@/lib/sessionRecovery";
 import { Link, Navigate } from "react-router";
 import { ArrowRight } from "lucide-react";
 import { useCustomerSession } from "@/hooks/useCustomerSession";
@@ -6,6 +7,8 @@ const action = "flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 
 
 export default function Welcome() {
   const { isAuthenticated } = useCustomerSession();
+  const panel = lastPanel();
+  if (panel) return <Navigate to={panel} replace />;
   if (isAuthenticated) return <Navigate to="/home" replace />;
 
   return (
